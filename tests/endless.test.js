@@ -1,4 +1,5 @@
 // 스토리 연속 플레이 모드: 옥상에서 요원이 3명씩 끝없이, 웨이브마다 랭크 1레벨(wave-clear), 웨이브마다 1코인(endless-reward)
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInputs, createInput } from '../src/game/state.js';

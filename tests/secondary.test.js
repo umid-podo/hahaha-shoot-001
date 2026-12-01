@@ -1,4 +1,5 @@
 // 보조무기 최대 3개, 샷건 유도, 화염폭탄·카타나·폭동 진압 방패·섬광탄 권총
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -61,14 +62,15 @@ test('보조무기는 최대 3개: 고른 순서대로 보조무기 1·2·3 칸,
   assert.equal(P2.weapon, 'pistol', '없는 칸은 무시');
 });
 
-test('샷건 유도: 옆으로 비켜 겨눠도 탄이 적 쪽으로 휘어 맞는다', () => {
-  assert.ok(WEAPONS.shotgun.homing?.turnRate > 0);
+test('샷건: 유도가 없어 옆으로 비켜 겨누면 빗나가고, 총알은 10개', () => {
+  assert.equal(WEAPONS.shotgun.homing, undefined);
+  assert.equal(WEAPONS.shotgun.pellets, 10);
   const { match, inputs, P2 } = playing({ secondary: 'shotgun' });
   hold(match, inputs, 'secondary');
-  inputs.P1.aim = -Math.PI / 2 + 0.35; // 20도 빗겨
+  inputs.P1.aim = -Math.PI / 2 + 0.7; // 40도 빗겨(부채꼴 밖)
   tap(match, inputs);
   run(match, inputs, 1);
-  assert.ok(P2.hp < P2.maxHp, `유도로 명중 ${P2.maxHp - P2.hp}`);
+  assert.equal(P2.hp, P2.maxHp, '휘지 않아 빗나감');
 });
 
 test('화염폭탄: 던지면 떨어진 자리에서 터지고 바닥에 불길이 남아 그 안의 적에게 계속 피해, 쿨타임 10초', () => {
@@ -84,8 +86,9 @@ test('화염폭탄: 던지면 떨어진 자리에서 터지고 바닥에 불길�
   const after = P2.hp;
   run(match, inputs, 2);
   assert.ok(after - P2.hp >= w.fire.dps * 1.5, `불길 속에서 계속 피해 ${after - P2.hp}`);
+  assert.equal(w.fire.radius, 2200, '불길 범위 10배');
   // 불길 밖으로 나가면 더 안 탄다
-  P2.x = P2.previousX = 2000;
+  P2.x = P2.previousX = P1.x + w.fire.radius + 1000;
   const out = P2.hp;
   run(match, inputs, 1);
   assert.equal(P2.hp, out);

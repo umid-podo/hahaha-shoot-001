@@ -21,8 +21,13 @@ export const MAX_Y = 950;
  * 뛰는 시간(체공 시간)은 그대로이고 높이만 1/1.5(살짝 ≈80, 꾹 ≈600)가 된다.
  */
 export const JUMP_SCALE = 1 / 1.5;
+/**
+ * 점프는 누르기만 하면 늘 가장 높이 뛴다(예전처럼 꾹 누를 필요 없음). 가장 높은 점프 높이는 예전(꾹 ≈600)의 절반(≈300, JUMP_PEAK).
+ * jump는 그 높이까지 한 번에 뛰어오르는 첫 속도(√(2·gravity·JUMP_PEAK)), 공중에서는 늘 (1 + airBoost)배로 빨리 날아간다.
+ */
+export const JUMP_PEAK = 300;
 export const JUMP = {
-  jump: 620 * JUMP_SCALE, gravity: 1600 * JUMP_SCALE, step: 18, hitBelow: 100, hitAbove: 110, coverClear: 40,
+  jump: Math.sqrt(2 * 1600 * JUMP_SCALE * JUMP_PEAK), gravity: 1600 * JUMP_SCALE, step: 18, hitBelow: 100, hitAbove: 110, coverClear: 40,
   // 점프키를 누르고 있는 동안(최대 holdTime초) 위로 holdAccel(초당²)만큼 더 밀어 올린다 → 살짝 누르면 ≈80,
   // 끝까지 꾹 누르면 ≈600까지 뛰어오른다. 공중에서는 모은 만큼(0~1) 걷는 속도가 최대 (1 + airBoost)배라 훨씬 멀리 날아간다.
   holdTime: 0.45, holdAccel: 3000 * JUMP_SCALE, airBoost: 0.6,
@@ -144,8 +149,8 @@ export const MIN_X = 80;
 export const MAX_X = 1520;
 /** 원래 크기 경기장의 이동 범위(스토리 모드·건 카타 수련장) */
 export const ARENA_BOUNDS = { minX: MIN_X, maxX: MAX_X, minY: MIN_Y, maxY: MAX_Y };
-/** 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800) */
-export const SPEED_SCALE = 4 / 1.5;
+/** 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800), 다시 절반으로 줄여 4/3배(초당 400) */
+export const SPEED_SCALE = 4 / 3;
 export const MAX_SPEED = 300 * SPEED_SCALE;
 export const BODY_RADIUS = 30;
 export const SPRITE_SIZE = 128;
@@ -187,9 +192,10 @@ export const TICK = 1 / 60;
  * 폭발 무기(splash)는 맞히지 못하면 벽(경기장 끝)·수명 끝에서 터진다. 전투기·포탑처럼 목표를 노린 폭탄은 목표 자리(range)에서 터진다.
  */
 export const WEAPONS = {
-  rifle: { id: 'rifle', name: '돌격소총', interval: 0.2, damage: 7, speed: 760, burst: 1, mag: 30, reload: 2 },
-  pistol: { id: 'pistol', name: '권총', interval: 0.5, damage: 20, speed: 720, burst: 1, mag: 12, reload: 1.4 },
-  dual: { id: 'dual', name: '쌍권총', interval: 0.5, damage: 10, speed: 720, burst: 2, burstGap: 0.1, mag: 20, reload: 1.6 },
+  rifle: { id: 'rifle', name: '돌격소총', interval: 0.2, damage: 7, speed: 760, burst: 1, mag: 30, reload: 2, bloom: 3 },
+  // 권총: 연사력 1.5배(0.5초 → 0.33초마다)
+  pistol: { id: 'pistol', name: '권총', interval: 0.5 / 1.5, damage: 20, speed: 720, burst: 1, mag: 12, reload: 1.4, bloom: 2 },
+  dual: { id: 'dual', name: '쌍권총', interval: 0.5, damage: 10, speed: 720, burst: 2, burstGap: 0.1, mag: 20, reload: 1.6, bloom: 0 },
   // 쌍 RPG(윌슨 요원 전용): 쌍권총처럼 2점사로 쏘지만 탄이 작은 로켓이라 맞거나 레일 선에서 터진다(유도 없음, 지나간 길에 연기)
   dualrpg: {
     id: 'dualrpg', name: '쌍 RPG', interval: 0.5, damage: 10, speed: 720, burst: 2, burstGap: 0.1,
@@ -202,59 +208,100 @@ export const WEAPONS = {
     volley: { count: 3, rage: 5, spread: 7, aim: 0.8 },
   },
   rpg: {
-    id: 'rpg', name: 'RPG', interval: 1, damage: 40, speed: 900, burst: 1, trigger: 'release', mag: 1, reload: 1,
+    id: 'rpg', name: 'RPG', interval: 1, damage: 40, speed: 900, burst: 1, trigger: 'release', mag: 1, reload: 1, bloom: 0, // 탄퍼짐 없음
     splash: { damage: 10, radius: 120 }, // 유도 없이 똑바로 날아간다
   },
   // 아킴보 석궁(숨겨진 무기): 권총 손잡이가 달린 작은 석궁 두 자루. 연사는 조금 느리지만 탄속이 빠르고 화살 2개가 나란히 날아간다.
   // 무기 선택에서 쌍권총 버튼을 빠르게 2번 누르면 나타난다.
   crossbow: {
-    id: 'crossbow', name: '아킴보 석궁', interval: 0.7, damage: 12, speed: 1500, burst: 1, arrows: 2, arrowGap: 26, mag: 6, reload: 1.8,
+    id: 'crossbow', name: '아킴보 석궁', interval: 0.7, damage: 12, speed: 1500, burst: 1, arrows: 2, arrowGap: 26, mag: 6, reload: 1.8, bloom: 2,
     hidden: true, unlockFrom: 'dual', unlockTaps: 2,
   },
   // 3점사 소총: 방아쇠를 당길 때마다 3발을 빠르게 연달아(점사). 점사 사이는 조금 쉰다
-  burstrifle: { id: 'burstrifle', name: '3점사 소총', interval: 0.42, damage: 12, speed: 820, burst: 3, burstGap: 0.07, mag: 30, reload: 2 },
-  // 개틀링: 총열 여섯 개가 돌며 아주 빠르게 연사. 한 발은 약하지만 200발 큰 탄통(장전이 길다)
-  gatling: { id: 'gatling', name: '개틀링', interval: 0.045, damage: 5, speed: 800, burst: 1, mag: 200, reload: 3.5 },
+  burstrifle: { id: 'burstrifle', name: '3점사 소총', interval: 0.42, damage: 12, speed: 820, burst: 3, burstGap: 0.07, mag: 30, reload: 2, bloom: 0 },
+  // 개틀링: 총열 여섯 개가 돌며 아주 빠르게 연사. 한 발은 약하지만 200발 큰 탄통(장전이 길다).
+  // charge: 공격키를 꾹 누르고 있는 동안 총열을 돌려 충전하고(최대 charge.max초), 떼면 모은 만큼(가득이면 charge.rounds발) 쏟아낸다
+  gatling: {
+    id: 'gatling', name: '개틀링', interval: 0.045, damage: 5, speed: 800, burst: 1, mag: 200, reload: 3.5, bloom: 6,
+    trigger: 'charge', charge: { max: 1.5, rounds: 60, min: 0.15 },
+  },
   // AK-47: 돌격소총보다 한 발이 세고 조금 느린 연사
-  ak47: { id: 'ak47', name: 'AK-47', interval: 0.13, damage: 11, speed: 780, burst: 1, mag: 30, reload: 2.2 },
+  ak47: { id: 'ak47', name: 'AK-47', interval: 0.13, damage: 11, speed: 780, burst: 1, mag: 30, reload: 2.2, bloom: 4 },
   // 투척용 쌍수단검: 양손의 단검 2개를 빠르게 연달아(burstGap) 던진다(탄속이 빠르고 life초만큼만 날아감).
   // 둘 다 던지면(mag 2) 손에서 새 단검을 뱅글뱅글 빠르게 돌리며 reload초 만에 다시 채운다
   throwknives: {
     id: 'throwknives', name: '투척용 쌍수단검', interval: 0.3, damage: 26, speed: 1300, burst: 2, burstGap: 0.09, mag: 2, reload: 0.8,
-    life: 0.6, alternate: true, knife: true,
+    life: 0.6, alternate: true, knife: true, bloom: 2,
   },
-  // 화염방사기: 불꽃을 짧게 뿜는다. 가까이에서 아주 세지만 사거리가 짧다(불꽃 0.45초 ≈ 330 거리)
+  // 화염방사기: 불꽃을 뿜는다. 가까이에서 아주 세다. 범위를 넓혀 사거리 2배(불꽃 0.9초 ≈ 660 거리)·흩어지는 각도 20도
   flamethrower: {
     id: 'flamethrower', name: '화염방사기', interval: 0.05, damage: 4, speed: 650, burst: 1, mag: 80, reload: 2.4,
-    flame: { life: 0.45, spread: 12 },
+    flame: { life: 0.9, spread: 20 },
   },
-  // ── 전설 무기(상점 50코인) ──
+  // ── 전설 무기(상점 150코인) ──
   // 에너지 돌격소총: 푸른 에너지 볼트. 탄속이 매우 빠르고 엄폐물·경기장 끝에 3번까지 튕긴다
   energyrifle: {
     id: 'energyrifle', name: '에너지 돌격소총', interval: 0.16, damage: 9, speed: 2400, burst: 1, mag: 30, reload: 1.8,
-    bounces: 3, energy: true, legendary: true,
+    bounces: 3, energy: true, legendary: true, bloom: 2,
   },
   // 에너지 쌍권총: 푸른 에너지 볼트를 아주 빠르게 연사한다. 250발(다 쏘면 두 자루를 빠르게 돌리며 1.2초 장전)·탄속 매우 빠름, 대신 한 발 피해가 낮다
   energydual: {
     id: 'energydual', name: '에너지 쌍권총', interval: 0.06, damage: 3, speed: 2400, burst: 1, mag: 250, reload: 1.2,
-    energy: true, alternate: true, legendary: true,
+    energy: true, alternate: true, legendary: true, bloom: 3,
   },
   // 에너지 RPG: 푸른 에너지 로켓. 가장 가까운 적 쪽으로 약하게 휘어 날아가고(유도), 폭발 범위가 RPG보다 훨씬 크다.
   // 폭발(직격 포함)에 맞은 적은 감전되어 shock초 동안 움직이지도 공격하지도 못한다. 대신 피해는 RPG보다 낮다.
   energyrpg: {
     id: 'energyrpg', name: '에너지 RPG', interval: 1.2, damage: 25, speed: 820, burst: 1, trigger: 'release', mag: 1, reload: 1.2,
-    splash: { damage: 6, radius: 320 }, homing: { turnRate: 0.75 }, shock: 4, energy: true, legendary: true,
+    splash: { damage: 6, radius: 320 }, homing: { turnRate: 0.75 }, shock: 4, energy: true, legendary: true, bloom: 2,
   },
   // 쌍 카타나(투척용 쌍수단검의 전설 등급): 양손 카타나를 번갈아 휘둘러 초승달 모양 검기 2개를 날린다.
   // 검기는 폭이 넓어(wave.radius) 맞히기 쉽고, 피해가 단검보다 높으며 적을 꿰뚫고 지나가 뒤의 적도 벤다(한 적에게는 한 번만).
   // 두 번 다 휘두르면(mag 2) 칼을 칼집에 '철컥' 끼웠다 다시 뽑으며 reload초 만에 다시 채운다
   twinkatana: {
     id: 'twinkatana', name: '쌍 카타나', interval: 0.35, damage: 45, speed: 1150, burst: 2, burstGap: 0.12, mag: 2, reload: 1,
-    life: 0.65, alternate: true, wave: { radius: 60 }, legendary: true,
+    life: 0.65, alternate: true, wave: { radius: 60 }, legendary: true, bloom: 2,
   },
+  /**
+   * 뽑기 전설 무기(랜덤 뽑기에서 0.3% 확률로만 나옴, 상점에서는 못 삼). 빛의 버전: 노랑·하양·검정에 황금 금속 날개.
+   * 쏘는 법은 일반 쌍권총·돌격소총과 같지만, 탄이 닿은 자리(lightStrike)에 노란 마법진이 생기고
+   * strike.delay초 뒤 하늘에서 노란 레이저가 마법진으로 내리꽂혀 반지름 strike.radius 안의 적에게 strike.damage 피해.
+   */
+  baekya: {
+    id: 'baekya', name: '백야', interval: 0.5, damage: 10, speed: 720, burst: 2, burstGap: 0.1, mag: 20, reload: 1.6,
+    legendary: true, light: true, gacha: true, alternate: true, bloom: 0,
+    lightStrike: { delay: 0.2, damage: 50, radius: 70 },
+  },
+  seomgwang: {
+    id: 'seomgwang', name: '섬광성신', interval: 0.2, damage: 7, speed: 760, burst: 1, mag: 30, reload: 2,
+    legendary: true, light: true, gacha: true, bloom: 3,
+    lightStrike: { delay: 0.2, damage: 50, radius: 70 },
+  },
+  // ── 새 주무기 ──
+  /**
+   * 총칼: 총열 아래 긴 칼날을 단 소총. 공격키를 꾹 누르고 있으면 칼날 부분을 빠르게 휘둘러(interval초마다) 앞쪽
+   * slash.arc도 부채꼴·slash.range 거리 안의 적 모두에게 한 번 휘두를 때마다 damage(돌격소총 7보다 2 낮은 5) 피해.
+   */
+  bayonet: {
+    id: 'bayonet', name: '총칼', interval: 0.12, damage: 5, burst: 1, slash: { range: 190, arc: 110 }, melee: true,
+  },
+  // 산탄총(주무기): 펌프액션. 누르고 있으면 펌프질하며 쏜다. 한 번에 pellets발이 spread도 부채꼴로(유도 없음)
+  pumpshotgun: {
+    id: 'pumpshotgun', name: '산탄총', interval: 0.85, damage: 12, speed: 900, burst: 1, mag: 6, reload: 2.6,
+    pellets: 8, spread: 24, life: 0.55, bloom: 3,
+  },
+  // 경기관총: 100발 탄띠, 꾸준히 빠르게 연사(장전이 길다)
+  lmg: { id: 'lmg', name: '경기관총', interval: 0.09, damage: 8, speed: 820, burst: 1, mag: 100, reload: 4.2, bloom: 5 },
+  // 지정사수소총: 한 발이 세고 탄속이 빠른 반자동 소총(10발)
+  dmr: { id: 'dmr', name: '지정사수소총', interval: 0.45, damage: 26, speed: 1300, burst: 1, mag: 10, reload: 2.3, bloom: 1.5 },
+  // 리볼버: 느리지만 한 발이 매우 센 6연발 권총
+  revolver: { id: 'revolver', name: '리볼버', interval: 0.7, damage: 38, speed: 900, burst: 1, mag: 6, reload: 2.4, bloom: 2.5 },
+  // 기관권총: 한 손으로 쏘는 아주 빠른 연사 권총(한 발은 약함, 25발)
+  machinepistol: { id: 'machinepistol', name: '기관권총', interval: 0.065, damage: 5, speed: 760, burst: 1, mag: 25, reload: 1.5, bloom: 7 },
   sniper: {
     id: 'sniper', name: '저격총', interval: 1, damage: 60, speed: 1600, burst: 1, trigger: 'release', mag: 5, reload: 2.4,
-    note: '팀 진영에 강철 엄폐물',
+    // 공격키를 꾹 누르고 있는 동안 스코프로 zoom배 확대해 보고, 떼면 쏜다. 헤드샷이면 즉사. 탄퍼짐 없음
+    note: '팀 진영에 강철 엄폐물', zoom: 4, bloom: 0, headshotKill: true,
   },
   // 제작자 전용 주무기: 커다란 레이저포. 전투 시작 30초 뒤부터 쏠 수 있고, 쏘면 유도되는 거대 레이저가 상대를 즉사시킨다.
   instakill: {
@@ -267,7 +314,8 @@ export const WEAPONS = {
     battery: { shots: 15, recharge: 2 },
   },
   // 보조무기
-  smg: { id: 'smg', name: '기관단총', interval: 0.02, damage: 4, speed: 800, burst: 1, mag: 0, reload: 1.8, heat: { max: 1, cooldown: 2, decay: 1 } },
+  // 기관단총: 과열(쿨타임) 없이 계속 쏠 수 있는 대신 탄퍼짐이 심하고(bloom) 쏠수록 총구가 위로 튄다(반동 recoil: 한 발마다 라디안, 최대 recoil.max)
+  smg: { id: 'smg', name: '기관단총', interval: 0.02, damage: 4, speed: 800, burst: 1, mag: 0, reload: 1.8, bloom: 16, recoil: { kick: 0.012, max: 0.32, recover: 1.2 } },
   // 단검: 조준한 뒤 떼면 조준 방향으로 매우 빠르게 돌진해, 상대 몸에 닿으면 큰 피해. 돌진 뒤 자기 레일로 돌아온다.
   dagger: {
     id: 'dagger', name: '단검', interval: 10, damage: 100, burst: 1, trigger: 'release', ownCooldown: true,
@@ -276,13 +324,13 @@ export const WEAPONS = {
   // 샷건: 조준한 뒤 떼면 부채꼴로 여러 발
   shotgun: {
     id: 'shotgun', name: '샷건', interval: 10, damage: 40, speed: 900, burst: 1, trigger: 'release', ownCooldown: true, mag: 0, reload: 1.5,
-    pellets: 5, spread: 40, homing: { turnRate: 2.4 }, // 유도: 가장 가까운 적 쪽으로 초당 2.4라디안까지 휘어 날아간다
+    pellets: 10, spread: 40, bloom: 2, // 유도 없이 총알 10개가 부채꼴로
   },
   // 화염폭탄(보조무기): 조준한 뒤 떼면 포물선으로 던진다. 떨어진 자리에서 터지고(폭발 splash), 바닥에 fire.life초 동안 반경 fire.radius의
   // 불길이 남아 그 안의 적에게 초당 fire.dps 피해를 계속 준다(높이 뛰어 있으면 닿지 않음). 쿨타임 10초
   firebomb: {
     id: 'firebomb', name: '화염폭탄', interval: 10, damage: 0, speed: 760, burst: 1, trigger: 'release', ownCooldown: true,
-    thrown: true, range: 650, splash: { damage: 15, radius: 150 }, fire: { radius: 220, life: 5, dps: 30 },
+    thrown: true, range: 650, splash: { damage: 15, radius: 150 }, fire: { radius: 2200, life: 5, dps: 30 }, // 불길 범위 10배(220 → 2200)
   },
   // 카타나(보조무기): 조준한 뒤 떼면 앞을 가로로 크게 벤다. 단검(몸에 닿아야 함)보다 훨씬 넓게:
   // 앞쪽 slash.arc도 부채꼴, slash.range 거리 안의 적 모두에게 피해. 쿨타임 15초
@@ -306,14 +354,14 @@ export const WEAPONS = {
   // 직격 25, 주변 폭발 25(직격 맞은 사람은 폭발 피해를 또 받지 않음). 다 쏜 뒤 쿨타임 15초(이 무기만 따로)
   grenadelauncher: {
     id: 'grenadelauncher', name: '유탄 발사기', interval: 15, damage: 25, speed: 860, burst: 3, burstGap: 0.22, trigger: 'release', ownCooldown: true,
-    splash: { damage: 25, radius: 110 }, life: 1.25, scoped: true,
+    splash: { damage: 25, radius: 110 }, life: 1.25, scoped: true, bloom: 3,
   },
   // 전기충격기 발사기(보조무기): 조준한 뒤 떼면 전기충격기를 포물선으로 던지듯 쏜다(엄폐물·사람 위로 range만큼).
   // 떨어진 자리에서 원형으로 전기가 퍼져 나가고(field.spread초 동안 반지름 field.radius까지, field.life초 동안 남음),
   // 그 전기에 닿은 적은 freeze초 동안 움직이지 못한다(공중에 높이 뛰어 있으면 닿지 않음). 쿨타임 10초
   stunlauncher: {
     id: 'stunlauncher', name: '전기충격기 발사기', interval: 10, damage: 0, speed: 760, burst: 1, trigger: 'release', ownCooldown: true,
-    thrown: true, range: 650, field: { radius: 210, spread: 0.45, life: 1.6, freeze: 2 },
+    thrown: true, range: 650, field: { radius: 630, spread: 0.45, life: 1.6, freeze: 2 }, // 범위 3배(210 → 630)
   },
   // 수류탄(아이템): 아이템 버튼으로 지금 조준 방향에 바로 던진다. interval은 던진 뒤의 쿨타임
   grenade: {
@@ -328,7 +376,7 @@ export const WEAPONS = {
    */
   gsmissile: {
     id: 'gsmissile', name: '유도미사일', interval: 4, damage: 50, speed: 750, burst: 1, ownCooldown: true,
-    splash: { damage: 15, radius: 120 }, homing: { turnRate: 2, vertical: true }, life: 4,
+    splash: { damage: 15, radius: 120 }, homing: { turnRate: 0.9, vertical: true }, life: 4, // 유도 약하게(2 → 0.9)
     pattern: { kind: 'loiter', orbit: 0.55, omega: 11, rise: 260, hover: 0.4, dash: 1.4 },
   },
   /**
@@ -339,7 +387,7 @@ export const WEAPONS = {
    */
   gsrockets: {
     id: 'gsrockets', name: '미사일 5연발', interval: 1, damage: 7, speed: 750, burst: 5, burstGap: 0.08, autoFire: true,
-    splash: { damage: 7, radius: 90 }, homing: { turnRate: 6, vertical: true }, life: 5.5,
+    splash: { damage: 7, radius: 90 }, homing: { turnRate: 2.5, vertical: true }, life: 5.5, // 유도 약하게(6 → 2.5)
     pattern: { kind: 'swarm', spread: 100, turns: 3, omega: 12, rise: 160 },
   },
   /**
@@ -400,13 +448,22 @@ export const SKY_ALT = { start: 0, min: -400, max: 500, climb: 450 };
  * swapTime: 경기 중 무기 교체 후 다시 쏠 수 있을 때까지의 시간(초). 교체로 쿨타임을 건너뛰지 못하게 한다.
  * bulletLife: 탄환 수명(초). throwRange: 수류탄이 날아가 터지는 거리. dashRange: 단검 돌진이 돌아오기 전까지 가는 최대 거리.
  */
-export const RULES = { swapTime: 0.4, bulletLife: 2, throwRange: 600, dashRange: 900 };
+/**
+ * spreadScale: 탄퍼짐 정도(%). 무기마다 bloom(도)만큼 조준 방향 둘레로 무작위로 흩어지는데, 그 각도에 이 배율을 곱한다(0이면 탄퍼짐 없음).
+ * headshotBonus: 머리를 맞히면 더하는 피해(저격총은 즉사).
+ */
+export const RULES = { swapTime: 0.4, bulletLife: 2, throwRange: 600, dashRange: 900, spreadScale: 100, headshotBonus: 15 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
 /**
  * 준비 화면에서 고르는 주무기·보조무기(숨겨진 무기 포함, 목록에는 hidden이 아닌 것만 보인다). 경기 중에는 고른 주무기·보조무기 사이만 바꾸고,
  * 수류탄은 아이템 버튼으로 바로 던진다.
  */
-export const PRIMARY_IDS = ['rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives', 'energyrifle', 'energydual', 'energyrpg', 'twinkatana'];
+export const PRIMARY_IDS = ['rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
+  'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol',
+  'energyrifle', 'energydual', 'energyrpg', 'twinkatana', 'baekya', 'seomgwang'];
+/** 처음부터 쓸 수 있는 주무기. 나머지(전설 무기 빼고)는 무기 선택에서 10코인(UNLOCK_PRICE)을 내야 해금된다 */
+export const FREE_WEAPONS = ['rifle', 'pistol', 'burstrifle'];
+export const UNLOCK_PRICE = 10;
 /** 상점에서 사야 쓸 수 있는 전설 무기 */
 export const LEGENDARY_IDS = PRIMARY_IDS.filter((id) => WEAPONS[id].legendary);
 export const SECONDARY_IDS = ['smg', 'dagger', 'shotgun', 'grenadelauncher', 'stunlauncher', 'firebomb', 'katana', 'riotshield', 'flaregun'];
@@ -482,13 +539,13 @@ export const CHARACTERS = [
     image: 'assets/characters/deathstar.svg',
   },
   /**
-   * 강습 건쉽: 상점(총기 개조 → 상점 → 탈것)에서 100코인에 사면 캐릭터 선택에 나온다(shop). 체력이 매우 높고,
+   * 강습 건쉽: 캐릭터 선택에는 없다(hidden). 상대에게 피해를 100 줄 때마다 5초 동안 이 건쉽으로 변신한다(MORPH). 체력이 매우 높고,
    * 주무기는 계속 쏘는 미사일 5연발, 보조무기는 유도미사일로 고정(loadout), 아이템은 수류탄 대신 게틀링(item, 누르고 있는 동안 연사).
    * flier: 스테이지 위를 날아다니며 고도를 올리고 내린다(점프키 위로, 회피키 아래로). 1인칭 대신 뒤에서 보는 3인칭 화면.
    * 사지 않아도 스토리 공중전(3스테이지 하늘)에서는 라이트닝 대신 탈 수 있다(skyCraft).
    */
   {
-    id: 'assault-gunship', name: '강습 건쉽', hidden: true, shop: 'vehicle-gunship', flier: true, item: 'gsgatling',
+    id: 'assault-gunship', name: '강습 건쉽', hidden: true, flier: true, item: 'gsgatling',
     loadout: { primary: 'gsrockets', secondaries: ['gsmissile'] },
     maxHp: 3000, radius: 80, speed: MAX_SPEED * 1.2, image: 'assets/characters/assault-gunship.svg',
   },
@@ -498,6 +555,12 @@ export const CHARACTERS = [
     maxHp: MAX_HP, radius: BODY_RADIUS, speed: MAX_SPEED,
   },
 ];
+
+/**
+ * 강습 건쉽 변신: 상대에게 준 피해가 damage만큼 쌓일 때마다 time초 동안 강습 건쉽(체력 3000, 미사일 5연발·유도미사일·게틀링, 비행)으로 바뀌었다가
+ * 시간이 지나면(또는 건쉽 체력이 다 깎이면) 변신 전 캐릭터·무기·체력으로 돌아온다. 건쉽으로 준 피해는 쌓지 않는다.
+ */
+export const MORPH = { damage: 100, time: 5 };
 
 /**
  * 전투기: 경기장 가운데 하늘 위를 가로로 지나간다. 높이 날기 때문에 양 팀 탄환은 전투기 밑으로 그냥 지나간다.
@@ -512,8 +575,8 @@ export const JET = {
   delay: [5, 11],
   length: 260,
   missile: {
-    interval: 1, damage: 20, speed: 640, offset: 60,
-    splash: { damage: 8, radius: 120 },
+    interval: 1, damage: 5, speed: 640, offset: 60, // 미사일 피해 20 → 5(폭발 범위 피해도 5)
+    splash: { damage: 5, radius: 120 },
   },
 };
 

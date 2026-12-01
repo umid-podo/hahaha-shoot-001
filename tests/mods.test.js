@@ -121,18 +121,18 @@ test('상점 구매: 코인을 내고 파츠 한 벌을 받아 바로 장착, �
   assert.equal(SHOP_BY_ID[rare.id], rare);
 });
 
-test('상점 전설 무기: 에너지 돌격소총·에너지 쌍권총·에너지 RPG 50코인, 사야 그 주무기를 쓸 수 있고 저장된다', async () => {
+test('상점 전설 무기: 에너지 돌격소총·에너지 쌍권총·에너지 RPG·쌍 카타나 150코인, 사야 그 주무기를 쓸 수 있고 저장된다', async () => {
   const { LEGEND_SHOP, LEGEND_PRICE, legendFor } = await import('../src/game/mods.js');
-  assert.equal(LEGEND_PRICE, 50);
-  assert.deepEqual(LEGEND_SHOP.map((g) => [g.unlocks, g.price, g.grade]), [['energyrifle', 50, 'legendary'], ['energydual', 50, 'legendary'], ['energyrpg', 50, 'legendary'], ['twinkatana', 50, 'legendary']]);
+  assert.equal(LEGEND_PRICE, 150);
+  assert.deepEqual(LEGEND_SHOP.map((g) => [g.unlocks, g.price, g.grade]), [['energyrifle', 150, 'legendary'], ['energydual', 150, 'legendary'], ['energyrpg', 150, 'legendary'], ['twinkatana', 150, 'legendary']]);
   assert.equal(legendFor('rifle'), null);
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const store = createModStore(storage, { starterCoins: 10 });
   assert.equal(store.ownsWeapon('energyrifle'), false);
-  assert.equal(store.ownsWeapon('flamethrower'), true, '화염방사기는 누구나');
-  store.addCoins(39);
-  assert.equal(store.canBuy('legend-energyrifle'), false, '49코인으로는 못 산다');
+  assert.equal(store.ownsWeapon('rifle'), true, '돌격소총은 누구나');
+  store.addCoins(139);
+  assert.equal(store.canBuy('legend-energyrifle'), false, '149코인으로는 못 산다');
   store.addCoins(1);
   assert.deepEqual(store.buy('legend-energyrifle'), [], '파츠는 없다');
   assert.equal(store.coins, 0);
@@ -143,22 +143,25 @@ test('상점 전설 무기: 에너지 돌격소총·에너지 쌍권총·에너�
   assert.ok(again.ownsWeapon('energyrifle'), '다시 열어도 보유');
 });
 
-test('시작 기본 코인: 처음 열면 100코인, 다시 열어도 또 주지 않고, 예전 저장에는 모자란 만큼만 한 번 더해 준다', () => {
-  assert.equal(STARTER_COINS, 100);
+test('시작 기본 코인: 처음 열면 50코인, 다시 열어도 또 주지 않고, 예전 저장에는 모자란 만큼만 한 번 더해 준다', () => {
+  assert.equal(STARTER_COINS, 50);
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const store = createModStore(storage);
-  assert.equal(store.coins, 100);
+  assert.equal(store.coins, 50);
   store.draw(4, seededRng(1));
-  assert.equal(createModStore(storage).coins, 96, '다시 열어도 또 주지 않음');
-  // 기본 코인이 생기기 전 저장(표시 없음, 코인 3개): +100
+  assert.equal(createModStore(storage).coins, 46, '다시 열어도 또 주지 않음');
+  // 기본 코인이 생기기 전 저장(표시 없음, 코인 3개): +50
   mem.set('haha2.mods.v1', JSON.stringify({ items: [], equips: {}, nextId: 1, draws: 0, coins: 3, owned: [] }));
-  assert.equal(createModStore(storage).coins, 103);
-  assert.equal(createModStore(storage).coins, 103, '두 번째부터는 그대로');
-  // 예전에 기본 10코인을 받은 저장(starter: true, 코인 3개): 모자란 90만 더
+  assert.equal(createModStore(storage).coins, 53);
+  assert.equal(createModStore(storage).coins, 53, '두 번째부터는 그대로');
+  // 예전에 기본 10코인을 받은 저장(starter: true, 코인 3개): 모자란 40만 더
   mem.set('haha2.mods.v1', JSON.stringify({ items: [], equips: {}, nextId: 1, draws: 0, coins: 3, owned: [], starter: true }));
-  assert.equal(createModStore(storage).coins, 93);
-  assert.equal(createModStore(storage).coins, 93);
+  assert.equal(createModStore(storage).coins, 43);
+  assert.equal(createModStore(storage).coins, 43);
+  // 예전에 100코인을 받은 저장은 더 주지 않는다
+  mem.set('haha2.mods.v1', JSON.stringify({ items: [], equips: {}, nextId: 1, draws: 0, coins: 3, owned: [], starter: 100 }));
+  assert.equal(createModStore(storage).coins, 3);
 });
 
 test('전설 무기 개조: 산 뒤에만 작업실에 나오고, 붙일 수 있는 칸이 있으며 장착하면 저장된다', async () => {
@@ -169,6 +172,7 @@ test('전설 무기 개조: 산 뒤에만 작업실에 나오고, 붙일 수 있
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const store = createModStore(storage);
+  store.addCoins(100);
   const shown = () => moddableWeapons((id) => store.ownsWeapon(id));
   assert.ok(!shown().includes('energyrifle'), '사기 전에는 작업실에 없음');
   store.buy('legend-energyrifle');

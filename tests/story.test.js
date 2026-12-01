@@ -1,5 +1,6 @@
 // 스토리 모드: 웨이브 구성(인원·무기·체력), 헬리콥터·전투기·건쉽 연출, 중간보스(스미스 요원), 2스테이지 복도(엘리베이터·포탑·R-10),
 // 승패, 밸런스 설정, 저장하기·이어하기
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInputs } from '../src/game/state.js';
@@ -800,7 +801,8 @@ test('요원별 주무기: 모든 요원(R-10 빼고)의 주무기를 정할 수
     ['rifle', 'rifle'], ['random', 'random', 'random'], ['random', 'random', 'random', 'random'], [],
     ['random', 'random', 'random'], ['random', 'random', 'random', 'random'], ['random', 'random', 'random', 'random', 'random'], [],
   ]);
-  assert.deepEqual(AGENT_WEAPON_CHOICES, ['random', 'rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives']);
+  assert.deepEqual(AGENT_WEAPON_CHOICES, ['random', 'rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
+    'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol']);
 
   // 정한 무기대로 나온다(무작위가 아니면 RPG·저격총·석궁도)
   settings.waves[0].weapons = ['sniper'];

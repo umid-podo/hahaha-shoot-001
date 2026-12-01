@@ -1,4 +1,5 @@
 // 새 주무기: 3점사 소총·개틀링·AK-47·투척용 쌍수단검, 연속 플레이 웨이브마다 1코인
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -40,10 +41,23 @@ test('3점사 소총: 한 번 당기면 3발이 빠르게, 개틀링은 아주 �
   b.inputs.P1.aiming = true;
   const ev = run(b.match, b.inputs, WEAPONS.burstrifle.interval - TICK);
   assert.equal(fires(ev, 'burstrifle'), 3, '3점사');
+  // 개틀링: 꾹 누르는 동안은 충전만 하고(안 쏨), 떼면 모은 만큼 아주 빠르게 쏟아낸다
   const g = playing('gatling');
   g.inputs.P1.aiming = true;
-  const gev = run(g.match, g.inputs, 1);
-  assert.ok(fires(gev, 'gatling') >= 18, `개틀링 1초 ${fires(gev, 'gatling')}발`);
+  const held = run(g.match, g.inputs, WEAPONS.gatling.charge.max);
+  assert.equal(fires(held, 'gatling'), 0, '누르는 동안은 충전');
+  assert.ok(held.some((e) => e.type === 'charge'));
+  g.inputs.P1.aiming = false;
+  const gev = run(g.match, g.inputs, WEAPONS.gatling.charge.rounds * WEAPONS.gatling.interval + 0.2);
+  const n = fires(gev, 'gatling');
+  assert.ok(Math.abs(n - WEAPONS.gatling.charge.rounds) <= 1, `가득 충전하면 ${n}발`);
+  assert.ok(fires(run(g.match, g.inputs, 0.5), 'gatling') === 0, '다 쏟아내면 멈춤');
+  // 조금만 충전하면 조금만
+  const h = playing('gatling');
+  h.inputs.P1.aiming = true; run(h.match, h.inputs, WEAPONS.gatling.charge.max / 4);
+  h.inputs.P1.aiming = false;
+  const few = fires(run(h.match, h.inputs, 3), 'gatling');
+  assert.ok(few > 5 && few < WEAPONS.gatling.charge.rounds / 2, `1/4 충전 ${few}발`);
   assert.ok(WEAPONS.gatling.mag >= 100, '큰 탄통');
   assert.ok(WEAPONS.ak47.damage > WEAPONS.rifle.damage && WEAPONS.ak47.interval > WEAPONS.rifle.interval * 0.5);
 });

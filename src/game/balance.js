@@ -1,4 +1,4 @@
-import { WEAPONS, CHARACTERS, JET, TANK, SHIP, DRIVE, COVER, RULES, TURRET, SKY, KATA } from './config.js';
+import { WEAPONS, CHARACTERS, JET, TANK, SHIP, DRIVE, COVER, RULES, TURRET, SKY, KATA, MORPH, PRIMARY_IDS, SECONDARY_IDS } from './config.js';
 
 /**
  * 밸런스 메뉴에서 조정하는 수치 목록. 값은 config.js의 객체(WEAPONS·CHARACTERS·JET·COVER·RULES)를 그 자리에서 바꾸므로
@@ -17,6 +17,7 @@ const ROOT = {
   turret: TURRET,
   kata: KATA,
   sky: SKY,
+  morph: MORPH,
 };
 
 const SEC = '초';
@@ -57,7 +58,7 @@ export const SECTIONS = [
         ['폭발 피해', ['splash', 'damage'], { max: 1000 }],
         ['폭발 반경', ['splash', 'radius'], { max: 800, step: 5 }],
       ]),
-      ...gun('sniper'),
+      ...gun('sniper', [['스코프 확대 배율', ['zoom'], { min: 1, max: 12, step: 0.5 }]]),
       param('즉사기', '피해(9999면 즉사)', ['weapons', 'instakill', 'damage'], { max: 9999, step: 1 }),
       param('즉사기', '유도 각도(도, 180이면 무조건 명중)', ['weapons', 'instakill', 'homing'], { max: 180, step: 1 }),
       param('즉사기', '사용 가능 시각(전투 시작 후)', ['weapons', 'instakill', 'readyAfter'], { max: 600, step: 1, unit: SEC }),
@@ -68,13 +69,28 @@ export const SECTIONS = [
         ['흩어지는 각도(도)', ['flame', 'spread'], { max: 90, step: 1 }],
       ]),
       ...gun('burstrifle', [['점사 수', ['burst'], { min: 1, max: 10 }], ['점사 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }]]),
-      ...gun('gatling'),
+      ...gun('gatling', [
+        ['가득 충전까지(꾹 누르는 시간)', ['charge', 'max'], { min: 0.1, max: 10, step: 0.05, unit: SEC }],
+        ['가득 충전하면 쏟아내는 발 수', ['charge', 'rounds'], { min: 1, max: 500 }],
+      ]),
       ...gun('ak47'),
       ...gun('throwknives', [
         ['한 번에 던지는 단검 수', ['burst'], { min: 1, max: 10 }],
         ['단검 사이 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }],
         ['날아가는 시간(사거리)', ['life'], { min: 0.1, max: 5, step: 0.05, unit: SEC }],
       ]),
+      param('총칼', '한 번 휘두를 때 피해', ['weapons', 'bayonet', 'damage'], { max: 1000 }),
+      param('총칼', '휘두르는 간격', ['weapons', 'bayonet', 'interval'], { min: 0.03, max: 5, step: 0.01, unit: SEC }),
+      param('총칼', '베는 거리', ['weapons', 'bayonet', 'slash', 'range'], { min: 30, max: 1000, step: 5 }),
+      param('총칼', '베는 부채꼴 각도(도)', ['weapons', 'bayonet', 'slash', 'arc'], { min: 10, max: 360, step: 5 }),
+      ...gun('pumpshotgun', [
+        ['총알 개수', ['pellets'], { min: 1, max: 30 }],
+        ['부채꼴 각도(도)', ['spread'], { max: 180, step: 1 }],
+      ]),
+      ...gun('lmg'),
+      ...gun('dmr'),
+      ...gun('revolver'),
+      ...gun('machinepistol'),
       ...gun('energyrifle', [['튕기는 횟수', ['bounces'], { max: 20, step: 1 }]]),
       ...gun('energydual'),
       ...gun('energyrpg', [
@@ -89,6 +105,11 @@ export const SECTIONS = [
         ['검기 사이 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }],
         ['날아가는 시간(사거리)', ['life'], { min: 0.1, max: 5, step: 0.05, unit: SEC }],
       ]),
+      ...['baekya', 'seomgwang'].flatMap((id) => gun(id, [
+        ['하늘 레이저 피해', ['lightStrike', 'damage'], { max: 1000 }],
+        ['레이저가 내리꽂히기까지', ['lightStrike', 'delay'], { max: 5, step: 0.05, unit: SEC }],
+        ['마법진 반경', ['lightStrike', 'radius'], { min: 5, max: 600, step: 5 }],
+      ])),
     ],
   },
   {
@@ -101,13 +122,12 @@ export const SECTIONS = [
         ['완충 대기', ['battery', 'recharge'], { max: 30, step: 0.1, unit: SEC }],
       ]),
       ...gun('smg', [
-        ['과열까지 연사', ['heat', 'max'], { min: 0.1, max: 30, step: 0.1, unit: SEC }],
-        ['과열 시 대기', ['heat', 'cooldown'], { max: 30, step: 0.1, unit: SEC }],
-        ['초당 식는 양', ['heat', 'decay'], { max: 10, step: 0.1 }],
+        ['한 발마다 위로 튀는 반동(라디안)', ['recoil', 'kick'], { max: 0.2, step: 0.001 }],
+        ['최대 반동(라디안)', ['recoil', 'max'], { max: 1.2, step: 0.01 }],
       ]),
       ...gun('dagger', [['돌진 속도(초당)', ['dash', 'speed'], { min: 200, max: 8000, step: 50 }]]),
       ...gun('shotgun', [
-        ['총알 개수', ['pellets'], { min: 1, max: 20 }],
+        ['총알 개수', ['pellets'], { min: 1, max: 30 }],
         ['부채꼴 각도(도)', ['spread'], { max: 180, step: 1 }],
       ]),
       ...gun('grenadelauncher', [
@@ -119,7 +139,7 @@ export const SECTIONS = [
       ...gun('firebomb', [
         ['폭발 피해', ['splash', 'damage'], { max: 1000 }],
         ['폭발 반경', ['splash', 'radius'], { max: 800, step: 5 }],
-        ['불길 반경', ['fire', 'radius'], { min: 10, max: 1000, step: 5 }],
+        ['불길 반경', ['fire', 'radius'], { min: 10, max: 5000, step: 5 }],
         ['불길이 남는 시간', ['fire', 'life'], { min: 0.5, max: 30, step: 0.5, unit: SEC }],
         ['불길 초당 피해', ['fire', 'dps'], { max: 500 }],
         ['날아가는 거리', ['range'], { min: 50, max: 3000, step: 10 }],
@@ -138,7 +158,7 @@ export const SECTIONS = [
       param('섬광탄 권총', '최대 눈이 머는 시간', ['weapons', 'flaregun', 'flash', 'blind'], { max: 30, step: 0.1, unit: SEC }),
       param('전기충격기 발사기', '쿨타임', ['weapons', 'stunlauncher', 'interval'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
       param('전기충격기 발사기', '날아가는 거리', ['weapons', 'stunlauncher', 'range'], { min: 50, max: 3000, step: 10 }),
-      param('전기충격기 발사기', '전기가 퍼지는 반경', ['weapons', 'stunlauncher', 'field', 'radius'], { min: 10, max: 1000, step: 5 }),
+      param('전기충격기 발사기', '전기가 퍼지는 반경', ['weapons', 'stunlauncher', 'field', 'radius'], { min: 10, max: 3000, step: 5 }),
       param('전기충격기 발사기', '못 움직이는 시간', ['weapons', 'stunlauncher', 'field', 'freeze'], { max: 30, step: 0.5, unit: SEC }),
       param('수류탄', '쿨타임', ['weapons', 'grenade', 'interval'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
       param('수류탄', '던지는 속도(초당)', ['weapons', 'grenade', 'speed'], { min: 50, max: 3000, step: 10 }),
@@ -259,9 +279,19 @@ export const SECTIONS = [
       param('복도 포탑(스토리)', '포탄 속도(초당)', ['turret', 'speed'], { min: 50, max: 3000, step: 10 }),
       param('공통', '무기 전환 후 대기', ['rules', 'swapTime'], { max: 5, step: 0.05, unit: SEC }),
       param('공통', '탄환 수명', ['rules', 'bulletLife'], { min: 0.2, max: 10, step: 0.1, unit: SEC }),
+      param('공통', '탄퍼짐 정도(%, 0이면 탄퍼짐 없음)', ['rules', 'spreadScale'], { max: 500, step: 5, unit: '%' }),
+      param('공통', '헤드샷 추가 피해(저격총은 즉사)', ['rules', 'headshotBonus'], { max: 1000 }),
+      param('강습 건쉽 변신', '변신까지 줄 피해', ['morph', 'damage'], { min: 1, max: 10000, step: 10 }),
+      param('강습 건쉽 변신', '변신 시간', ['morph', 'time'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
     ],
   },
 ];
+// 무기별 탄퍼짐 각도(도): 공통의 탄퍼짐 정도(%)와 곱해진다
+SECTIONS.push({
+  title: '탄퍼짐(무기별 흩어지는 각도)',
+  params: [...PRIMARY_IDS, ...SECONDARY_IDS].filter((id) => WEAPONS[id].bloom !== undefined)
+    .map((id) => param(WEAPONS[id].name, '탄퍼짐(도)', ['weapons', id, 'bloom'], { max: 90, step: 0.5 })),
+});
 export const PARAMS = SECTIONS.flatMap((s) => s.params);
 const BY_ID = Object.fromEntries(PARAMS.map((p) => [p.id, p]));
 

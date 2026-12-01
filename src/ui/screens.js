@@ -58,7 +58,6 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
   chars.className = 'choices characters';
   chars.setAttribute('role', 'group');
   chars.setAttribute('aria-label', `${s.id} 캐릭터`);
-  // 상점에서 산 탈것(강습 건쉽)도 고를 수 있다
   for (const c of CHARACTERS.filter((ch) => !ch.hidden || (ch.shop && modStore().owns(ch.shop)))) {
     // 숨겨진 캐릭터: 이 버튼을 빠르게 unlockTaps번(기본 3번) 누르면 버튼이 그 숨겨진 캐릭터로 바뀐다.
     // 온이름은 2번 아크 트루퍼, 3번 제작자.
@@ -75,7 +74,8 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
     chars.append(secretChoiceButton(c, secrets, pick.characterId, label, (ch) => {
       onPick(s.id, 'characterId', ch.id);
       // 그림에서 무기를 든 캐릭터(코드네임 X 등)는 주무기도 그 무기로(그 뒤에 다시 바꿀 수 있다)
-      if (ch.pictured && loadout[s.id].weapon !== ch.pictured) {
+      // 아직 해금하지 않은 무기면 바꾸지 않는다
+      if (ch.pictured && loadout[s.id].weapon !== ch.pictured && modStore().ownsWeapon(ch.pictured)) {
         onPick(s.id, 'weapon', ch.pictured);
         buildWeapons();
       }

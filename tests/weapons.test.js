@@ -1,4 +1,5 @@
 // 새 무기: 화염방사기(짧은 사거리 불꽃), 에너지 돌격소총(빠른 볼트, 3번 튕김), 에너지 쌍권총(빠른 연사·250발·낮은 피해)
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -24,7 +25,7 @@ const shots = (events, id) => events.filter((e) => e.type === 'fire' && e.player
 
 test('새 주무기: 화염방사기는 누구나, 에너지 무기 둘은 전설(상점 구매) 무기', () => {
   for (const id of ['flamethrower', 'energyrifle', 'energydual']) assert.ok(PRIMARY_IDS.includes(id));
-  assert.deepEqual(LEGENDARY_IDS, ['energyrifle', 'energydual', 'energyrpg', 'twinkatana']);
+  assert.deepEqual(LEGENDARY_IDS, ['energyrifle', 'energydual', 'energyrpg', 'twinkatana', 'baekya', 'seomgwang']);
   assert.ok(!WEAPONS.flamethrower.legendary);
 });
 
@@ -32,12 +33,12 @@ test('화염방사기: 불꽃은 짧게 날아가다 사라지고(사거리 짧�
   const { match, inputs, P1, P2 } = playing('flamethrower');
   assert.equal(P1.weapon, 'flamethrower');
   // 멀리 있는 상대: 불꽃이 닿기 전에 사라진다
-  P2.x = P1.x; P2.y = P1.y - 600;
+  P2.x = P1.x; P2.y = P1.y - 900;
   inputs.P1.aim = -Math.PI / 2;
   inputs.P1.aiming = true;
   run(match, inputs, 1);
-  assert.equal(P2.hp, P2.maxHp, '600 거리는 안 닿음');
-  assert.ok(match.projectiles.every((b) => b.flame && Math.hypot(b.x - b.startX, b.y - b.startY) < 400));
+  assert.equal(P2.hp, P2.maxHp, '900 거리는 안 닿음(범위를 넓혀 약 600까지)');
+  assert.ok(match.projectiles.every((b) => b.flame && Math.hypot(b.x - b.startX, b.y - b.startY) < 700));
   // 가까운 상대: 1초에 많은 피해
   P2.y = P1.y - 180;
   const before = P2.hp;

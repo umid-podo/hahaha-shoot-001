@@ -512,6 +512,14 @@ button.small { padding: 4px 10px; font-size: 13px; min-height: 30px; }
 .mod-weapon.legendary { border-color: #8E5CFF; color: #6A3FD8; }
 .mod-weapon.legendary[aria-pressed="true"] { background: linear-gradient(135deg, #7A4CFF, #2FB8E8); color: #fff; }
 .choice.legendary.locked { opacity: 0.6; border-style: dashed; cursor: not-allowed; }
+/* 10코인 해금 무기: 점선 테두리, 한 번 누르면 확인(노랑) */
+.choice.locked.unlock { opacity: 0.8; border-style: dashed; }
+.choice.locked.unlock.confirm { opacity: 1; border-style: solid; border-color: #E0A020; background: #FFF4D6; }
+/* 빛의 전설 무기(백야·섬광성신): 노랑·하양·검정 */
+.choice.legendary.light { border-color: #E8B923; }
+.choice.legendary.light > span:first-of-type { color: #B8860B; }
+.choice.legendary.light[aria-pressed="true"] { background: linear-gradient(135deg, #1A1A1A, #F5C518 60%, #FFFFFF); color: #111; }
+.choice.legendary.light[aria-pressed="true"] > span:first-of-type { color: #111; }
 .grade-text-uncommon { color: #23863f; }
 .grade-text-rare { color: #2a5fd0; }
 .grade-text-elite { color: #c27400; }
@@ -582,3 +590,8 @@ button.unequip { background: #fff; border-color: #D9443A; color: #B3261E; font-w
 @media (prefers-reduced-motion: reduce) {
   .victory-pose, .victory-confetti, .result-rank.promoted { animation: none; }
 }
+
+/* 뽑기 전설 무기(빛의 버전): 노랑·하양·검정 */
+.reveal-card.reveal-legend { max-width: 320px; border-color: #F5C518; background: linear-gradient(135deg, #111 0%, #3A2E00 35%, #F5C518 75%, #FFF 100%); color: #fff; box-shadow: 0 0 22px rgba(245, 197, 24, 0.9); }
+.reveal-card.reveal-legend .hint { color: #FFF6C8; }
+.shop-item.light-item { border-color: #F5C518; background: linear-gradient(135deg, #FFFBEA, #FFF 60%, #F2F2F2); box-shadow: 0 0 12px rgba(245, 197, 24, 0.55); }

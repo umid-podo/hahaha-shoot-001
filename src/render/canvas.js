@@ -1,6 +1,6 @@
 import {
   ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, MIN_X, MAX_X, SPRITE_SIZE, TEAM_COLOR, TEAM_NAME,
-  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE,
+  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, MORPH,
 } from '../game/config.js';
 import {
   WAVES, ELEVATOR, CRACK_TIME, ROOF_STAIRS, CORRIDOR_STAIRS, currentWave, stageProgress, waveLabel, endlessLabel, ENDLESS,
@@ -362,6 +362,9 @@ export function createRenderer(canvas, wrap, assets) {
       ratio = 1 - p.reload.t / p.reload.total; color = '#4FB3FF';
     } else if (weapon.battery) {
       ratio = p.battery / weapon.battery.shots; color = '#E0312B';
+    } else if (weapon.charge && p.charge > 0) {
+      // 개틀링 충전: 주황(가득이면 금색)
+      ratio = p.charge / weapon.charge.max; color = ratio >= 1 ? '#FFC53D' : '#F2A33A';
     } else if (weapon.heat && (p.heat > 0 || p.overheat > 0)) {
       ratio = p.overheat > 0 ? 1 : p.heat / weapon.heat.max;
       color = p.overheat > 0 ? '#D9443A' : '#F2A33A';
@@ -3387,6 +3390,72 @@ export function createRenderer(canvas, wrap, assets) {
     drawStunned(p, rect);
     drawShieldHud(p, rect);
     drawBlind(p, rect);
+    drawNoteHud(p, rect);
+    ctx.restore();
+  }
+
+  /**
+   * 메모 개선 HUD: 저격총 스코프(꾹 누르는 동안 둥근 조준경 밖이 검게), 개틀링 충전 막대,
+   * 강습 건쉽 변신 남은 시간(변신 중) 또는 변신 게이지(준 피해 n/100).
+   */
+  function drawNoteHud(p, rect) {
+    if (!p.alive) return;
+    const w = WEAPONS[p.weapon];
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    ctx.save();
+    if (w?.zoom > 1 && p.wasAiming && !p.reload && !p.flier && !p.plane) {
+      const r = Math.min(rect.w, rect.h) * 0.42;
+      ctx.fillStyle = 'rgba(0,0,0,0.92)';
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      // 조준경 십자선(가운데는 비움)과 거리 눈금
+      ctx.strokeStyle = 'rgba(10,10,10,0.9)'; ctx.lineWidth = 2;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.beginPath(); ctx.moveTo(cx + dx * 14, cy + dy * 14); ctx.lineTo(cx + dx * r, cy + dy * r); ctx.stroke();
+      }
+      ctx.lineWidth = 4;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) {
+        ctx.beginPath(); ctx.moveTo(cx + dx * r * 0.55, cy + dy * r * 0.55); ctx.lineTo(cx + dx * r, cy + dy * r); ctx.stroke();
+      }
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath(); ctx.moveTo(cx - 6, cy + i * r * 0.1); ctx.lineTo(cx + 6, cy + i * r * 0.1); ctx.stroke();
+      }
+      ctx.fillStyle = '#E0312B';
+      ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD45E';
+      ctx.fillText(`스코프 ${w.zoom}배 · 떼면 발사 · 머리를 맞히면 즉사`, cx, cy + r + 24);
+    }
+    // 개틀링 충전: 조준점 아래 막대
+    if (w?.charge && p.charge > 0) {
+      const k = Math.min(1, p.charge / w.charge.max);
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(cx - 80, cy + 46, 160, 12);
+      ctx.fillStyle = k >= 1 ? '#FFC53D' : '#F2A33A'; ctx.fillRect(cx - 80, cy + 46, 160 * k, 12);
+      ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(k >= 1 ? '가득 충전! 떼면 발사' : `충전 ${Math.round(k * 100)}%`, cx, cy + 76);
+    }
+    // 강습 건쉽 변신
+    const top = rect.y + 70;
+    if (p.morph) {
+      const k = Math.max(0, p.morph.t / p.morph.total);
+      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx - 110, top, 220, 12);
+      ctx.fillStyle = '#5FEFFF'; ctx.fillRect(cx - 110, top, 220 * k, 12);
+      ctx.font = 'bold 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#E8FFFF';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4;
+      const text = `🚁 강습 건쉽 변신 ${p.morph.t.toFixed(1)}초`;
+      ctx.strokeText(text, cx, top - 10); ctx.fillText(text, cx, top - 10);
+    } else if ((p.morphMeter ?? 0) > 0 && !p.flier && !p.plane && !p.primaryOnly) {
+      const k = Math.min(1, p.morphMeter / MORPH.damage);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(cx - 70, top, 140, 8);
+      ctx.fillStyle = '#7FD8FF'; ctx.fillRect(cx - 70, top, 140 * k, 8);
+      ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
+      const text = `변신 게이지 ${Math.floor(p.morphMeter)}/${MORPH.damage}`;
+      ctx.strokeText(text, cx, top - 6); ctx.fillText(text, cx, top - 6);
+    }
     ctx.restore();
   }
 

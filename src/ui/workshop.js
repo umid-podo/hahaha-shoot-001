@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WEAPONS, CHARACTERS } from '../game/config.js';
 import {
-  GRADE, GRADES, PART_SLOTS, SLOT, MOD_WEAPONS, DRAW_COST, SHOP, SHOP_BY_ID, SHOP_PRICE, LEGEND_SHOP, LEGEND_PRICE, canMount, modStore, moddableWeapons, VEHICLE_SHOP, VEHICLE_PRICE,
+  GRADE, GRADES, PART_SLOTS, SLOT, MOD_WEAPONS, DRAW_COST, SHOP, SHOP_BY_ID, SHOP_PRICE, LEGEND_SHOP, LEGEND_PRICE, canMount, modStore, moddableWeapons, VEHICLE_SHOP, GACHA_LEGENDS, GACHA_CHANCE,
 } from '../game/mods.js';
 import { buildShowcase, environmentMap } from '../render/guns.js';
 import { weaponIcon } from './widgets.js';
@@ -388,7 +388,7 @@ export function createWorkshop({ show, onClose }) {
     $('#mod-shop').hidden = tab !== 'shop';
   }
   function renderShopFilter() {
-    const opts = [['all', '전체'], ['vehicle', `탈것 (${VEHICLE_PRICE}코인)`], ['legendary', `전설 무기 (${LEGEND_PRICE}코인)`], ['rare', `레어 (${SHOP_PRICE.rare}코인)`], ['elite', `엘리트 (${SHOP_PRICE.elite}코인)`], ['weapon', `${WEAPONS[weapon].name}만`]];
+    const opts = [['all', '전체'], ['legendary', `전설 무기 (${LEGEND_PRICE}코인 · 뽑기)`], ['rare', `레어 (${SHOP_PRICE.rare}코인)`], ['elite', `엘리트 (${SHOP_PRICE.elite}코인)`], ['weapon', `${WEAPONS[weapon].name}만`]];
     $('#mod-shop-filter').replaceChildren(...opts.map(([id, name]) => {
       const b = el('button', 'small', name);
       b.type = 'button';
@@ -399,7 +399,7 @@ export function createWorkshop({ show, onClose }) {
   }
   function renderShop() {
     renderShopFilter();
-    const list = [...VEHICLE_SHOP, ...LEGEND_SHOP, ...SHOP].filter((g) => shopFilter === 'all' || (shopFilter === 'vehicle' ? g.kind === 'vehicle' : g.kind !== 'vehicle' && g.grade === shopFilter)
+    const list = [...VEHICLE_SHOP, ...LEGEND_SHOP, ...GACHA_LEGENDS, ...SHOP].filter((g) => shopFilter === 'all' || (shopFilter === 'vehicle' ? g.kind === 'vehicle' : g.kind !== 'vehicle' && g.grade === shopFilter)
       || (shopFilter === 'weapon' && g.weapon === weapon));
     $('#mod-shop-list').replaceChildren(...list.map((g) => {
       if (g.kind === 'vehicle') return vehicleCard(g);
@@ -479,16 +479,18 @@ export function createWorkshop({ show, onClose }) {
     icon.alt = '';
     view.append(icon, el('span', 'mod-item-name', `★ ${g.name}`));
     const meta = el('span', 'mod-item-meta');
-    meta.append(gradeChip('legendary'), el('span', 'shop-weapon', '새 주무기'));
+    meta.append(gradeChip('legendary'), el('span', 'shop-weapon', g.kind === 'gacha' ? '새 주무기 · 뽑기 전용' : '새 주무기'));
     view.append(meta, el('span', 'shop-info', g.info));
     view.addEventListener('click', () => {
       previewShop = previewShop === g.id ? null : g.id;
       renderShop();
     });
     const actions = el('div', 'mod-item-actions');
-    const btn = el('button', `small${owned ? '' : ' primary'}`, owned ? '보유 · 주무기에서 선택' : `구매 🪙${g.price}`);
+    const gacha = g.kind === 'gacha';
+    const btn = el('button', `small${owned || gacha ? '' : ' primary'}`, owned ? '보유 · 주무기에서 선택' : gacha ? '랜덤 뽑기에서만 (0.3%)' : `구매 🪙${g.price}`);
     btn.type = 'button';
-    btn.disabled = owned || !store.canBuy(g.id);
+    btn.disabled = owned || gacha || !store.canBuy(g.id);
+    if (gacha) card.classList.add('light-item');
     btn.addEventListener('click', () => {
       store.buy(g.id);
       if (!store.owns(g.id)) return;
@@ -515,6 +517,13 @@ export function createWorkshop({ show, onClose }) {
     const box = $('#mod-reveal');
     const sorted = items.slice().sort((a, b) => GRADE[b.grade].rank - GRADE[a.grade].rank);
     const list = el('div', 'reveal-list');
+    // 뽑기 전설 무기(0.3%): 맨 앞에 크게
+    for (const g of items.legends ?? []) {
+      const c = el('div', 'reveal-card grade-border-legendary reveal-legend');
+      c.style.animationDelay = '0.9s';
+      c.append(gradeChip('legendary'), el('b', '', `★ ${g.name}`), el('span', 'hint', `전설 무기 획득! 주무기에서 고를 수 있어요 · ${g.info}`));
+      list.append(c);
+    }
     sorted.forEach((item, i) => {
       const c = el('div', `reveal-card grade-border-${item.grade}`);
       c.style.animationDelay = `${0.9 + i * 0.08}s`;
@@ -524,7 +533,8 @@ export function createWorkshop({ show, onClose }) {
     const ok = el('button', 'primary', '확인');
     ok.type = 'button';
     ok.addEventListener('click', () => { box.hidden = true; });
-    box.replaceChildren(el('p', 'reveal-title', items.length > 1 ? `${items.length}연속 뽑기 결과` : '뽑기 결과'), list, ok);
+    const title = items.legends?.length ? `✨ 전설 무기가 나왔어요! ✨` : items.length > 1 ? `${items.length}연속 뽑기 결과` : '뽑기 결과';
+    box.replaceChildren(el('p', 'reveal-title', title), list, ok);
     box.hidden = false;
     setTimeout(() => ok.focus(), 50);
   }
@@ -538,7 +548,7 @@ export function createWorkshop({ show, onClose }) {
   $('#mod-draw-btn').addEventListener('click', () => draw(1));
   $('#mod-draw10-btn').addEventListener('click', () => draw(10));
   for (const b of document.querySelectorAll('.mod-close-btn')) b.addEventListener('click', () => { close(); onClose(); });
-  $('#mod-odds').textContent = `확률: ${GRADES.map((g) => `${g.name} ${g.weight}%`).join(' · ')}`;
+  $('#mod-odds').textContent = `확률: ${GRADES.map((g) => `${g.name} ${g.weight}%`).join(' · ')} · 뽑을 때마다 ${+(GACHA_CHANCE * 100).toFixed(2)}% 확률로 전설 무기(${GACHA_LEGENDS.map((g) => g.name).join('·')})`;
 
   function open() {
     show('mod');

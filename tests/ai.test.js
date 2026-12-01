@@ -1,4 +1,5 @@
 // 싱글플레이 AI: 설정(체력·탄속·칸별 피해) 반영, 조준 대상, 탄 피하기, 사격·무기 전환·수류탄
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -111,7 +112,7 @@ test('AI 한 발 피하기: 정면으로 오는 탄을 옆으로 비킴', () => 
   brain.diff = { ...brain.diff, dodge: 1 };
   P1.x = P1.previousX = P2.x;
   const b = spawnProjectile(match, P1, -Math.PI / 2);
-  b.y = b.previousY = P2.y + 800; // 빠른 저격탄이 조금 뒤 도착(비킬 틈)
+  b.y = b.previousY = P2.y + 1600; // 빠른 저격탄이 조금 뒤 도착(비킬 틈, 걷는 속도가 절반이라 더 멀리서)
   run(match, inputs, brain, 1);
   assert.equal(match.stats.P2.taken, 0);
   assert.ok(Math.abs(P2.x - P1.x) > P2.radius, '옆으로 비킴');
@@ -183,7 +184,7 @@ test('AI 명중률: 좌우로 움직이는 상대도 이동을 예측해 많이 
     const brain = createAI('P2', level, 5);
     const events = [];
     for (let t = 0; t < 12; t += TICK) {
-      inputs.P1.moveAxis = Math.sin((t * 1.5) / SPEED_SCALE) > 0 ? 1 : -1; // 계속 좌우로 달림(빨라진 만큼 같은 거리를 오간다)
+      inputs.P1.moveAxis = Math.sin(t * 0.5625) > 0 ? 1 : -1; // 계속 좌우로 달림(약 5.6초마다 방향을 바꾼다)
       updateAI(brain, match, inputs);
       events.push(...step(match, inputs));
     }

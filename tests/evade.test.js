@@ -1,4 +1,5 @@
 // 회피(빠른 돌진): 돌진 거리·방향, 2번 연속, 다 쓰면 쿨타임 뒤 다시 채움, 돌진 중 피해 30% 감소
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';

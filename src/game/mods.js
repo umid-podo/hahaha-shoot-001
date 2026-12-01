@@ -8,6 +8,8 @@
  * 등급이 높을수록 종류가 다양해지고(소음기·드럼 탄창·열상 조준경…) 재질·무늬·금빛·발광 장식이 붙어 더 멋있어진다.
  */
 
+import { WEAPONS, PRIMARY_IDS, FREE_WEAPONS, UNLOCK_PRICE } from './config.js';
+
 export const GRADES = [
   { id: 'common', name: '일반', color: '#A7ADB7', weight: 60 },
   { id: 'uncommon', name: '희귀', color: '#4CC26A', weight: 25 },
@@ -48,9 +50,9 @@ export const canMount = (weapon, slot) => !!MOD_WEAPONS[weapon]?.includes(slot);
 /** 뽑기 1번에 드는 코인 */
 export const DRAW_COST = 1;
 /**
- * 처음 시작할 때 주는 기본 코인. 예전부터 하던 저장에도 한 번만 주고, 예전에 더 적게(10코인) 받았으면 모자란 만큼만 더 준다.
+ * 처음 시작할 때 주는 기본 코인(50). 예전부터 하던 저장에도 한 번만 주고, 예전에 더 적게(10코인) 받았으면 모자란 만큼만 더 준다.
  */
-export const STARTER_COINS = 100;
+export const STARTER_COINS = 50;
 
 /** 0~1 난수(시드 고정). mulberry32 */
 export function seededRng(seed) {
@@ -212,7 +214,7 @@ export const SHOP = ['rare', 'elite'].flatMap((grade, g) => SHOP_THEMES[grade].m
   return { id: `shop-${String(n).padStart(2, '0')}`, weapon, grade, name: `${theme} ${SHOP_WEAPON_NAME[weapon]}`, price: SHOP_PRICE[grade], parts };
 }));
 /** 전설 무기 가격(코인) */
-export const LEGEND_PRICE = 50;
+export const LEGEND_PRICE = 150;
 /**
  * 상점 전설 무기: 사면 그 무기(config.js의 legendary 무기)가 주무기 선택 목록에 나타난다(영구). 스킨이 아니라 새 총이라 파츠는 없다.
  * 에너지 돌격소총: 푸른 에너지 볼트, 탄속이 매우 빠르고 엄폐물·벽에 3번 튕김 · 에너지 쌍권총: 엄청난 연사, 250발(두 자루를 빠르게 돌려 장전), 탄속 매우 빠름, 피해 낮음
@@ -228,17 +230,29 @@ export const LEGEND_SHOP = [
     info: '투척용 쌍수단검의 전설 등급 · 양손 카타나로 초승달 검기 2개를 날림 · 범위가 넓고 적을 꿰뚫음 · 한 발 45(단검 26)' },
 ];
 /**
- * 상점 탈것(캐릭터): 사면 그 캐릭터(config.js에서 shop이 이 id인 캐릭터)가 캐릭터 선택에 나타난다(영구).
- * 강습 건쉽: 체력 3000, 계속 쏘는 미사일 5연발·유도미사일, 스테이지 위를 날아다니며 고도를 바꾸는 3인칭 비행.
+ * 상점 탈것(캐릭터): 지금은 없다. 강습 건쉽은 캐릭터 선택에서 빠지고, 상대에게 피해를 100 줄 때마다 5초 동안 변신하는 모습이 됐다(morph.js).
+ * 예전에 100코인(VEHICLE_REFUND)으로 산 저장은 처음 불러올 때 그 코인을 돌려준다.
  */
 export const VEHICLE_PRICE = 100;
-export const VEHICLE_SHOP = [
-  { id: 'vehicle-gunship', character: 'assault-gunship', grade: 'legendary', kind: 'vehicle', name: '강습 건쉽', price: VEHICLE_PRICE, parts: [],
-    info: '체력 3000 · 계속 쏘는 미사일 5연발(발당 7, 공중에서 3바퀴 돈 뒤 유도, 주무기) · 유도미사일 50(보조무기) · 게틀링(아이템, 누르고 있으면 탄속이 매우 빠른 총알 연사) · 스테이지 위를 날며 고도를 올리고 내리는 3인칭 비행 · 사지 않아도 스토리 공중전에서는 탈 수 있음' },
+export const VEHICLE_SHOP = [];
+const OLD_VEHICLES = { 'vehicle-gunship': VEHICLE_PRICE };
+/**
+ * 뽑기 전설 무기: 랜덤 뽑기 한 번마다 GACHA_CHANCE(0.3%) 확률로, 아직 없는 것 중 하나가 나온다(상점에서는 못 삼).
+ * 빛의 버전: 노랑·하양·검정에 황금 금속 날개. 쏘는 법은 일반 쌍권총·돌격소총과 같고, 착탄 지점에 노란 마법진 → 0.2초 뒤 하늘에서 레이저(50).
+ */
+export const GACHA_CHANCE = 0.003;
+export const GACHA_LEGENDS = [
+  { id: 'gacha-baekya', weapon: 'baekya', unlocks: 'baekya', grade: 'legendary', kind: 'gacha', name: '백야', price: 0, parts: [],
+    info: '에너지 쌍권총의 빛의 버전 · 노랑·하양·검정에 황금 금속 날개 · 쌍권총처럼 2점사 · 닿은 자리에 노란 마법진 → 0.2초 뒤 하늘에서 노란 레이저(50)' },
+  { id: 'gacha-seomgwang', weapon: 'seomgwang', unlocks: 'seomgwang', grade: 'legendary', kind: 'gacha', name: '섬광성신', price: 0, parts: [],
+    info: '에너지 돌격소총의 빛의 버전 · 노랑·하양·검정에 황금 금속 날개 · 돌격소총처럼 연사 · 닿은 자리에 노란 마법진 → 0.2초 뒤 하늘에서 노란 레이저(50)' },
 ];
-export const SHOP_BY_ID = Object.fromEntries([...LEGEND_SHOP, ...VEHICLE_SHOP, ...SHOP].map((g) => [g.id, g]));
-/** 그 무기를 살 수 있는 상점 항목(전설 무기가 아니면 null) */
-export const legendFor = (weaponId) => LEGEND_SHOP.find((g) => g.unlocks === weaponId) ?? null;
+export const SHOP_BY_ID = Object.fromEntries([...LEGEND_SHOP, ...GACHA_LEGENDS, ...VEHICLE_SHOP, ...SHOP].map((g) => [g.id, g]));
+/** 그 무기를 얻는 상점·뽑기 항목(전설 무기가 아니면 null) */
+export const legendFor = (weaponId) => LEGEND_SHOP.find((g) => g.unlocks === weaponId) ?? GACHA_LEGENDS.find((g) => g.unlocks === weaponId) ?? null;
+/** 코인을 내고 해금해야 하는 주무기인지(전설 무기와 처음부터 쓸 수 있는 무기 빼고) */
+export const needsUnlock = (weaponId) => PRIMARY_IDS.includes(weaponId) && !WEAPONS[weaponId]?.legendary && !WEAPONS[weaponId]?.hidden
+  && !FREE_WEAPONS.includes(weaponId);
 
 // ── 배낭·장착 저장 ──
 const KEY = 'haha2.mods.v1';
@@ -268,7 +282,7 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
   };
   /** 지금 계정의 저장을 읽는다(없으면 새 배낭). 처음이면 기본 코인을 준다 */
   function load() {
-    state = { items: [], equips: {}, nextId: 1, draws: 0, coins: 0, owned: [], starter: 0 };
+    state = { items: [], equips: {}, nextId: 1, draws: 0, coins: 0, owned: [], starter: 0, unlocked: [] };
     try {
       const saved = JSON.parse(storage.getItem(key));
       if (saved && Array.isArray(saved.items)) {
@@ -280,7 +294,11 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
           coins: Number.isFinite(saved.coins) && saved.coins > 0 ? Math.floor(saved.coins) : 0,
           owned: Array.isArray(saved.owned) ? saved.owned.filter((id) => SHOP_BY_ID[id]) : [],
           starter: saved.starter === true ? 10 : Number.isFinite(saved.starter) && saved.starter > 0 ? saved.starter : 0,
+          unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.filter((id) => needsUnlock(id)) : [],
         };
+        // 없어진 탈것(강습 건쉽)을 샀던 저장은 그 코인을 한 번 돌려준다
+        const refund = (Array.isArray(saved.owned) ? saved.owned : []).reduce((n, id) => n + (OLD_VEHICLES[id] ?? 0), 0);
+        if (refund > 0) { state.coins += refund; storage.setItem(key, JSON.stringify(state)); }
         state.nextId = Math.max(state.nextId, ...state.items.map((i) => i.id + 1), 1);
       }
     } catch { /* 깨진 저장은 버린다 */ }
@@ -311,26 +329,52 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
     /** 바뀔 때마다 늘어나는 번호(3D 모델을 다시 만들지 판단) */
     get version() { return version; },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    /** 뽑기 count번(1번에 1코인): 뽑은 파츠들을 배낭에 넣고 돌려준다. 코인이 모자라면 아무것도 뽑지 않고 [] */
-    draw(count = 1, rng = Math.random) {
+    /**
+     * 뽑기 count번(1번에 1코인): 뽑은 파츠들을 배낭에 넣고 돌려준다. 코인이 모자라면 아무것도 뽑지 않고 [].
+     * 한 번마다 GACHA_CHANCE 확률로 아직 없는 뽑기 전설 무기(백야·섬광성신)도 나온다: 돌려준 목록의 legends에 담긴다.
+     */
+    draw(count = 1, rng = Math.random, legendRng = Math.random) {
       if (!this.canDraw(count)) return [];
       state.coins -= count * DRAW_COST;
       const got = [];
+      got.legends = [];
       for (let n = 0; n < count; n++) {
         const item = { id: state.nextId++, ...rollItem(rng) };
         state.items.push(item);
         got.push(item);
+        const left = GACHA_LEGENDS.filter((g) => !state.owned.includes(g.id));
+        if (left.length && legendRng() < GACHA_CHANCE) {
+          const g = left[Math.floor(legendRng() * left.length) % left.length];
+          state.owned.push(g.id);
+          got.legends.push(g);
+        }
       }
       state.draws += count;
       save();
       return got;
     },
+    /** 코인을 내고 해금한 주무기 id 목록 */
+    get unlocked() { return state.unlocked; },
+    /** 그 주무기를 해금할 수 있는지(아직 안 했고 코인이 UNLOCK_PRICE 이상) */
+    canUnlock(weaponId) { return needsUnlock(weaponId) && !state.unlocked.includes(weaponId) && state.coins >= UNLOCK_PRICE; },
+    /** 주무기 해금: UNLOCK_PRICE코인을 내면 그 무기를 영구히 쓸 수 있다. 됐으면 true */
+    unlockWeapon(weaponId) {
+      if (!this.canUnlock(weaponId)) return false;
+      state.coins -= UNLOCK_PRICE;
+      state.unlocked.push(weaponId);
+      save();
+      return true;
+    },
     /** 상점에서 산 총기 스킨 id 목록 */
     get owned() { return state.owned; },
     owns(shopId) { return state.owned.includes(shopId); },
-    canBuy(shopId) { const g = SHOP_BY_ID[shopId]; return !!g && !this.owns(shopId) && state.coins >= g.price; },
-    /** 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 샀을 때만, 나머지는 언제나 */
-    ownsWeapon(weaponId) { const g = legendFor(weaponId); return !g || this.owns(g.id); },
+    canBuy(shopId) { const g = SHOP_BY_ID[shopId]; return !!g && g.kind !== 'gacha' && !this.owns(shopId) && state.coins >= g.price; },
+    /** 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 사거나 뽑기에서 얻었을 때만, 해금 무기는 10코인을 냈을 때만, 나머지는 언제나 */
+    ownsWeapon(weaponId) {
+      const g = legendFor(weaponId);
+      if (g) return this.owns(g.id);
+      return !needsUnlock(weaponId) || state.unlocked.includes(weaponId);
+    },
     /** 그 캐릭터를 고를 수 있는지: 상점 탈것(shop)이면 샀을 때만 */
     ownsCharacter(character) { return !character?.shop || this.owns(character.shop); },
     /**

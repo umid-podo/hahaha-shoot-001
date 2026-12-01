@@ -1,4 +1,5 @@
 // 핵심 로직 검증: 이동·조준·자동 발사·총기별 피해·체력/쓰러짐·엄폐물·전투기·무기 선택·아이템·통계·밸런스 (DOM 경로는 브라우저에서 확인)
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs, cancelInputs } from '../src/game/state.js';
@@ -8,7 +9,7 @@ import { lookFromDrag, moveFromDrag, moveAxisFromDrag } from '../src/input/point
 import { applyView, toWorld } from '../src/input/view.js';
 import {
   MIN_X, MAX_X, RAIL_Y, TICK, MAX_HP, WEAPONS, JET, COVERS, COVER, ARENA_WIDTH, BODY_RADIUS, CHARACTERS, RULES,
-  PRIMARY_IDS, MUZZLE_OFFSET, ZONE, MIN_Y, MAX_Y, JUMP, MAX_SPEED, SPEED_SCALE, BULLET_SPEED_SCALE,
+  PRIMARY_IDS, MUZZLE_OFFSET, ZONE, MIN_Y, MAX_Y, JUMP, JUMP_PEAK, MAX_SPEED, SPEED_SCALE, BULLET_SPEED_SCALE,
 } from '../src/game/config.js';
 import {
   PARAMS, getValue, setValue, resetAll, overrides, applyOverrides, isChanged, summaryText,
@@ -97,7 +98,7 @@ test('조준하면 바로 발사, 유지하는 동안 총기 간격마다 자동
   assert.equal(shots(first, 'P2'), 1);
   const rest = run(match, inputs, 1 - TICK);
   assert.equal(shots(rest, 'P1'), 4, '돌격소총 0.2초 간격: 1초에 5발');
-  assert.equal(shots(rest, 'P2'), 1, '권총 0.5초 간격: 1초에 2발');
+  assert.equal(shots(rest, 'P2'), 2, '권총 0.33초 간격(연사력 1.5배): 1초에 3발');
   inputs.P1.aiming = false;
   assert.equal(shots(run(match, inputs, 1), 'P1'), 0, '조준을 풀면 발사 없음');
 });
@@ -338,7 +339,7 @@ test('엄폐물: 가운데 1개 + 팀마다 1개, 모든 탄을 막고 RPG는 �
   }
 });
 
-test('전투기는 1초마다 위·아래 양쪽으로 20 피해 미사일을 쏘고, 양 팀 모두 맞음', () => {
+test('전투기는 1초마다 위·아래 양쪽으로 5 피해 미사일을 쏘고, 양 팀 모두 맞음', () => {
   const { match, inputs, P1, P2 } = playing();
   const x = 300; // 엄폐물이 없는 세로줄
   assert.ok(COVERS.every((c) => Math.abs(c.x - x) > c.w / 2 + 40));
@@ -358,9 +359,9 @@ test('전투기는 1초마다 위·아래 양쪽으로 20 피해 미사일을 �
   assert.equal(volleys, 2, '1초 간격');
   const hits = events.filter((e) => e.type === 'hit' && e.team === 'jet');
   assert.ok(hits.some((e) => e.victimId === 'P1') && hits.some((e) => e.victimId === 'P2'), '위·아래 모두');
-  assert.ok(hits.every((e) => e.damage === JET.missile.damage && e.damage === 20));
-  assert.equal(P1.hp, P1.maxHp - 20 * volleys);
-  assert.equal(P2.hp, MAX_HP - 20 * volleys);
+  assert.ok(hits.every((e) => e.damage === JET.missile.damage && e.damage === 5));
+  assert.equal(P1.hp, P1.maxHp - 5 * volleys);
+  assert.equal(P2.hp, MAX_HP - 5 * volleys);
 });
 
 test('전투기 미사일은 전투기 자신에게 막히지 않고, 화면 밖에서는 쏘지 않음', () => {
@@ -626,8 +627,9 @@ test('무기 선택 버튼: 누른 칸으로 바로 전환, 이미 든 칸이면
   assert.ok(P1.cooldown > 0, '전환 직후 대기');
 });
 
-test('기관단총: 한 발 4, 0.02초 간격으로 1초 연사하면 과열되어 2초 쉬고, 쉬는 동안엔 식음', () => {
+test('기관단총: 한 발 4, 0.02초 간격으로 과열(쿨타임) 없이 계속 연사하고, 쏠수록 반동이 쌓였다가 쉬면 돌아온다', () => {
   assert.equal(WEAPONS.smg.damage, 4);
+  assert.equal(WEAPONS.smg.heat, undefined, '과열 없음');
   const { match, inputs, P1, P2 } = playing();
   P1.slot = 'secondary'; P1.weapon = 'smg';
   bulletNear(match, P1, P2, UP);
@@ -637,18 +639,14 @@ test('기관단총: 한 발 4, 0.02초 간격으로 1초 연사하면 과열되�
   const g = playing();
   g.P1.slot = 'secondary'; g.P1.weapon = 'smg';
   g.inputs.P1.aiming = true;
-  const firstFour = run(g.match, g.inputs, WEAPONS.smg.heat.max);
-  assert.ok(Math.abs(shots(firstFour, 'P1') - WEAPONS.smg.heat.max / WEAPONS.smg.interval) <= 1, '과열까지 연사 시간 ÷ 발사 간격');
-  assert.ok(firstFour.some((e) => e.type === 'overheat' && e.playerId === 'P1'));
-  assert.equal(shots(run(g.match, g.inputs, 1.9), 'P1'), 0, '과열 2초 동안 발사 없음');
-  assert.ok(shots(run(g.match, g.inputs, 0.3), 'P1') >= 1, '2초 뒤 다시 발사');
-
-  const c = playing();
-  c.P1.slot = 'secondary'; c.P1.weapon = 'smg';
-  c.inputs.P1.aiming = true; run(c.match, c.inputs, 0.75);
-  c.inputs.P1.aiming = false; run(c.match, c.inputs, 0.5);
-  c.inputs.P1.aiming = true;
-  assert.ok(!run(c.match, c.inputs, 0.5).some((e) => e.type === 'overheat'), '쉬면 식어서 바로 과열되지 않음');
+  const ev = run(g.match, g.inputs, 3);
+  assert.ok(Math.abs(shots(ev, 'P1') - 3 / WEAPONS.smg.interval) <= 2, `3초 내내 연사 ${shots(ev, 'P1')}`);
+  assert.ok(!ev.some((e) => e.type === 'overheat'), '과열되지 않음');
+  assert.ok(Math.abs(g.P1.recoil - WEAPONS.smg.recoil.max) < 1e-9, '반동이 최대까지 쌓임');
+  g.inputs.P1.aiming = false;
+  run(g.match, g.inputs, 1);
+  assert.equal(g.P1.recoil, 0, '쉬면 반동이 돌아옴');
+  assert.ok(WEAPONS.smg.bloom >= 10, '탄퍼짐이 심함');
 });
 
 test('수류탄(아이템): 버튼을 누르면 든 무기와 상관없이 조준 방향으로 던지고, 엄폐물을 넘어 던지는 거리(600)에서 터져 반경 240 안 적에게 50, 10초 쿨타임', () => {
@@ -897,7 +895,7 @@ test('단검 돌진은 엄폐물에 막혀 돌아오고, 빗나가면 경기장 
   assert.equal(o.P2.hp, MAX_HP);
 });
 
-test('샷건: 조준 후 떼면 부채꼴로 5발(적 쪽으로 유도), 1발 40, 10초 쿨타임, 명중은 방아쇠 한 번당 1', () => {
+test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 10초 쿨타임, 명중은 방아쇠 한 번당 1', () => {
   const { match, inputs, P1, P2 } = playing({ P1: { secondary: 'shotgun' } });
   P1.x = P1.previousX = 300; P2.x = P2.previousX = 300;
   P1.slot = 'secondary'; P1.weapon = 'shotgun';
@@ -905,15 +903,14 @@ test('샷건: 조준 후 떼면 부채꼴로 5발(적 쪽으로 유도), 1발 40
   inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
   step(match, inputs);
   const pellets = match.projectiles.filter((b) => b.weapon === 'shotgun');
-  assert.equal(pellets.length, 5);
+  assert.equal(pellets.length, 10);
+  assert.equal(WEAPONS.shotgun.homing, undefined, '유도 없음');
   const angles = pellets.map((b) => Math.atan2(b.vy, b.vx)).sort((a, b) => a - b);
-  // 쏜 틱에 이미 한 번 적 쪽으로 휜다(초당 turnRate)
-  const turn = (WEAPONS.shotgun.homing.turnRate * 2) / 60;
-  assert.ok(Math.abs(angles[4] - angles[0] - (40 * Math.PI) / 180) < turn + 1e-6, '부채꼴 40도');
-  assert.ok(Math.abs(angles[2] - UP) < 1e-6, '가운데는 조준 방향(적이 정면)');
+  assert.ok(Math.abs(angles[9] - angles[0] - (40 * Math.PI) / 180) < 1e-6, '부채꼴 40도(휘지 않음)');
+  assert.ok(Math.abs((angles[4] + angles[5]) / 2 - UP) < 1e-6, '가운데는 조준 방향');
   run(match, inputs, 1.5);
-  // 유도: 바깥 탄도 적 쪽으로 휘어 들어와 여러 발이 맞는다(명중은 방아쇠 한 번당 1)
-  assert.ok(P2.hp <= MAX_HP - 80, `유도로 여러 발 명중 ${MAX_HP - P2.hp}`);
+  // 가운데 몇 발만 맞는다(명중은 방아쇠 한 번당 1)
+  assert.ok(P2.hp < MAX_HP && P2.hp > MAX_HP - 200, `가운데 몇 발 명중 ${MAX_HP - P2.hp}`);
   assert.equal(match.stats.P1.weapons.shotgun.hits, 1);
 
   inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
@@ -929,7 +926,7 @@ test('샷건: 조준 후 떼면 부채꼴로 5발(적 쪽으로 유도), 1발 40
   c.inputs.P1.aim = UP;
   c.inputs.P1.aiming = true; step(c.match, c.inputs); c.inputs.P1.aiming = false;
   run(c.match, c.inputs, 1.5);
-  assert.equal(c.P2.hp, MAX_HP - 200, '넓은 판정이면 5발 모두 40씩');
+  assert.equal(c.P2.hp, MAX_HP - 400, '넓은 판정이면 10발 모두 40씩');
   assert.equal(c.match.stats.P1.weapons.shotgun.hits, 1);
 });
 
@@ -1089,7 +1086,7 @@ test('아크 트루퍼는 제트팩으로 다른 캐릭터보다 빠르게 움�
   run(match, inputs, 0.25);
   assert.ok(Math.abs(P1.x - 100 - 420 * SPEED_SCALE * 0.25) < 8, `아크 트루퍼 ${P1.x - 100}`);
   assert.ok(Math.abs(P2.x - 100 - 300 * SPEED_SCALE * 0.25) < 8, `다른 캐릭터 ${P2.x - 100}`);
-  assert.equal(MAX_SPEED, 800, '원래 300의 4배를 1.5배 줄임');
+  assert.equal(MAX_SPEED, 400, '원래 300의 4배를 1.5배, 다시 2배 줄임');
 });
 
 test('즉사기 피해·유도 각도 조절: 피해를 줄이면 그만큼만, 유도가 작으면 빗나감', () => {
@@ -1211,7 +1208,7 @@ test('1인칭 자유 이동: 앞뒤(Y)·좌우(X)로 상대 진영까지 넘어�
   assert.ok(Math.abs(moved - s.P1.speed * 0.1) < s.P1.speed * TICK + 1e-6, '대각선도 같은 속도');
 });
 
-test('점프: 뛰어올라 약 120 높이까지 갔다가 내려오고, 공중에선 다시 못 뜀, 엄폐물을 뛰어넘음', () => {
+test('점프: 누르면 늘 가장 높이(약 300) 갔다가 내려오고, 공중에선 다시 못 뜀, 엄폐물을 뛰어넘음', () => {
   const { match, inputs, P1 } = playing();
   match.highs = [];
   inputs.P1.jump = true;
@@ -1219,13 +1216,13 @@ test('점프: 뛰어올라 약 120 높이까지 갔다가 내려오고, 공중�
   assert.ok(ev.some((e) => e.type === 'jump' && e.playerId === 'P1'));
   assert.equal(inputs.P1.jump, false, '한 번 누르면 한 번');
   let peak = 0;
-  for (let t = 0; t < 1.2; t += TICK) {
+  for (let t = 0; t < 1.8; t += TICK) {
     if (t > 0.1 && t < 0.2) inputs.P1.jump = true; // 공중에서 또 눌러도
     step(match, inputs);
     peak = Math.max(peak, P1.z);
   }
   const top = JUMP.jump ** 2 / (2 * JUMP.gravity);
-  assert.ok(Math.abs(peak - top) < 12, `최고 높이 ${peak}`);
+  assert.ok(Math.abs(peak - top) < 12 && Math.abs(top - JUMP_PEAK) < 1, `최고 높이 ${peak}`);
   assert.equal(P1.z, 0, '착지');
   // 엄폐물: 걸어서는 막히고, 뛰면 넘어감
   const cover = coverById(match, 'earth');
@@ -1234,12 +1231,9 @@ test('점프: 뛰어올라 약 120 높이까지 갔다가 내려오고, 공중�
   run(match, inputs, 0.8);
   assert.ok(P1.y >= cover.y + cover.h / 2, '걸어서는 막힘');
   P1.y = P1.previousY = cover.y + 60;
-  // 살짝 뛰면(약 80) 엄폐물(84)보다 낮으므로 조금 꾹 눌러 넘는다
+  // 살짝 눌러도 가장 높이 뛰어 엄폐물(84)을 넘는다
   inputs.P1.jump = true;
-  inputs.P1.jumpHeld = true;
-  run(match, inputs, 0.15);
-  inputs.P1.jumpHeld = false;
-  run(match, inputs, 0.65);
+  run(match, inputs, 1.6);
   assert.ok(P1.y < cover.y - cover.h / 2, '뛰어서 넘어감');
 });
 
@@ -1247,23 +1241,20 @@ test('고지대: 걸어서는 못 올라가고 뛰어오르면 올라서며(그 
   const { match, inputs, P1 } = playing(undefined, { highs: true });
   P1.speed = MAX_SPEED / SPEED_SCALE; // 한 칸에 올라서는 거리를 보려고 원래 걷는 속도로
   const g = match.highs.find((h) => h.id === 'high-west');
-  assert.ok(g.height > JUMP.step && g.height > JUMP.jump ** 2 / (2 * JUMP.gravity), '살짝 뛰어서는 못 닿고 조금 꾹 눌러야 닿는 높이');
+  assert.ok(g.height > JUMP.step && g.height < JUMP_PEAK, '걸어서는 못 오르고 뛰면 닿는 높이');
   P1.x = P1.previousX = g.x; P1.y = P1.previousY = g.y + g.h / 2 + 40;
   inputs.P1.moveY = -1;
   run(match, inputs, 0.6);
   assert.ok(P1.y >= g.y + g.h / 2 - 1, '옆면에 막힘');
   assert.equal(P1.z, 0);
   inputs.P1.jump = true;
-  inputs.P1.jumpHeld = true;
-  run(match, inputs, 0.15);
-  inputs.P1.jumpHeld = false;
-  run(match, inputs, 0.55);
+  run(match, inputs, 0.25);
   assert.ok(P1.y < g.y + g.h / 2, '올라섬');
   inputs.P1.moveY = 0;
-  run(match, inputs, 0.5);
+  run(match, inputs, 1.5);
   assert.equal(P1.z, g.height, '고지대 위에 서 있음');
   inputs.P1.moveY = -1;
-  run(match, inputs, 1.2);
+  run(match, inputs, 1.8);
   assert.ok(P1.y < g.y - g.h / 2);
   assert.equal(P1.z, 0, '반대편으로 걸어 나가면 떨어짐');
 });
@@ -1376,14 +1367,12 @@ test('넓은 맵(2인 대결·자유 대전): 이동 범위가 크게 넓어지�
   P1.speed = MAX_SPEED / SPEED_SCALE; // 탑은 원래 걷는 속도로 한 칸씩
   // 북쪽 탑: 64 → 128 → 190
   const t1 = match.highs.find((h) => h.id === 'tower-n-1');
-  P1.x = P1.previousX = t1.x; P1.y = P1.previousY = t1.y + t1.h / 2 + 30; inputs.P1.moveAxis = 0;
-  // 뛰면서 조금씩 앞으로(한 칸 올라설 만큼만)
-  for (let i = 0; i < 4 && P1.z < 190; i++) {
-    inputs.P1.jump = true; inputs.P1.moveY = -1;
-    run(match, inputs, i === 0 ? 0.45 : 0.3);
-    inputs.P1.moveY = 0;
-    run(match, inputs, 0.6);
-  }
+  P1.x = P1.previousX = t1.x; P1.y = P1.previousY = t1.y + t1.h / 2 + 150; inputs.P1.moveAxis = 0;
+  // 늘 가장 높이(약 300) 뛰므로 조금 떨어진 곳에서 뛰어 날아가면 꼭대기(190)에 바로 내려선다
+  inputs.P1.jump = true; inputs.P1.moveY = -1;
+  run(match, inputs, 0.5);
+  inputs.P1.moveY = 0;
+  run(match, inputs, 1.5);
   assert.equal(P1.z, 190, '탑 꼭대기');
   // 탄은 넓은 맵 끝까지 날아감(원래 경기장 밖에서도 사라지지 않음)
   const b = spawnProjectile(match, P1, Math.PI);
