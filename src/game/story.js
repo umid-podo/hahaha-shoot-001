@@ -29,8 +29,10 @@ import { createAI, AI_CHARACTERS, DIFFICULTY } from './ai.js';
  *   돌격소총 요원이 더 나온다(보스전 제외). 사람 주인공이 모두 쓰러지면 동료가 남아 있어도 패배.
  *   쓰러진 동료는 스테이지를 깰 때 체력 가득으로 다시 일어난다. 요원·포탑은 가까운 쪽 주인공을 노린다.
  */
-// 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검)는 요원 무작위 무기에 넣지 않는다(스토리 설정에서 요원마다 고를 수는 있다)
-export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives'].includes(id) && !WEAPONS[id].legendary);
+// 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검·총칼·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 요원 무작위 무기에 넣지 않는다
+// (스토리 설정에서 요원마다 고를 수는 있다)
+export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
+  'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
 export const BOSS_NAME = '스미스 요원';
 export const R10_NAME = 'R-10';
 export const WILSON_NAME = '윌슨 요원';

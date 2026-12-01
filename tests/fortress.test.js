@@ -1,4 +1,5 @@
 // 에너지 RPG·유탄 발사기·전기충격기 발사기, 고공 요새(고지대·다리·오르막길·점프 패드), 랭크·계정
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -287,14 +288,14 @@ test('계정: 계정마다 코인·배낭·산 무기가 따로, 계정 1은 예
   const store = createModStore(storage);
   assert.equal(store.coins, 77, '계정 1 = 예전 저장');
   store.useAccount(2);
-  assert.equal(store.coins, 100, '새 계정은 기본 코인 100');
-  store.addCoins(50);
+  assert.equal(store.coins, 50, '새 계정은 기본 코인 50');
+  store.addCoins(100);
   assert.ok(store.buy('legend-energyrpg').length === 0 && store.ownsWeapon('energyrpg'));
   store.useAccount(1);
   assert.equal(store.coins, 77, '계정 1은 그대로');
   assert.equal(store.ownsWeapon('energyrpg'), false, '다른 계정에서 산 무기는 없음');
   store.useAccount(2);
-  assert.equal(store.coins, 100);
+  assert.equal(store.coins, 0);
   assert.ok(store.ownsWeapon('energyrpg'));
   assert.equal(accountKey('haha2.rank.v1', 1), 'haha2.rank.v1');
   assert.equal(accountKey('haha2.rank.v1', 3), 'haha2.rank.v1.a3');

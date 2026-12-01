@@ -31,6 +31,14 @@ const CHAR_SCALE = 1.75;          // 캐릭터 그림 크기(2D 그림 크기 �
 const FOV = 74;
 /** 화면 칸별 회피 시야 넓힘 정도(0~1) */
 const evadeKick = new Map();
+/** 화면 칸별 지금 스코프 확대 배율(1이면 그대로) */
+const scopeZoom = new Map();
+/** 이 사람이 지금 스코프로 들여다보는 배율: 확대 무기(저격총)를 들고 공격키를 누르고 있으면 그 무기의 zoom, 아니면 1 */
+export function scopedZoom(p, cinematic = null) {
+  if (!p?.alive || cinematic || p.flier || p.plane || p.reload) return 1;
+  const w = WEAPONS[p.weapon];
+  return w?.zoom > 1 && p.wasAiming ? w.zoom : 1;
+}
 const RECOIL_TIME = 0.12;
 const DS_SCALE = 1.6;             // 데스스타 모델 크기(거대 비행선)
 const GUNSHIP_LIFT = 80;          // 강습 건쉽 모델을 발 높이(z)에서 띄우는 높이(캐논이 탄 높이에 오게)
@@ -1405,9 +1413,16 @@ export function createWorld3D(canvas, wrap, assets) {
     trail: new THREE.MeshBasicMaterial({ color: '#3FC8FF', transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false }),
   };
   for (const m of Object.values(BOLT)) m.userData.shared = true;
-  function makeBolt() {
+  // 빛의 무기(백야·섬광성신) 볼트: 흰 심에 노란 빛
+  const LIGHT_BOLT = {
+    core: M.mat('#FFFFFF', { basic: true }),
+    glow: new THREE.MeshBasicMaterial({ color: '#FFD21F', transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }),
+    trail: new THREE.MeshBasicMaterial({ color: '#FFC400', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+  };
+  for (const m of Object.values(LIGHT_BOLT)) m.userData.shared = true;
+  function makeBolt(mats = BOLT) {
     const g = new THREE.Group();
-    g.add(new THREE.Mesh(GEO.boltCore, BOLT.core), new THREE.Mesh(GEO.boltGlow, BOLT.glow), new THREE.Mesh(GEO.boltTrail, BOLT.trail));
+    g.add(new THREE.Mesh(GEO.boltCore, mats.core), new THREE.Mesh(GEO.boltGlow, mats.glow), new THREE.Mesh(GEO.boltTrail, mats.trail));
     return g;
   }
   /** 화염방사기 불꽃 한 덩어리: 날아가며 커지고 노랑 → 주황 → 검붉게 식어 사라진다(재질은 덩어리마다, 지울 때 버린다) */
@@ -1571,8 +1586,9 @@ export function createWorld3D(canvas, wrap, assets) {
     if (b.weapon === 'crossbow') return makeArrow();
     if (b.flame) return makeFlame();
     if (WEAPONS[b.weapon]?.energy) return makeBolt();
+    if (WEAPONS[b.weapon]?.light) return makeBolt(LIGHT_BOLT);
     const trail = bulletColor(b);
-    if (b.weapon === 'shotgun' || b.weapon === 'flak') return makeBullet({ kind: 'pellet', trail, trailLen: 40 });
+    if (b.weapon === 'shotgun' || b.weapon === 'flak' || b.weapon === 'pumpshotgun') return makeBullet({ kind: 'pellet', trail, trailLen: 40 });
     if (b.weapon === 'sniper' || b.weapon === 'jsniper') return makeBullet({ trail, scale: 1.25, trailLen: 120 });
     if (b.weapon === 'lightning' || b.weapon === 'gunship') return makeBullet({ trail, scale: 1.5, trailLen: 90 });
     return makeBullet({ trail });
@@ -1874,14 +1890,16 @@ export function createWorld3D(canvas, wrap, assets) {
       const g = new THREE.Group();
       const R = e.radius ?? 200;
       // 밝은 바닥(하얀 섬·눈)에서도 보이게 더하기 섞기 대신 진한 주황으로
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: '#E8501A', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 64), new THREE.MeshBasicMaterial({ color: '#E8501A', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
       disc.rotation.x = -Math.PI / 2;
       g.add(disc);
       const flameMat = new THREE.MeshBasicMaterial({ color: '#FF7A1A', transparent: true, opacity: 0.8, depthWrite: false });
       const flames = [];
-      for (let i = 0; i < 16; i++) {
+      // 넓은 불길(화염폭탄 반경 2200)도 듬성듬성하지 않게 넓이에 맞춰 불꽃 기둥 수를 늘린다(최대 90)
+      const n = Math.min(90, Math.max(16, Math.round((16 * R) / 220)));
+      for (let i = 0; i < n; i++) {
         const f = new THREE.Mesh(GEO.flameCone, flameMat);
-        const a = (i / 16) * Math.PI * 2 + i, d = R * (0.15 + ((i * 37) % 80) / 100);
+        const a = (i / n) * Math.PI * 2 + i, d = R * (0.08 + ((i * 37) % 90) / 100);
         f.position.set(Math.cos(a) * d, 0, Math.sin(a) * d);
         g.add(f);
         flames.push(f);
@@ -1899,6 +1917,72 @@ export function createWorld3D(canvas, wrap, assets) {
         const t = performance.now() / 1000;
         flames.forEach((f, i) => { const h = 40 + 50 * Math.abs(Math.sin(t * 7 + i * 1.7)); f.scale.set(1, h / 30, 1); f.position.y = h / 2; });
       } });
+      return;
+    }
+    if (kind === 'magic-circle') {
+      // 빛의 무기 착탄: 바닥에 노란 마법진(두 겹 고리 + 육망성 + 바깥 룬 점)이 돌며 빛나다가 하늘 레이저가 내리꽂히면 사라진다
+      const g = new THREE.Group();
+      const R = e.radius ?? 70;
+      const glow = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 48), glow('#FFD21F', 0.22));
+      const outer = new THREE.Mesh(new THREE.RingGeometry(R * 0.92, R, 64), glow('#FFE45E', 0.95));
+      const inner = new THREE.Mesh(new THREE.RingGeometry(R * 0.6, R * 0.66, 48), glow('#FFF6B0', 0.9));
+      const star = new THREE.Group();
+      const lineMat = new THREE.LineBasicMaterial({ color: '#FFF3A0', transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+      for (const off of [0, Math.PI / 3]) {
+        const pts = [0, 1, 2, 3].map((i) => new THREE.Vector3(Math.cos(off + (i * Math.PI * 2) / 3) * R * 0.9, 0, Math.sin(off + (i * Math.PI * 2) / 3) * R * 0.9));
+        star.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+      }
+      for (let i = 0; i < 12; i++) {
+        const dot = new THREE.Mesh(GEO.unitSphere, glow('#FFFFFF', 0.9));
+        const a = (i / 12) * Math.PI * 2;
+        dot.position.set(Math.cos(a) * R * 0.79, 0, Math.sin(a) * R * 0.79);
+        dot.scale.setScalar(R * 0.035);
+        star.add(dot);
+      }
+      for (const m of [disc, outer, inner]) { m.rotation.x = -Math.PI / 2; g.add(m); }
+      g.add(star);
+      const light = new THREE.PointLight('#FFD84A', 2, R * 5, 1.5);
+      light.position.y = 30;
+      g.add(light);
+      g.position.set(e.x, (e.h ?? 0) + 3 + (currentStage === 'road' ? CAR_ROOF : 0), e.y);
+      scene.add(g);
+      const life = (e.time ?? 0.2) + 0.15;
+      effects.push({ obj: g, age: 0, life, update(k, dt) {
+        const grow = Math.min(1, k * 4);
+        g.scale.setScalar(0.3 + 0.7 * grow);
+        star.rotation.y += dt * 4; inner.rotation.z -= dt * 3;
+        const fade = k > 0.85 ? (1 - k) / 0.15 : 1;
+        disc.material.opacity = 0.22 * fade; outer.material.opacity = 0.95 * fade; inner.material.opacity = 0.9 * fade;
+        lineMat.opacity = 0.95 * fade; light.intensity = 2 * fade;
+      } });
+      return;
+    }
+    if (kind === 'sky-laser') {
+      // 하늘에서 마법진으로 내리꽂히는 노란 레이저: 흰 심 + 노란 빛 기둥 + 바닥 섬광·고리
+      const g = new THREE.Group();
+      const R = e.radius ?? 70;
+      const top = 2600;
+      const mk = (r, color, opacity) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, top, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const core = mk(R * 0.22, '#FFFFFF', 1), beam = mk(R * 0.55, '#FFD21F', 0.75), halo = mk(R * 0.95, '#FFB800', 0.25);
+      for (const m of [core, beam, halo]) { m.position.y = top / 2; g.add(m); }
+      const burst = new THREE.Mesh(GEO.unitSphere, new THREE.MeshBasicMaterial({ color: '#FFF4A8', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      g.add(burst);
+      const light = new THREE.PointLight('#FFE070', 8, R * 10, 1.3);
+      light.position.y = 60;
+      g.add(light);
+      g.position.set(e.x, (e.h ?? 0) + (currentStage === 'road' ? CAR_ROOF : 0), e.y);
+      scene.add(g);
+      effects.push({ obj: g, age: 0, life: 0.5, update(k) {
+        const w = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+        for (const m of [core, beam, halo]) m.scale.set(Math.max(0.05, w), 1, Math.max(0.05, w));
+        core.material.opacity = w; beam.material.opacity = 0.75 * w; halo.material.opacity = 0.25 * w;
+        burst.scale.setScalar(R * (0.4 + 1.2 * k)); burst.material.opacity = 0.9 * (1 - k);
+        light.intensity = 8 * w;
+      } });
+      addEffect('ring', { x: e.x, y: e.y, h: e.h ?? 0, color: '#FFE45E' });
+      for (let i = 0; i < 6; i++) addEffect('spark', { x: e.x + (Math.random() - 0.5) * R, y: e.y + (Math.random() - 0.5) * R, h: (e.h ?? 0) + 20 + Math.random() * 60, color: '#FFE45E', size: 40 });
       return;
     }
     if (kind === 'flashbang') {
@@ -2045,7 +2129,8 @@ export function createWorld3D(canvas, wrap, assets) {
     }
     cam.position.set(p.x, h + bob, p.y);
     // 위아래 시선(p.pitch, +위): 탄도 이 각도로 날아간다. 쏠 때 살짝 튀어 오르는 반동만 더한다
-    const pitch = (p.pitch ?? 0) + kick * 0.05;
+    // 기관단총 반동(p.recoil)만큼 시선도 위로 튄다(탄도 그만큼 위로 날아간다)
+    const pitch = (p.pitch ?? 0) + (p.ai ? 0 : p.recoil ?? 0) + kick * 0.05;
     const flat = Math.cos(pitch);
     cam.lookAt(p.x + dx * 100 * flat, h + bob + Math.sin(pitch) * 100, p.y + dz * 100 * flat);
     if (p.plane && !reducedMotion) cam.rotateZ(-(p.x - p.previousX) * 0.01);
@@ -2285,7 +2370,7 @@ export function createWorld3D(canvas, wrap, assets) {
   }
   let lastMatch = null;
   let lastScene = null;
-  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana']);
+  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana', 'bayonet']);
   /** 쏜 사람의 총구(경기장 좌표)에 불꽃·연기. 1인칭으로 보는 내 화면에서는 불꽃을 숨기고(손에 든 총이 따로 번쩍인다) 연기는 보인다 */
   function muzzleFx(match, e) {
     if (!match || NO_FLASH.has(e.weapon) || match.gunkata || match.cutscene) return;
@@ -2301,9 +2386,9 @@ export function createWorld3D(canvas, wrap, assets) {
     const dx = Math.cos(p.aim), dz = Math.sin(p.aim);
     const x = p.x + dx * MUZZLE_OFFSET, y = p.y + dz * MUZZLE_OFFSET;
     const h = (currentStage === 'sky' ? PLANE_Y : GUN_Y) + (currentStage === 'road' ? CAR_ROOF : 0) + (p.z ?? 0);
-    const big = ['shotgun', 'rpg', 'sniper', 'dualrpg', 'jsniper'].includes(e.weapon);
+    const big = ['shotgun', 'pumpshotgun', 'rpg', 'sniper', 'dualrpg', 'jsniper', 'dmr', 'revolver'].includes(e.weapon);
     const color = e.weapon === 'laser' ? '#FF3030' : e.weapon === 'instakill' ? '#FF4FA0'
-      : WEAPONS[e.weapon]?.energy ? '#5FEFFF' : e.weapon === 'flamethrower' ? '#FF8A2A' : null;
+      : WEAPONS[e.weapon]?.energy ? '#5FEFFF' : WEAPONS[e.weapon]?.light ? '#FFD21F' : e.weapon === 'flamethrower' ? '#FF8A2A' : null;
     addEffect('muzzle', { x, y, h, owner: p.id, color, size: big ? 70 : 46 });
     if (p.ai) { // 사람 플레이어의 연기는 손에 든 총구 자리에서 띄운다(ownSmoke)
       addEffect('gunsmoke', { x: x + dx * 6, y: y + dz * 6, h: h + 4, size: big ? 16 : 10, vx: dx * 30, vz: dz * 30 });
@@ -2349,6 +2434,16 @@ export function createWorld3D(canvas, wrap, assets) {
         // 강습 건쉽 유도미사일이 공중에 멈춰 적을 조준: 붉은 고리가 번쩍
         if (e.type === 'missile-lock') { addEffect('ring', { x: e.x, y: e.y, h: e.h, color: '#FF3B30' }); label('조준!', e.x, e.y, e.h + 60, '#FF5A4A', 0.6, 26); }
         if (e.type === 'flash') addEffect('flashbang', { x: e.x, y: e.y, h: e.h, radius: e.radius });
+        // 빛의 무기(백야·섬광성신): 노란 마법진 → 하늘 레이저
+        if (e.type === 'magic-circle') addEffect('magic-circle', { x: e.x, y: e.y, h: e.h, radius: e.radius, time: e.time });
+        if (e.type === 'sky-laser') addEffect('sky-laser', { x: e.x, y: e.y, h: e.h, radius: e.radius });
+        if (e.type === 'headshot') label('헤드샷!', e.x, e.y, (e.h ?? h) + 120, '#FFD21F', 0.8, 34);
+        // 강습 건쉽 변신·변신 풀림: 번쩍이는 고리와 연기
+        if (e.type === 'morph' || e.type === 'unmorph') {
+          addEffect('ring', { x: e.x, y: e.y, h: e.h ?? 0, color: e.type === 'morph' ? '#5FEFFF' : '#FFFFFF' });
+          for (let i = 0; i < 4; i++) addEffect('smoke', { x: e.x + (i - 1.5) * 40, y: e.y, h: (e.h ?? 0) + 60, big: true });
+          label(e.type === 'morph' ? '강습 건쉽 변신!' : '변신 풀림', e.x, e.y, (e.h ?? 0) + 220, e.type === 'morph' ? '#5FEFFF' : '#FFFFFF', 1, 34);
+        }
         if (e.type === 'slash') addEffect('slash', { x: e.x, y: e.y, h: e.h, aim: e.aim, range: e.range, arc: e.arc });
         if (e.type === 'shield-hit') {
           const p = lastMatch?.players.find((q) => q.id === e.playerId);
@@ -2482,7 +2577,11 @@ export function createWorld3D(canvas, wrap, assets) {
         const kickTo = viewer?.evade && !reducedMotion ? 1 : 0;
         const kick = (evadeKick.get(v.id) ?? 0) + (kickTo - (evadeKick.get(v.id) ?? 0)) * Math.min(1, dt * 20);
         evadeKick.set(v.id, kick);
-        cam.fov = v.target ? 58 : FOV + kick * 9;
+        // 저격총 스코프: 공격키를 꾹 누르고 있는 동안 zoom배로 확대(시야각을 좁힘), 손에 든 총은 숨긴다
+        const zoomTo = scopedZoom(viewer, v.target);
+        const zoom = (scopeZoom.get(v.id) ?? 1) + (zoomTo - (scopeZoom.get(v.id) ?? 1)) * Math.min(1, dt * (reducedMotion ? 60 : 14));
+        scopeZoom.set(v.id, zoom);
+        cam.fov = v.target ? 58 : (2 * Math.atan(Math.tan(((FOV + kick * 9) * Math.PI) / 360) / zoom) * 180) / Math.PI;
         cam.updateProjectionMatrix();
         // 내 몸(판·비행기)은 내 화면에서 숨긴다(쓰러지면 내려다보는 내 몸은 보인다)
         // 3인칭(강습 건쉽)이면 내 건쉽은 보인다
@@ -2515,7 +2614,7 @@ export function createWorld3D(canvas, wrap, assets) {
         if (ownShield) ownShield.visible = ownShieldOn;
         for (const fx of ownFx) fx.obj.visible = true;
         // 손에 든 총(3D): 장착한 무기 모양 그대로, 쌍권총·석궁은 양손에 하나씩
-        if (viewer?.alive && !viewer.plane && !viewer.flier && !v.target) {
+        if (viewer?.alive && !viewer.plane && !viewer.flier && !v.target && zoom < 1.3) {
           const smoke = viewmodel.render(renderer, viewer, pw / ph, {
             time, dt, reducedMotion, paused: match.phase === 'paused',
             moving: Math.hypot(viewer.x - viewer.previousX, viewer.y - (viewer.previousY ?? viewer.y)) > 0.5,

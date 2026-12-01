@@ -1,4 +1,5 @@
-// 강습 건쉽(상점 100코인 탈것): 구매·선택, 체력, 무기, 비행(고도 올리고 내리기·호버링)
+// 강습 건쉽(피해 100마다 5초 변신): 체력, 무기, 비행(고도 올리고 내리기·호버링)
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -24,21 +25,17 @@ function run(match, inputs, seconds, each) {
   return events;
 }
 
-test('상점에서 100코인으로 사면 캐릭터 선택에 나온다(사기 전에는 숨김)', () => {
-  const item = VEHICLE_SHOP.find((g) => g.character === 'assault-gunship');
-  assert.equal(item.price, 100);
-  assert.equal(SHOP_BY_ID[item.id], item);
-  assert.equal(GUNSHIP.shop, item.id);
-  assert.ok(GUNSHIP.hidden, '사기 전에는 선택 목록에 없음');
-  const mem = new Map([['haha2.mods.v1', JSON.stringify({ items: [], coins: 99, starter: 100, owned: [] })]]);
+test('강습 건쉽은 캐릭터 선택·상점에서 빠지고(변신으로만 탐), 예전에 산 저장은 100코인을 돌려받는다', () => {
+  assert.ok(GUNSHIP.hidden, '캐릭터 선택에 없음');
+  assert.equal(GUNSHIP.shop, undefined, '상점에서 팔지 않음');
+  assert.equal(VEHICLE_SHOP.length, 0);
+  assert.equal(SHOP_BY_ID['vehicle-gunship'], undefined);
+  const mem = new Map([['haha2.mods.v1', JSON.stringify({ items: [], coins: 5, starter: 100, owned: ['vehicle-gunship'] })]]);
   const store = createModStore({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) });
-  assert.equal(store.ownsCharacter(GUNSHIP), false);
-  assert.equal(store.canBuy(item.id), false, '99코인이면 못 삼');
-  store.addCoins(1);
-  store.buy(item.id);
-  assert.equal(store.ownsCharacter(GUNSHIP), true);
-  assert.equal(store.coins, 0);
-  assert.ok(store.ownsCharacter(CHARACTERS.find((c) => c.id === 'earth-arrow')), '일반 캐릭터는 언제나');
+  assert.equal(store.coins, 105, '산 값 100코인을 돌려받음');
+  assert.equal(store.owns('vehicle-gunship'), false);
+  const again = createModStore({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) });
+  assert.equal(again.coins, 105, '한 번만');
 });
 
 test('강습 건쉽: 체력이 월등히 높고 주무기는 계속 쏘는 미사일 5연발(발당 7), 보조무기는 유도미사일 50, 아이템은 수류탄 대신 게틀링', () => {

@@ -296,7 +296,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     const usable = (id) => !cooling(id) && !WEAPONS[id]?.boost
       && (id !== 'katana' || dist < WEAPONS.katana.slash.range + 60)
       && (id !== 'riotshield' || (list.length > 0 && !me.shield));
-    const smgHot = me.weapon === 'smg' && (me.overheat > 0 || me.heat > WEAPONS.smg.heat.max * 0.85);
+    const smgHot = !!WEAPONS[me.weapon]?.heat && (me.overheat > 0 || me.heat > WEAPONS[me.weapon].heat.max * 0.85);
     const held = me.slot !== 'primary' ? me.weapon : null;
     const choices = (me.secondaries ?? [me.secondary]).map((id, i) => ({ id, slot: secondarySlot(i) })).filter((c) => usable(c.id));
     // 상대가 가까우면 카타나, 탄이 날아오면 방패를 바로 꺼낸다

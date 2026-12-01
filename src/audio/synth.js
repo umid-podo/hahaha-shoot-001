@@ -499,7 +499,12 @@ function katanaClack() {
 
 /** 장전 소리 크기(녹음본 재생 배율)와 철컥 소리를 내지 않는 무기(탄창이 없는 것) */
 const RELOAD_VOLUME = 1.8;
-const NO_CLACK = new Set(['throwknives', 'flamethrower', 'twinkatana']);
+// 쌍권총 종류(쌍권총·에너지 쌍권총·백야)는 탄창을 갈지 않고 돌려서 채우고, 화염방사기는 연료통이라 총 장전 소리를 내지 않는다
+const NO_CLACK = new Set(['throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya']);
+/** 새 주무기는 비슷한 총의 소리를 빌려 쓴다 */
+const SOUND_ALIAS = {
+  pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', revolver: 'pistol', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
+};
 
 /** 녹음해 둘 소리: 이름 → [길이(초), 레시피, 변형 수]. 변형마다 높낮이·세기가 조금씩 다르다. */
 const RECIPES = {
@@ -684,7 +689,8 @@ function slide(from, to, duration, type = 'sine', volume = 1) {
 export function playEvents(events) {
   // 돌격소총 연사처럼 한 틱에 같은 소리가 겹치면 한 번만 낸다.
   const played = new Set();
-  for (const e of events) {
+  for (const ev of events) {
+    const e = ev.type === 'fire' && SOUND_ALIAS[ev.weapon] ? { ...ev, weapon: SOUND_ALIAS[ev.weapon] } : ev;
     const key = e.type === 'fire' ? `fire-${e.weapon}` : e.type;
     if (played.has(key)) continue;
     played.add(key);
@@ -696,7 +702,7 @@ export function playEvents(events) {
     else if (e.type === 'fire' && e.weapon === 'grenadelauncher') { gunshot({ filter: 500, q: 0.6, decay: 0.22, thump: 140, volume: 1.1 }); tone(140, 0.08, 'square'); } // 유탄: 퉁!
     else if (e.type === 'fire' && e.weapon === 'stunlauncher') { gunshot({ filter: 1400, q: 0.8, decay: 0.18, thump: 60, volume: 0.9 }); slide(1800, 600, 0.25, 'square', 0.35); } // 전기충격기: 퓽
     else if (e.type === 'fire' && e.weapon === 'flamethrower') flameRoar();
-    else if (e.type === 'fire' && e.weapon === 'dagger') { if (!playRecorded('knife-swing')) gunshot(SHOT.dagger); }
+    else if (e.type === 'fire' && (e.weapon === 'dagger' || e.weapon === 'bayonet')) { if (!playRecorded('knife-swing', e.weapon === 'bayonet' ? 0.7 : 1)) gunshot(SHOT.dagger); }
     else if (e.type === 'fire' && e.weapon === 'twinkatana') { if (!playRecorded('katana-wave', 1.3)) { gunshot({ filter: 3000, q: 1, decay: 0.2, thump: 0, volume: 0.9 }); slide(2600, 900, 0.25, 'sawtooth', 0.3); } } // 칼로 베는 '쉬익-촥'
     else if (e.type === 'fire' && REAL[e.weapon] && playRecorded(`shot-${e.weapon}`)) { /* 녹음본 재생 */ }
     else if (e.type === 'fire') gunshot(SHOT[e.weapon] ?? SHOT.pistol);
@@ -713,6 +719,13 @@ export function playEvents(events) {
     if (e.type === 'reload' && e.weapon === 'twinkatana' && !playRecorded('katana-sheathe', RELOAD_VOLUME)) tone(2400, 0.08, 'sawtooth');
     if (e.type === 'reloaded' && e.weapon === 'twinkatana' && !playRecorded('katana-clack', RELOAD_VOLUME)) { tone(900, 0.04, 'square'); tone(1800, 0.05, 'square', 0.04); tone(420, 0.08, 'square', 0.05); }
     if (e.type === 'overheat') [700, 500, 300].forEach((f, i) => tone(f, 0.08, 'sawtooth', i * 0.07)); // 과열 경고
+    // 메모 개선: 개틀링 충전(총열이 도는 위이잉), 빛의 무기 마법진(맑은 차임)·하늘 레이저(내리꽂는 쨍), 헤드샷(딩!), 강습 건쉽 변신
+    if (e.type === 'charge') slide(180, 900, 0.9, 'sawtooth', 0.35);
+    if (e.type === 'magic-circle') [1568, 2093].forEach((f, i) => tone(f, 0.08, 'sine', i * 0.05));
+    if (e.type === 'sky-laser') { slide(3200, 600, 0.3, 'sawtooth', 0.5); gunshot({ filter: 2200, q: 0.8, decay: 0.3, thump: 60, volume: 1.1 }); }
+    if (e.type === 'headshot') [1976, 2637].forEach((f, i) => tone(f, 0.07, 'square', i * 0.06));
+    if (e.type === 'morph') { slide(200, 1200, 0.5, 'sawtooth', 0.6); gunshot({ filter: 300, q: 0.4, decay: 0.6, thump: 100, volume: 1.2 }); }
+    if (e.type === 'unmorph') slide(1000, 250, 0.4, 'triangle', 0.6);
     if (e.type === 'jet-fire') gunshot(SHOT.jet); // 미사일 발사음
     if (e.type === 'tank-fire') { gunshot({ filter: 400, q: 0.5, decay: 0.5, thump: 130, volume: 1.4 }); tone(70, 0.2, 'square', 0.02); } // 탱크 포성
     if (e.type === 'ship-fire') { gunshot({ filter: 350, q: 0.5, decay: 0.6, thump: 100, volume: 1.5 }); tone(55, 0.3, 'square', 0.02); } // 배 대포

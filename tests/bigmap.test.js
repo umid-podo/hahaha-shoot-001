@@ -1,4 +1,5 @@
 // 거대한 경기장(모든 스테이지 넓이 10배)·꾹 누르는 점프·위아래 시선·구조물 관통 금지·탄속 3배·이동 속도(원래의 4/1.5배)
+import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -6,7 +7,7 @@ import { step, spawnProjectile, updateJump } from '../src/game/update.js';
 import { createStoryMatch } from '../src/game/story.js';
 import { applyMap, buildExtras, BIG_FIELD, STAGE_FIELD, HALL_CEILING, MAP_IDS } from '../src/game/maps.js';
 import { groundAt, structureHit } from '../src/game/terrain.js';
-import { TICK, JUMP, WEAPONS, SHOT_HEIGHT, ARENA_WIDTH, ARENA_HEIGHT, FIELD, MAX_SPEED, PITCH } from '../src/game/config.js';
+import { TICK, JUMP, JUMP_PEAK, WEAPONS, SHOT_HEIGHT, ARENA_WIDTH, ARENA_HEIGHT, FIELD, MAX_SPEED, PITCH } from '../src/game/config.js';
 import { applyView } from '../src/input/view.js';
 
 function playing(opts = { wide: true }) {
@@ -37,17 +38,16 @@ function jumpWith(holdSeconds, move = 0) {
   return { peak, dist: P1.x - x0 };
 }
 
-test('점프: 살짝 누르면 약 80, 꾹 누를수록 훨씬 높이(약 600)·멀리 뛴다(예전 높이의 1/1.5)', () => {
+test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 300, 예전 꾹 600의 절반) 뛰고, 공중에서 멀리 날아간다', () => {
   const tap = jumpWith(0);
-  assert.ok(Math.abs(tap.peak - JUMP.jump ** 2 / (2 * JUMP.gravity)) < 8, `살짝: ${tap.peak}`);
-  assert.ok(Math.abs(tap.peak - 120 / 1.5) < 6, '예전(120)의 1/1.5');
-  const half = jumpWith(JUMP.holdTime / 2);
   const full = jumpWith(5);
-  assert.ok(half.peak > tap.peak * 2 && full.peak > half.peak, `반쯤 ${half.peak}, 끝까지 ${full.peak}`);
-  assert.ok(Math.abs(full.peak - 900 / 1.5) < 30, `꾹 누르면 약 600(예전 900의 1/1.5): ${full.peak}`);
-  // 멀리: 같은 쪽으로 걸으며 뛰면 꾹 누른 점프가 훨씬 멀리 간다(공중에 오래 떠 있고 공중에서 더 빠름)
-  const tapFar = jumpWith(0, 1), fullFar = jumpWith(5, 1);
-  assert.ok(fullFar.dist > tapFar.dist * 3, `거리 ${tapFar.dist.toFixed(0)} → ${fullFar.dist.toFixed(0)}`);
+  assert.ok(Math.abs(tap.peak - JUMP_PEAK) < 8, `살짝 눌러도 가장 높이: ${tap.peak}`);
+  assert.ok(Math.abs(full.peak - tap.peak) < 2, `꾹 눌러도 같음: ${full.peak}`);
+  assert.ok(Math.abs(JUMP_PEAK - 600 / 2) < 1e-9, '예전 가장 높은 점프(600)의 절반');
+  // 멀리: 걸으며 뛰면 공중에서 더 빠르게 날아간다(걷는 것보다 멀리)
+  const far = jumpWith(0, 1);
+  const air = 2 * JUMP.jump / JUMP.gravity;
+  assert.ok(far.dist > MAX_SPEED * air * 1.3, `거리 ${far.dist.toFixed(0)}`);
   // 공중에서 다시 누른다고 더 오르지 않는다(땅에서 뛸 때만 모음)
   const { match, P1 } = playing();
   match.highs = [];
@@ -56,18 +56,18 @@ test('점프: 살짝 누르면 약 80, 꾹 누를수록 훨씬 높이(약 600)·
   assert.ok(P1.vz < 0, '공중에서는 새로 뛰지 못함');
 });
 
-test('이동 속도: 플레이어·요원 모두 초당 800(1200에서 1.5배 줄임)', () => {
+test('이동 속도: 플레이어·요원 모두 초당 400(800에서 2배 줄임)', () => {
   const { match, inputs, P1, P2 } = playing();
-  assert.ok(Math.abs(P1.speed - 800) < 1e-9);
-  assert.ok(Math.abs(P2.speed - 800) < 1e-9);
-  assert.ok(Math.abs(MAX_SPEED - 800) < 1e-9);
+  assert.ok(Math.abs(P1.speed - 400) < 1e-9);
+  assert.ok(Math.abs(P2.speed - 400) < 1e-9);
+  assert.ok(Math.abs(MAX_SPEED - 400) < 1e-9);
   match.highs = []; match.covers = [];
   P1.x = P1.previousX = 0; P1.y = 500;
   inputs.P1.moveAxis = -1;
   for (let i = 0; i < 30; i++) step(match, inputs);
-  assert.ok(Math.abs(P1.x + 400) < 2, `0.5초에 400: ${P1.x}`);
+  assert.ok(Math.abs(P1.x + 200) < 2, `0.5초에 200: ${P1.x}`);
   const s = createStoryMatch({ characterId: 'earth-arrow', weapon: 'rifle' }, undefined, 1);
-  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 800) < 1e-9), '스토리 요원도 같은 속도');
+  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 400) < 1e-9), '스토리 요원도 같은 속도');
 });
 
 test('탄속: 모든 총기가 원래 표의 3배(던지는 무기는 그대로)', () => {
@@ -77,8 +77,8 @@ test('탄속: 모든 총기가 원래 표의 3배(던지는 무기는 그대로)
   assert.equal(WEAPONS.energyrifle.speed, 2400 * 3);
   assert.equal(WEAPONS.lightning.speed, 1300 * 3);
   assert.equal(WEAPONS.grenade.speed, 700, '수류탄은 던지는 무기');
-  // 화염방사기는 사거리가 그대로 짧다
-  assert.ok(Math.abs(WEAPONS.flamethrower.speed * WEAPONS.flamethrower.flame.life - 650 * 0.45) < 1);
+  // 화염방사기는 탄속이 빨라져도 사거리는 표대로(범위를 넓혀 예전의 2배)
+  assert.ok(Math.abs(WEAPONS.flamethrower.speed * WEAPONS.flamethrower.flame.life - 650 * 0.9) < 1);
 });
 
 test('모든 스테이지 넓이 10배: 2인 대결(넓은 옥상·고공 요새)과 스토리 모든 스테이지', () => {
@@ -176,15 +176,15 @@ test('위아래 시선: 마우스·키로 고개를 들고 숙이며(최대 PITC
   assert.ok(Math.abs(Math.atan2(b.vz, Math.hypot(b.vx, b.vy)) - 0.4) < 1e-9, '고개 든 각도로');
 });
 
-test('AI는 높은 구조물에 막히면 점프키를 꾹 눌러 높이 뛴다', async () => {
+test('AI는 높은 구조물에 막히면 뛰어넘는다', async () => {
   const { createAI, updateAI } = await import('../src/game/ai.js');
   const match = createMatch({ P1: { weapon: 'rifle' }, P2: { characterId: 'isb-agent-1', weapon: 'rifle', ai: true } }, 3, { wide: true });
   match.phase = 'playing'; match.jetTimer = Infinity;
   const inputs = createInputs(match.players);
   const [P1, P2] = match.players;
   match.covers = []; match.pads = [];
-  // 상대와 나 사이를 거대한 벽이 가로막는다(높이 400, 꾹 눌러야 넘음)
-  match.highs = [{ id: 'wall', x: 800, y: 500, w: 3000, h: 200, height: 400, kind: 'tower' }];
+  // 상대와 나 사이를 높은 벽이 가로막는다(높이 250, 가장 높이 뛰어야 넘음)
+  match.highs = [{ id: 'wall', x: 800, y: 500, w: 3000, h: 200, height: 250, kind: 'tower' }];
   P1.x = 800; P1.y = 1100; P2.x = 800; P2.y = -100;
   const brain = createAI('P2', 'hard', 3);
   let peak = 0;
@@ -193,7 +193,7 @@ test('AI는 높은 구조물에 막히면 점프키를 꾹 눌러 높이 뛴다'
     step(match, inputs);
     peak = Math.max(peak, P2.z);
   }
-  assert.ok(peak > 300, `높이 뛰어오름 ${peak.toFixed(0)}`);
+  assert.ok(peak > 250, `높이 뛰어오름 ${peak.toFixed(0)}`);
 });
 
 test('구름 위 하얀 섬: 2인 대결에서 고르는 경기장(넓이 10배, 하얀 블록 탑·아치·공중 다리·계단·점프 패드, 점대칭)', () => {

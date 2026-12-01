@@ -128,8 +128,16 @@ const storyAllies = () => (resumeFrom ? resumeFrom.allyPicks ?? [] : single.stor
 /** 이번 틱에 움직일 AI들: 스토리 모드는 지금 경기장의 요원 전원, 자유 대전은 1명 */
 const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : ai ? [ai] : []);
 
+/** 아직 해금·구매하지 않은 주무기를 고른 채로 남아 있으면(예전 저장·기본값) 돌격소총으로 */
+function ownedPicks() {
+  for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2]) {
+    if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = 'rifle';
+  }
+}
+
 function startMatch() {
   unlock();
+  ownedPicks();
   if (!storyMode()) resumeFrom = null;
   // 스토리 설정에서 고른 시작 스테이지(이어하기·건너뛰기가 아니면): 그 스테이지 처음부터 체력 가득
   const startAt = !resumeFrom && single.storyStart !== 'rooftop' && STAGES[single.storyStart]
@@ -250,6 +258,7 @@ function continueStory() {
 
 function showSetup() {
   unlock();
+  ownedPicks();
   match = null;
   resumeFrom = null;
   if (mode === 'single') screens.showSingle(SLOTS[0], loadout, single, story, coopLoadout);
@@ -262,10 +271,8 @@ function selectAccount(n) {
   modStore().useAccount(n);
   rank = loadRank(n);
   resumeFrom = null;
-  // 다른 계정이 산 전설 무기를 고른 채로 남지 않게
-  for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2]) {
-    if (!modStore().ownsWeapon(pick.weapon)) pick.weapon = 'rifle';
-  }
+  // 다른 계정이 산 전설 무기·해금한 무기를 고른 채로 남지 않게
+  ownedPicks();
   screens.setContinue(loadStorySave());
   screens.setAccount(n, rank);
   screens.show('menu');
