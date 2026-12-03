@@ -134,8 +134,8 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       const evade = actionButton('evade-btn', () => { frame.evade = true; frame.touchDescend = true; });
       // 강습 건쉽: 회피 버튼을 누르고 있는 동안 고도를 내린다(점프 버튼은 올림)
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) evade.addEventListener(type, () => { frame.touchDescend = false; });
-      evade.innerHTML = p.flier ? '<small>내려가기</small><span>▼</span>' : '<small>회피</small><span></span>';
-      evade.setAttribute('aria-label', `${p.id} 회피(빠른 돌진, 2번 연속)`);
+      evade.innerHTML = p.flier ? '<small>내려가기</small><span>▼</span>' : '<small>슬라이딩</small><span></span>';
+      evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 공중에서도, 2번 연속)`);
       evade.disabled = false;
       actions.append(primary, ...seconds, item, jump, evade);
       buttons[p.id] = { primary, secondary, seconds, item, jump, evade, slot: null, itemText: null, evadeText: null, secondTexts: [] };
@@ -216,7 +216,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           b.evadeText = evadeText;
           b.evade.lastChild.textContent = evadeText;
           // 공중전에서 강습 건쉽으로 바뀌거나 내리면 점프·회피 버튼 이름도 바꾼다
-          b.evade.firstChild.textContent = p.flier || p.plane ? '내려가기' : '회피';
+          b.evade.firstChild.textContent = p.flier || p.plane ? '내려가기' : '슬라이딩';
           b.jump.firstChild.textContent = p.flier || p.plane ? '올라가기' : '점프';
           b.evade.classList.toggle('cooling', !p.flier && !p.plane && charges <= 0);
         }

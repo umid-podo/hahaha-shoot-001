@@ -144,11 +144,11 @@ test('고공 요새: 넓은 맵 크기에 매우 높은 고지대 2개·잇는 �
   assert.deepEqual(Object.keys(MAPS), ['wide', 'fortress', 'cloud']);
   const { match } = playing('rifle', { map: 'fortress' });
   assert.equal(match.map, 'fortress');
-  // 원래 넓은 맵(FIELD)을 가운데 두고 넓이 10배로 넓혔다
+  // 원래 넓은 맵(FIELD)을 가운데 두고 넓이 5배로 넓혔다
   assert.deepEqual(match.bounds, BIG_FIELD);
   assert.ok(BIG_FIELD.minX < FIELD.minX && BIG_FIELD.maxX > FIELD.maxX && BIG_FIELD.minY < FIELD.minY && BIG_FIELD.maxY > FIELD.maxY);
   const area = (b) => (b.maxX - b.minX) * (b.maxY - b.minY);
-  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 10) < 0.2, '넓이 10배');
+  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 5) < 0.2, '넓이 5배');
   const forts = match.highs.filter((h) => h.kind === 'fortress');
   assert.equal(forts.length, 2);
   assert.ok(forts.every((h) => h.height === FORTRESS_HEIGHT && h.height >= 300), '매우 높음');

@@ -25,7 +25,7 @@ export const JUMP_SCALE = 1 / 1.5;
  * 점프는 누르기만 하면 늘 가장 높이 뛴다(예전처럼 꾹 누를 필요 없음). 가장 높은 점프 높이는 예전(꾹 ≈600)의 절반(≈300, JUMP_PEAK).
  * jump는 그 높이까지 한 번에 뛰어오르는 첫 속도(√(2·gravity·JUMP_PEAK)), 공중에서는 늘 (1 + airBoost)배로 빨리 날아간다.
  */
-export const JUMP_PEAK = 300;
+export const JUMP_PEAK = 450; // 300의 1.5배
 export const JUMP = {
   jump: Math.sqrt(2 * 1600 * JUMP_SCALE * JUMP_PEAK), gravity: 1600 * JUMP_SCALE, step: 18, hitBelow: 100, hitAbove: 110, coverClear: 40,
   // 점프키를 누르고 있는 동안(최대 holdTime초) 위로 holdAccel(초당²)만큼 더 밀어 올린다 → 살짝 누르면 ≈80,
@@ -44,10 +44,11 @@ export const FLIGHT = { climb: 700, accel: 2600, minAlt: 40, maxAlt: 2600, hover
 export const SHOT_HEIGHT = 84;
 export const COVER_HEIGHT = 84;
 /**
- * 회피(빠른 돌진): 누른 순간 움직이던 쪽(안 움직이면 앞)으로 time초 동안 초당 speed만큼 돌진한다. 돌진하는 동안 받는 피해는 taken배(30% 덜 받음).
- * charges번 연달아 돌진할 수 있고, 마지막 돌진이 끝나고 cooldown초가 지나면 다시 charges번으로 채워진다.
+ * 슬라이딩(예전 회피): 누른 순간 움직이던 쪽(안 움직이면 앞)으로 time초 동안 초당 speed만큼 몸을 낮춰 미끄러진다.
+ * 공중에서도 쓸 수 있다(공중에서는 그 방향으로 쭉 미끄러지듯 날아간다). 미끄러지는 동안 받는 피해는 taken배(30% 덜 받음).
+ * charges번 연달아 쓸 수 있고, 마지막 슬라이딩이 끝나고 cooldown초가 지나면 다시 charges번으로 채워진다.
  */
-export const EVADE = { speed: 4000, time: 0.18, charges: 2, cooldown: 0.5, taken: 0.7 };
+export const EVADE = { speed: 1500, time: 0.45, charges: 2, cooldown: 0.6, taken: 0.7 };
 /**
  * 넓은 맵(2인 대결·자유 대전): 원래 옥상 경기장(1600×1000)을 가운데에 두고 사방으로 크게 넓힌 건물 옥상(5000×4000, 원래의 12.5배).
  * 시작 자리는 원래대로 가운데 근처이고, 둘레로 엄폐물·고지대·컨테이너·계단식 탑이 흩어져 있다. 스토리 모드는 원래 크기.
@@ -149,8 +150,11 @@ export const MIN_X = 80;
 export const MAX_X = 1520;
 /** 원래 크기 경기장의 이동 범위(스토리 모드·건 카타 수련장) */
 export const ARENA_BOUNDS = { minX: MIN_X, maxX: MAX_X, minY: MIN_Y, maxY: MAX_Y };
-/** 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800), 다시 절반으로 줄여 4/3배(초당 400) */
-export const SPEED_SCALE = 4 / 3;
+/**
+ * 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800), 다시 절반으로 줄여 4/3배(초당 400),
+ * 다시 1.5배 늘려 2배(초당 600)
+ */
+export const SPEED_SCALE = 2;
 export const MAX_SPEED = 300 * SPEED_SCALE;
 export const BODY_RADIUS = 30;
 export const SPRITE_SIZE = 128;
@@ -354,7 +358,7 @@ export const WEAPONS = {
   // 직격 25, 주변 폭발 25(직격 맞은 사람은 폭발 피해를 또 받지 않음). 다 쏜 뒤 쿨타임 15초(이 무기만 따로)
   grenadelauncher: {
     id: 'grenadelauncher', name: '유탄 발사기', interval: 15, damage: 25, speed: 860, burst: 3, burstGap: 0.22, trigger: 'release', ownCooldown: true,
-    splash: { damage: 25, radius: 110 }, life: 1.25, scoped: true, bloom: 3,
+    splash: { damage: 25, radius: 220 }, life: 1.25, scoped: true, bloom: 3, // 폭발 범위 2배(110 → 220)
   },
   // 전기충격기 발사기(보조무기): 조준한 뒤 떼면 전기충격기를 포물선으로 던지듯 쏜다(엄폐물·사람 위로 range만큼).
   // 떨어진 자리에서 원형으로 전기가 퍼져 나가고(field.spread초 동안 반지름 field.radius까지, field.life초 동안 남음),
@@ -363,6 +367,27 @@ export const WEAPONS = {
     id: 'stunlauncher', name: '전기충격기 발사기', interval: 10, damage: 0, speed: 760, burst: 1, trigger: 'release', ownCooldown: true,
     thrown: true, range: 650, field: { radius: 630, spread: 0.45, life: 1.6, freeze: 2 }, // 범위 3배(210 → 630)
   },
+  /**
+   * 구급상자(전설 보조무기, 상점 150코인): 경기마다 uses번(1번)만 쓸 수 있다. 누르면 heal.time초 동안 팔에 붕대를 감고(그동안 못 쏨),
+   * 다 감으면 체력을 heal.amount(200) 회복한다(최대 체력까지). 감는 도중에 쓰러지면 회복하지 않는다.
+   */
+  medkit: {
+    id: 'medkit', name: '구급상자', interval: 1, damage: 0, burst: 1, ownCooldown: true, legendary: true, uses: 1,
+    heal: { amount: 200, time: 1.4 },
+  },
+  /**
+   * 워프스톤(전설 보조무기, 상점 150코인): 조준한 뒤 떼면 포물선을 그리며 곡선으로 날아가(고개를 들수록 멀리) 떨어진 자리로
+   * 순간이동한다. 쿨타임 10초
+   */
+  warpstone: {
+    id: 'warpstone', name: '워프스톤', interval: 10, damage: 0, speed: 900, burst: 1, trigger: 'release', ownCooldown: true,
+    thrown: true, range: 900, warp: true, legendary: true,
+  },
+  // ── 랭크전 단검 배틀 전용(모든 무기 대신 단검만) ──
+  // 투척 단검(주무기): 누르면 조준 방향으로 단검을 던진다(빠르게 날아가 life초 뒤 떨어짐). 쿨타임 1초
+  rknife: { id: 'rknife', name: '투척 단검', interval: 1, damage: 60, speed: 1300, burst: 1, life: 0.6, knife: true, ownCooldown: true },
+  // 단검 돌진(보조무기): 조준한 뒤 떼면 조준 방향으로 돌진해 닿으면 피해. 쿨타임 1초
+  rdash: { id: 'rdash', name: '단검 돌진', interval: 1, damage: 100, burst: 1, trigger: 'release', ownCooldown: true, dash: { speed: 2400 } },
   // 수류탄(아이템): 아이템 버튼으로 지금 조준 방향에 바로 던진다. interval은 던진 뒤의 쿨타임
   grenade: {
     id: 'grenade', name: '수류탄', interval: 10, damage: 0, speed: 700, burst: 1, thrown: true,
@@ -466,7 +491,7 @@ export const FREE_WEAPONS = ['rifle', 'pistol', 'burstrifle'];
 export const UNLOCK_PRICE = 10;
 /** 상점에서 사야 쓸 수 있는 전설 무기 */
 export const LEGENDARY_IDS = PRIMARY_IDS.filter((id) => WEAPONS[id].legendary);
-export const SECONDARY_IDS = ['smg', 'dagger', 'shotgun', 'grenadelauncher', 'stunlauncher', 'firebomb', 'katana', 'riotshield', 'flaregun'];
+export const SECONDARY_IDS = ['smg', 'dagger', 'shotgun', 'grenadelauncher', 'stunlauncher', 'firebomb', 'katana', 'riotshield', 'flaregun', 'medkit', 'warpstone'];
 export const DEFAULT_SECONDARY = 'smg';
 /** 보조무기는 최대 MAX_SECONDARIES개까지 골라 들고 간다(칸 이름 secondary·secondary2·secondary3) */
 export const MAX_SECONDARIES = 3;
@@ -522,13 +547,6 @@ export const CHARACTERS = [
     id: 'training-bot', name: '훈련용 전투 로봇', hidden: true, maxHp: MAX_HP, radius: BODY_RADIUS, speed: MAX_SPEED,
     image: 'assets/characters/training-bot.svg',
   },
-  // 숨겨진 캐릭터: 온이름 버튼을 빠르게 2번 누르면 온이름 대신 나타난다. 모든 피해에 +5.
-  {
-    id: 'arc-trooper', name: '아크 트루퍼', hidden: true, unlockFrom: 'earth-arrow', unlockTaps: 2, bonusDamage: 5,
-    // 그림: 장갑 몸통에 온이름 머리. 머리·화살표 때문에 그림판이 넓어 1.25배로 그려 몸 크기를 맞춘다.
-    jetpack: true, jetpackNozzle: [0.348, 0.68], scale: 1.25,
-    maxHp: MAX_HP, radius: BODY_RADIUS, speed: 420 * SPEED_SCALE,
-  },
   // 스토리 모드 3스테이지(하늘)의 적: 선택 화면에는 나오지 않는다(hidden). aircraft는 위에서 본 비행체로 그린다.
   {
     id: 'gunship', name: '건쉽', hidden: true, aircraft: true, weapon: 'gunship', maxHp: 300, radius: 46, speed: 240 * SPEED_SCALE,
@@ -548,11 +566,6 @@ export const CHARACTERS = [
     id: 'assault-gunship', name: '강습 건쉽', hidden: true, flier: true, item: 'gsgatling',
     loadout: { primary: 'gsrockets', secondaries: ['gsmissile'] },
     maxHp: 3000, radius: 80, speed: MAX_SPEED * 1.2, image: 'assets/characters/assault-gunship.svg',
-  },
-  // 숨겨진 캐릭터: 온이름 버튼을 빠르게 3번 누르면 나타난다. 모습은 온이름 + 몸에 빨간 '제작자'. 즉사기 전용.
-  {
-    id: 'creator', name: '제작자', hidden: true, unlockFrom: 'earth-arrow', unlockTaps: 3, weapon: 'instakill',
-    maxHp: MAX_HP, radius: BODY_RADIUS, speed: MAX_SPEED,
   },
 ];
 
@@ -663,6 +676,24 @@ export const TURRETS = [
   { id: 'turret-left', x: 46, y: 340, dir: 1 },
   { id: 'turret-right', x: ARENA_WIDTH - 46, y: 680, dir: -1 },
 ];
+
+/**
+ * 랭크전(2:2, 나 + AI 동료 vs AI 둘): 코인은 받지 않는 대신 이기면 랭크 레벨이 일반 전투의 2배(levels)로 오른다.
+ * respawn: 탱크 쟁탈전·모함 점령전에서 쓰러진 뒤 자기 팀 시작 자리에서 다시 살아나기까지(초). 단검 배틀은 다시 살아나지 않는다(전멸하면 패배).
+ * tank: 탱크 쟁탈전. 수비팀 시작 자리에 체력 hp의 거대한 탱크가 생기고, 둘레 radius 안에 수비팀이 있으면 초당 speed로 공격팀 시작 자리 쪽으로 간다.
+ *   포탑은 interval초마다 range 안의 가장 가까운 공격팀에게 유도 없는 미사일(damage, 폭발 splash)을 쏜다. 공격팀은 맵에 숨겨진 폭탄 hidden개와
+ *   수비팀에게 피해를 bombDamage 줄 때마다 얻는 폭탄(최대 earned개)을 모아 가운데 대포에 needed개를 넣으면 대포가 탱크를 부순다.
+ * capture: 모함 점령전. 수비팀 마커 3개 중 win개를 점령하면 공격팀 승리, time초가 지나면 수비팀 승리. 마커 radius 안에 공격팀만 있으면
+ *   fill초 만에 게이지가 차고(수비팀이 있으면 멈춤), 공격팀이 없으면 decay초 만에 다 빠진다. 한 번 점령한 마커는 되돌릴 수 없다.
+ * dagger: 단검 배틀. 투척 단검·단검 돌진만(쿨타임 cooldown초).
+ */
+export const RANKED = {
+  levels: 2, respawn: 5,
+  tank: { hp: 3000, radius: 330, speed: 70, interval: 1.5, range: 1700, damage: 20, missileSpeed: 1100, splash: { damage: 6, radius: 100 },
+    hidden: 2, earned: 2, bombDamage: 300, needed: 4, pickup: 70, deposit: 180, sight: 650 },
+  capture: { time: 180, win: 2, radius: 230, fill: 12, decay: 6 },
+  dagger: { cooldown: 1 },
+};
 
 export const TEAM_COLOR = { earth: '#247BDB', isb: '#D56A26' };
 export const TEAM_NAME = { earth: '지구방위팀', isb: 'ISB팀' };

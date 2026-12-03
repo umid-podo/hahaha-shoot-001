@@ -500,7 +500,7 @@ function katanaClack() {
 /** 장전 소리 크기(녹음본 재생 배율)와 철컥 소리를 내지 않는 무기(탄창이 없는 것) */
 const RELOAD_VOLUME = 1.8;
 // 쌍권총 종류(쌍권총·에너지 쌍권총·백야)는 탄창을 갈지 않고 돌려서 채우고, 화염방사기는 연료통이라 총 장전 소리를 내지 않는다
-const NO_CLACK = new Set(['throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya']);
+const NO_CLACK = new Set(['rknife', 'throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya']);
 /** 새 주무기는 비슷한 총의 소리를 빌려 쓴다 */
 const SOUND_ALIAS = {
   pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', revolver: 'pistol', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
@@ -702,7 +702,7 @@ export function playEvents(events) {
     else if (e.type === 'fire' && e.weapon === 'grenadelauncher') { gunshot({ filter: 500, q: 0.6, decay: 0.22, thump: 140, volume: 1.1 }); tone(140, 0.08, 'square'); } // 유탄: 퉁!
     else if (e.type === 'fire' && e.weapon === 'stunlauncher') { gunshot({ filter: 1400, q: 0.8, decay: 0.18, thump: 60, volume: 0.9 }); slide(1800, 600, 0.25, 'square', 0.35); } // 전기충격기: 퓽
     else if (e.type === 'fire' && e.weapon === 'flamethrower') flameRoar();
-    else if (e.type === 'fire' && (e.weapon === 'dagger' || e.weapon === 'bayonet')) { if (!playRecorded('knife-swing', e.weapon === 'bayonet' ? 0.7 : 1)) gunshot(SHOT.dagger); }
+    else if (e.type === 'fire' && (e.weapon === 'dagger' || e.weapon === 'bayonet' || e.weapon === 'rknife' || e.weapon === 'rdash')) { if (!playRecorded('knife-swing', e.weapon === 'bayonet' ? 0.7 : 1)) gunshot(SHOT.dagger); }
     else if (e.type === 'fire' && e.weapon === 'twinkatana') { if (!playRecorded('katana-wave', 1.3)) { gunshot({ filter: 3000, q: 1, decay: 0.2, thump: 0, volume: 0.9 }); slide(2600, 900, 0.25, 'sawtooth', 0.3); } } // 칼로 베는 '쉬익-촥'
     else if (e.type === 'fire' && REAL[e.weapon] && playRecorded(`shot-${e.weapon}`)) { /* 녹음본 재생 */ }
     else if (e.type === 'fire') gunshot(SHOT[e.weapon] ?? SHOT.pistol);
@@ -734,7 +734,7 @@ export function playEvents(events) {
     if (e.type === 'bump') { gunshot({ filter: 260, q: 0.4, decay: 0.3, thump: 90, volume: 1.2 }); tone(80, 0.15, 'square'); } // 구멍: 덜컹
     if (e.type === 'drift') gunshot({ filter: 3000, q: 0.3, decay: 0.35, thump: 0, volume: 0.7 }); // 눈더미: 퍽(눈보라)
     if (e.type === 'splash') { gunshot({ filter: 900, q: 0.3, decay: 0.9, thump: 60, volume: 1.4 }); slide(500, 120, 0.6, 'sine', 0.6); } // 풍덩
-    if (e.type === 'evade') { gunshot({ filter: 2400, q: 0.6, decay: 0.16, thump: 0, volume: 0.7 }); slide(420, 1200, 0.14, 'triangle', 0.45); } // 회피: 휙
+    if (e.type === 'evade') { gunshot({ filter: 1800, q: 0.5, decay: 0.4, thump: 0, volume: 0.7 }); slide(700, 300, 0.4, 'triangle', 0.35); } // 슬라이딩: 바닥을 쓸며 '쉬이익'
     if (e.type === 'jump') slide(900, 250, 0.6, 'triangle', 0.6); // 뛰어내림
     if (e.type === 'chute') { gunshot({ filter: 1800, q: 0.6, decay: 0.25, thump: 0, volume: 0.8 }); slide(300, 180, 0.4, 'sine', 0.5); } // 낙하산 펴짐(펄럭)
     if (e.type === 'swap' && !playRecorded('swap')) { tone(1200, 0.03, 'square'); tone(900, 0.04, 'square', 0.05); } // 철컥
@@ -776,6 +776,14 @@ export function playEvents(events) {
     if (e.type === 'what') [659, 880].forEach((f, i) => tone(f, 0.12, 'triangle', i * 0.12));
     if (e.type === 'stage') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.16, 'triangle', i * 0.11));
     if (e.type === 'heal') slide(400, 1200, 0.5, 'sine', 0.8);
+    // 구급상자: 붕대를 풀어 감는 '사각사각', 워프스톤: 휘이잉 하고 사라졌다 나타나는 소리
+    // 랭크전: 대포 발사(쾅!), 마커 점령(경고음), 폭탄 줍기·넣기(딸깍), 다시 살아나기(밝은 소리)
+    if (e.type === 'cannon-fire') { gunshot({ filter: 200, q: 0.4, decay: 1.2, thump: 60, volume: 2 }); tone(45, 0.6, 'square', 0.05); }
+    if (e.type === 'marker-captured') [880, 660, 880, 660].forEach((f, i) => tone(f, 0.12, 'square', i * 0.13));
+    if (e.type === 'bomb-get' || e.type === 'bomb-load') [1047, 1319].forEach((f, i) => tone(f, 0.08, 'triangle', i * 0.07));
+    if (e.type === 'respawn') [523, 784, 1047].forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.08));
+    if (e.type === 'bandage') [0, 0.25, 0.5, 0.75, 1.0].forEach((d) => tone(2600 + Math.random() * 800, 0.06, 'triangle', d));
+    if (e.type === 'warp') { slide(300, 2400, 0.25, 'sine', 0.7); slide(2400, 600, 0.3, 'triangle', 0.5); }
     if (e.type === 'result') [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', i * 0.13 + 0.3));
     // 건 카타: 시작(챙!), 버튼이 빛날 때(삐), 대응 성공(높은 화음), 피격(낮은 버저), 10번 완료
     if (e.type === 'gunkata') { slide(200, 1600, 0.35, 'sawtooth', 0.6); [1319, 1568].forEach((f, i) => tone(f, 0.12, 'square', 0.35 + i * 0.1)); }

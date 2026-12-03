@@ -1,6 +1,6 @@
 import {
   ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, MIN_X, MAX_X, SPRITE_SIZE, TEAM_COLOR, TEAM_NAME,
-  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, MORPH,
+  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, MORPH, RANKED,
 } from '../game/config.js';
 import {
   WAVES, ELEVATOR, CRACK_TIME, ROOF_STAIRS, CORRIDOR_STAIRS, currentWave, stageProgress, waveLabel, endlessLabel, ENDLESS,
@@ -3350,7 +3350,7 @@ export function createRenderer(canvas, wrap, assets) {
     }
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillStyle = left > 0 ? '#C9F7D0' : '#9AA0AA';
-    ctx.fillText('회피', x - EVADE.charges * 15 - 4, y + 1);
+    ctx.fillText('슬라이딩', x - EVADE.charges * 15 - 4, y + 1);
     ctx.restore();
   }
 
@@ -3391,6 +3391,58 @@ export function createRenderer(canvas, wrap, assets) {
     drawShieldHud(p, rect);
     drawBlind(p, rect);
     drawNoteHud(p, rect);
+    if (match.ranked) drawRankedHud(match, p, rect);
+    ctx.restore();
+  }
+
+  /**
+   * 랭크전 목표 표시(화면 위 가운데 판): 경기 이름·우리 팀 역할, 탱크 쟁탈전은 탱크 체력·진행·대포 폭탄·내 폭탄,
+   * 모함 점령전은 남은 시간·마커 A·B·C 게이지, 단검 배틀은 남은 인원. 쓰러져 있으면 다시 살아날 때까지 남은 초.
+   */
+  function drawRankedHud(match, p, rect) {
+    const r = match.ranked;
+    const cx = rect.x + rect.w / 2, top = rect.y + 104;
+    const role = p.team === r.attack ? '공격팀' : '수비팀';
+    const name = { tank: '탱크 쟁탈전', capture: '모함 점령전', dagger: '단검 배틀' }[r.kind];
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = 360, h = r.kind === 'dagger' ? 46 : 74;
+    ctx.fillStyle = 'rgba(12,16,24,0.7)';
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, top, w, h, 12); ctx.fill();
+    ctx.font = 'bold 17px system-ui, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(r.kind === 'dagger' ? name : `${name} · 우리 팀 ${role}`, cx, top + 16);
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    if (r.kind === 'tank') {
+      const t = r.tank;
+      const k = Math.max(0, Math.min(1, (t.x - r.startX) / (r.goalX - r.startX)));
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(cx - 150, top + 32, 300, 8);
+      ctx.fillStyle = TEAM_COLOR[r.defense]; ctx.fillRect(cx - 150, top + 32, 300 * k, 8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`탱크 ${r.moving ? '전진 중 ▶' : '멈춤'} · 진행 ${Math.round(k * 100)}% · 체력 ${Math.ceil(t.hp)}`, cx, top + 50);
+      const known = r.bombs.length;
+      ctx.fillStyle = '#FFB020';
+      ctx.fillText(`대포 폭탄 ${r.cannon.bombs}/${RANKED.tank.needed} · 내 폭탄 ${p.bombs ?? 0} · 맵에 남은 폭탄 ${known}`, cx, top + 66);
+    } else if (r.kind === 'capture') {
+      const left = Math.ceil(r.timeLeft);
+      ctx.fillStyle = left <= 20 ? '#FF5A4A' : '#FFFFFF';
+      ctx.fillText(`남은 시간 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · 마커 ${RANKED.capture.win}개를 점령하면 공격팀 승리`, cx, top + 36);
+      r.markers.forEach((m, i) => {
+        const x = cx - 120 + i * 120;
+        ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x - 40, top + 52, 80, 12);
+        ctx.fillStyle = m.captured ? '#E0312B' : m.contested ? '#FFFFFF' : '#FF8A2A'; ctx.fillRect(x - 40, top + 52, 80 * m.gauge, 12);
+        ctx.fillStyle = m.captured ? '#FF8A80' : '#7FB2FF';
+        ctx.fillText(m.id, x - 52, top + 58);
+      });
+    } else {
+      const alive = (team) => match.players.filter((q) => q.team === team && q.alive).length;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`우리 팀 ${alive(p.team)}명 · 상대 팀 ${alive(p.team === 'earth' ? 'isb' : 'earth')}명`, cx, top + 34);
+    }
+    if (!p.alive && p.respawnIn > 0) {
+      ctx.font = 'bold 26px system-ui, sans-serif'; ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(`${Math.ceil(p.respawnIn)}초 뒤 다시 살아납니다`, cx, rect.y + rect.h * 0.55);
+    }
     ctx.restore();
   }
 

@@ -16,7 +16,7 @@ export function canMorph(match, p) {
   if (!p?.alive || p.morph || p.flier || p.plane || p.boss || p.scripted || p.entering || match.training) return false;
   // 전용 무기 하나만 쓰는 캐릭터(R-10·제작자·보스)는 변신하지 않는다
   if (p.primaryOnly) return false;
-  if (match.story?.stage === 'sky') return false;
+  if (match.story?.stage === 'sky' || match.ranked?.kind === 'dagger') return false;
   if (match.story && p.team !== 'earth') return false;
   return true;
 }

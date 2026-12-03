@@ -13,7 +13,9 @@ import { createBalanceScreens } from './balance.js';
 import { createSingleSetup } from './single.js';
 import { createStorySetup } from './story.js';
 import { DEATHSTAR_NAME, COOP_SLOT, waveLabel, ENDLESS } from '../game/story.js';
-import { weaponInfo, secretChoiceButton, weaponButtons, weaponLabel } from './widgets.js';
+import { weaponInfo, secretChoiceButton, weaponButtons, weaponLabel, choiceButton } from './widgets.js';
+import { RANKED_MODES, rankedSummary } from '../game/ranked.js';
+import { DIFFICULTY } from '../game/ai.js';
 
 const $ = (selector) => document.querySelector(selector);
 // 2인 조작 패널 한 개(이동키 + 버튼 + 발사키)가 들어가려면 필요한 대략의 화면 폭
@@ -107,10 +109,27 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
     row.className = 'choices weapons multi';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', `${s.id} 보조무기(최대 ${MAX_SECONDARIES}개)`);
+    // 전설 보조무기(구급상자·워프스톤)는 상점에서 산 뒤에만 고를 수 있다(안 샀으면 자물쇠, 고른 목록에서도 뺀다)
+    const owned = (id) => !WEAPONS[id].legendary || modStore().ownsWeapon(id);
+    if (picked.some((id) => !owned(id))) {
+      picked = normalizeSecondaries(picked.filter(owned));
+      onPick(s.id, 'secondaries', picked);
+      onPick(s.id, 'secondary', picked[0]);
+    }
     const items = SECONDARY_IDS.filter((id) => !WEAPONS[id].hidden).map((id) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'choice';
+      btn.className = WEAPONS[id].legendary ? 'choice legendary' : 'choice';
+      if (!owned(id)) {
+        btn.classList.add('locked');
+        btn.disabled = true;
+        const name = document.createElement('span');
+        name.textContent = `🔒 ${WEAPONS[id].name}`;
+        const info = document.createElement('small');
+        info.textContent = '전설 보조무기 · 총기 개조 → 상점에서 150코인';
+        btn.append(name, info);
+        return { id, btn, order: document.createElement('b') };
+      }
       const order = document.createElement('b');
       order.className = 'pick-order';
       btn.append(order, ...weaponLabel(WEAPONS[id]));
@@ -223,7 +242,7 @@ export function createScreens(handlers) {
   const screens = {
     menu: $('#screen-menu'), ready: $('#screen-ready'), pause: $('#screen-pause'), result: $('#screen-result'),
     balance: $('#screen-balance'), summary: $('#screen-summary'), single: $('#screen-single'), mod: $('#screen-mod'),
-    account: $('#screen-account'),
+    account: $('#screen-account'), ranked: $('#screen-ranked'),
   };
 
   /** 메인 메뉴 '총기 개조' 버튼의 가진 코인 표시 */
@@ -241,6 +260,9 @@ export function createScreens(handlers) {
   $('#setup-btn').addEventListener('click', handlers.onVersus);
   $('#single-btn').addEventListener('click', handlers.onSingle);
   $('#training-btn').addEventListener('click', handlers.onTraining);
+  $('#ranked-btn').addEventListener('click', handlers.onRanked);
+  $('#ranked-start-btn').addEventListener('click', handlers.onRankedStart);
+  $('#ranked-back-btn').addEventListener('click', handlers.onMenu);
   $('#single-start-btn').addEventListener('click', handlers.onStart);
   const singleSetup = createSingleSetup(handlers.onSingleChange);
   const storySetup = createStorySetup(handlers.onStoryChange);
@@ -287,6 +309,7 @@ export function createScreens(handlers) {
     setLoaded() {
       $('#load-status').hidden = true;
       $('#setup-btn').disabled = false;
+      $('#ranked-btn').disabled = false;
       $('#single-btn').disabled = false;
       $('#training-btn').disabled = false;
     },
@@ -354,6 +377,24 @@ export function createScreens(handlers) {
       $('#account-bar').title = rank.tier === TIERS.length - 1 ? `최고 등급 · ${MAX_LEVEL}레벨까지` : `${MAX_LEVEL}레벨이 되면 20코인과 함께 ${TIERS[rank.tier + 1].name}으로 승급`;
       syncMenuCoins();
     },
+    /**
+     * 랭크전 준비: 경기 종류(탱크 쟁탈전·모함 점령전·단검 배틀)·AI 난이도·모함 점령전 제한시간과 내 캐릭터·무기.
+     * 바꿀 때마다 handlers.onRankedChange(setup), 캐릭터·무기는 handlers.onPick('P1', …)
+     */
+    showRanked(setup, loadout) {
+      const choice = (label, info, pressed, onClick) => {
+        const nodes = [el('span', '', label)];
+        if (info) nodes.push(el('small', '', info));
+        return choiceButton(nodes, pressed, onClick);
+      };
+      const change = () => { handlers.onRankedChange(setup); $('#ranked-time-box').hidden = setup.mode !== 'capture'; };
+      $('#ranked-mode').replaceChildren(...Object.values(RANKED_MODES).map((m) => choice(m.name, m.info, setup.mode === m.id, () => { setup.mode = m.id; change(); })));
+      $('#ranked-difficulty').replaceChildren(...Object.entries(DIFFICULTY).map(([id, d]) => choice(d.name, '', setup.difficulty === id, () => { setup.difficulty = id; change(); })));
+      $('#ranked-time').replaceChildren(...[60, 120, 180, 300, 600].map((t) => choice(t < 60 ? `${t}초` : `${t / 60}분`, t === 180 ? '기본' : '', setup.captureTime === t, () => { setup.captureTime = t; change(); })));
+      $('#ranked-time-box').hidden = setup.mode !== 'capture';
+      $('#ranked-player').replaceChildren(slotItem({ id: 'P1', team: 'earth' }, loadout, handlers.onPick, '나 · 지구방위팀(동료는 AI)'));
+      show('ranked');
+    },
     /** 2인 대결: 경기장과 자리마다 캐릭터(5명 중 자유)·주무기를 고른다. 고를 때마다 handlers.onPick(slotId, key, value) */
     showReady(slots, loadout, map = 'wide') {
       $('#map-choices').replaceChildren(...Object.values(MAPS).map((m) => {
@@ -408,6 +449,7 @@ export function createScreens(handlers) {
       $('#result-time').textContent = `경기 시간 ${formatTime(time)}` + (story?.endless ? ' · 스토리 연속 플레이 모드' : story ? ` · 스토리 모드 ${waveLabel(story.wave)}` : '');
       const winnerPlayer = players.find((p) => p.team === winner);
       $('#result-title').textContent = winner === 'draw' ? '무승부'
+        : match.ranked ? `${winner === 'earth' ? '우리 팀 승리!' : '우리 팀 패배…'} ${rankedSummary(match)}`
         : story?.endless ? `연속 플레이 끝! ${story.endless.cleared}웨이브 돌파 · 레벨 +${story.endless.cleared} · 코인 +${story.endless.rewards}`
         : story ? (winner === 'earth' ? `스토리 클리어! ${DEATHSTAR_NAME}을 격추했다!` : `${waveLabel(story.wave)}에서 패배…`)
         : winnerPlayer.ai ? `${winnerPlayer.name} 승리…`

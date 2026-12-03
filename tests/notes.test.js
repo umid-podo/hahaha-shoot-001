@@ -252,9 +252,50 @@ test('뽑기 전설 무기: 뽑기 한 번마다 0.3% 확률로 백야·섬광�
   assert.ok(Math.abs(hits / 200000 - 0.003) < 0.0006);
 });
 
-test('점프: 늘 가장 높이, 이동 속도와 점프력은 절반', async () => {
+test('점프: 늘 가장 높이(450), 이동 속도 초당 600', async () => {
   const { JUMP, JUMP_PEAK, MAX_SPEED } = await import('../src/game/config.js');
-  assert.equal(MAX_SPEED, 400);
-  assert.equal(JUMP_PEAK, 300);
-  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 300) < 1e-6);
+  assert.equal(MAX_SPEED, 600);
+  assert.equal(JUMP_PEAK, 450);
+  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 450) < 1e-6);
+});
+
+test('구급상자(전설 보조무기): 경기마다 1번, 붕대를 다 감으면 체력 200 회복(그동안 못 쏨)', async () => {
+  const { LEGEND_SHOP } = await import('../src/game/mods.js');
+  assert.ok(LEGEND_SHOP.some((g) => g.unlocks === 'medkit' && g.price === 150));
+  assert.ok(WEAPONS.medkit.legendary && WEAPONS.medkit.heal.amount === 200 && WEAPONS.medkit.uses === 1);
+  const { match, inputs, P1 } = playing({ secondaries: ['medkit'] });
+  P1.hp = 100;
+  inputs.P1.select = 'secondary'; step(match, inputs);
+  run(match, inputs, 0.5);
+  inputs.P1.aiming = true;
+  const ev = run(match, inputs, 0.1);
+  inputs.P1.aiming = false;
+  assert.ok(ev.some((e) => e.type === 'bandage'));
+  assert.ok(P1.healing, '붕대 감는 중');
+  assert.equal(P1.hp, 100, '다 감기 전에는 그대로');
+  const done = run(match, inputs, WEAPONS.medkit.heal.time);
+  assert.ok(done.some((e) => e.type === 'heal'));
+  assert.equal(P1.hp, 300);
+  inputs.P1.aiming = true;
+  const again = run(match, inputs, 3);
+  assert.ok(!again.some((e) => e.type === 'bandage'), '1번만');
+});
+
+test('워프스톤(전설 보조무기): 던지면 포물선으로 날아가 떨어진 자리로 순간이동, 쿨타임 10초', () => {
+  assert.ok(WEAPONS.warpstone.legendary && WEAPONS.warpstone.thrown && WEAPONS.warpstone.interval === 10);
+  const { match, inputs, P1 } = playing({ secondaries: ['warpstone'] });
+  inputs.P1.select = 'secondary'; step(match, inputs);
+  run(match, inputs, 0.5);
+  const y0 = P1.y;
+  inputs.P1.aim = UP;
+  inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
+  const ev = run(match, inputs, 2);
+  assert.ok(ev.some((e) => e.type === 'warp' && e.playerId === 'P1'));
+  const want = Math.max(match.bounds.minY, y0 - WEAPONS.warpstone.range); // 이동 범위 끝이면 그 안으로
+  assert.ok(Math.abs(P1.y - want) < 40, `${P1.y} vs ${want}`);
+  assert.ok((P1.cooldowns.warpstone ?? 0) > 7, '쿨타임');
+});
+
+test('유탄 발사기 폭발 범위 2배', () => {
+  assert.equal(WEAPONS.grenadelauncher.splash.radius, 220);
 });

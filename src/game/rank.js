@@ -43,18 +43,20 @@ export const rankProgress = (rank) => (rank.level - 1) / (MAX_LEVEL - 1);
 export const isMaxRank = (rank) => rank.tier === TIERS.length - 1 && rank.level >= MAX_LEVEL;
 
 /**
- * 승리 한 번: 1레벨 올린다. 30레벨이 되면 PROMOTE_COINS 코인을 받고 다음 등급 1레벨로 승급(마지막 등급은 30레벨에 머묾).
+ * 승리 한 번: 1레벨(랭크전은 levels: 2) 올린다. 30레벨이 되면 PROMOTE_COINS 코인을 받고 다음 등급 1레벨로 승급(마지막 등급은 30레벨에 머묾).
  * 돌려주는 값: { rank(새 랭크), levelUp(레벨이 올랐는지), promoted(승급했는지), coins(받은 코인), from(이전 랭크) }.
  * 이미 마지막 등급 30레벨이면 승리 수만 센다.
  */
-export function addWin(current) {
+export function addWin(current, { levels = 1, coins: giveCoins = true } = {}) {
   const from = normalizeRank(current);
   const rank = { ...from, wins: from.wins + 1 };
   if (isMaxRank(from)) return { rank, levelUp: false, promoted: false, coins: 0, from };
-  rank.level += 1;
   let promoted = false, coins = 0;
-  if (rank.level >= MAX_LEVEL) {
-    coins = PROMOTE_COINS;
+  // levels번 1레벨씩(랭크전은 2레벨). 30레벨이 되면 승급(랭크전은 승급 코인도 없음)
+  for (let i = 0; i < Math.max(1, levels) && !isMaxRank(rank); i++) {
+    rank.level += 1;
+    if (rank.level < MAX_LEVEL) continue;
+    if (giveCoins) coins += PROMOTE_COINS;
     if (rank.tier < TIERS.length - 1) {
       rank.tier += 1;
       rank.level = 1;
@@ -63,7 +65,7 @@ export function addWin(current) {
       rank.level = MAX_LEVEL;
     }
   }
-  return { rank, levelUp: true, promoted, coins, from };
+  return { rank, levelUp: true, promoted, coins, from, levels };
 }
 
 /** 랭크 결과를 한 줄 알림으로 */

@@ -1,4 +1,5 @@
-import { TICK, COUNTDOWN, TEAM_NAME, KATA } from './game/config.js';
+import { TICK, COUNTDOWN, TEAM_NAME, KATA, RANKED } from './game/config.js';
+import { createRankedMatch, RANKED_MODES } from './game/ranked.js';
 import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from './game/state.js';
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
@@ -36,8 +37,11 @@ applyOverrides(loadBalance());
 const loadout = defaultLoadout();
 // 스토리 모드 2인 협동의 P2(지구방위팀) 선택. 2인 대결의 P2(ISB팀) 선택과는 따로 둔다.
 const coopLoadout = { P2: { characterId: COOP_SLOT.characterId, weapon: COOP_SLOT.weapon, secondary: loadout.P2.secondary } };
-// 'versus'(2인 대결), 'single'(싱글 플레이, P2는 AI) 또는 'training'(건 카타 수련장)
+// 'versus'(2인 대결), 'single'(싱글 플레이, P2는 AI), 'training'(건 카타 수련장) 또는 'ranked'(랭크전 2:2)
 let mode = 'versus';
+// 랭크전 설정(경기 종류·AI 난이도·모함 점령전 제한시간): 브라우저에 저장
+settings.ranked = { mode: 'tank', difficulty: 'normal', captureTime: RANKED.capture.time, ...settings.ranked };
+if (!RANKED_MODES[settings.ranked.mode]) settings.ranked.mode = 'tank';
 const single = loadSingle();
 // 스토리 모드 웨이브별 요원 밸런스
 const story = loadStory();
@@ -126,12 +130,18 @@ function storyPartner() {
 /** 스토리 모드에 데려갈 AI 동료(직접 고른 캐릭터·주무기). 이어하기·저장한 판은 저장할 때의 동료. */
 const storyAllies = () => (resumeFrom ? resumeFrom.allyPicks ?? [] : single.storyAllyPicks.slice(0, single.storyAllies));
 /** 이번 틱에 움직일 AI들: 스토리 모드는 지금 경기장의 요원 전원, 자유 대전은 1명 */
-const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : ai ? [ai] : []);
+const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : match?.ranked ? match.ranked.brains : ai ? [ai] : []);
 
 /** 아직 해금·구매하지 않은 주무기를 고른 채로 남아 있으면(예전 저장·기본값) 돌격소총으로 */
 function ownedPicks() {
   for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2]) {
     if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = 'rifle';
+    // 사지 않은 전설 보조무기(구급상자·워프스톤)는 고른 목록에서 뺀다
+    if (pick?.secondaries?.some((id) => !modStore().ownsWeapon(id))) {
+      pick.secondaries = pick.secondaries.filter((id) => modStore().ownsWeapon(id));
+      if (!pick.secondaries.length) pick.secondaries = ['smg'];
+      pick.secondary = pick.secondaries[0];
+    }
   }
 }
 
@@ -147,31 +157,37 @@ function startMatch() {
   // 연속 플레이 모드(스토리 시작 칸에서 고름): 옥상에서 요원이 3명씩 끝없이(이어하기·건너뛰기로 이어 온 판은 아님)
   const endless = storyMode() && !resumeFrom && single.storyStart === 'endless';
   storyClean = storyMode() && !startAt && !endless && (resumeFrom ? resumeFrom.clean === true : true);
-  match = mode === 'training' ? createTrainingMatch(loadout.P1)
+  match = mode === 'ranked' ? createRankedMatch(settings.ranked.mode, loadout.P1, { difficulty: settings.ranked.difficulty, captureTime: settings.ranked.captureTime })
+    : mode === 'training' ? createTrainingMatch(loadout.P1)
     : storyMode() ? createStoryMatch(resumeFrom?.pick ?? loadout.P1, story, Date.now(), resumeFrom ?? startAt, storyPartner(), storyAllies(), { endless, endlessMap: single.endlessMap, endlessDifficulty: single.endlessDifficulty, endlessCount: single.endlessCount })
     // 2인 대결은 준비 화면에서 고른 경기장(넓은 옥상·고공 요새)
     : createMatch(mode === 'single' ? singleLoadout() : loadout, Date.now(), { wide: true, map: mode === 'versus' ? settings.versusMap ?? 'wide' : 'wide' });
   inputs = createInputs(match.players);
   humans = match.players.filter((p) => !p.ai);
   const aiPlayer = match.players.find((p) => p.ai);
-  ai = aiPlayer && !match.story && !match.training ? createAI(aiPlayer.id, single.difficulty) : null;
+  ai = aiPlayer && !match.story && !match.training && !match.ranked ? createAI(aiPlayer.id, single.difficulty) : null;
   clearKeys();
   clearGamepads();
   const groups = { earth: document.querySelector('#controls-earth'), isb: document.querySelector('#controls-isb') };
   // 일시정지 버튼은 스토리 1인에서 패널 안으로 옮기므로, 패널을 새로 만들기 전에 제자리(두 패널 사이)로 돌려놓는다
   controlsEl.insertBefore(pauseBtn, groups.isb);
   // 스토리 모드 1인: 패널 하나가 화면 너비를 다 쓴다(이동키 왼쪽 끝, 발사키 오른쪽 끝, 무기 버튼은 발사키 옆)
-  const solo = !!match.story && !match.story.coop;
+  const solo = (!!match.story && !match.story.coop) || !!match.ranked;
   controlsEl.classList.toggle('solo', solo);
   // 스토리 모드 2인 협동의 P2는 지구방위팀이지만 조작 패널은 오른쪽(평소 P2 자리)에 둔다
   controls = createControls(groups, humans, inputs, (p) => (p.team === 'earth' && p.id === 'P2' ? 'isb' : p.team), { wide: solo });
   if (solo) groups.earth.querySelector('.panel-mid').append(pauseBtn);
   controlsEl.classList.toggle('training', !!match.training);
-  if (!match.story && !match.training && aiPlayer) groups[aiPlayer.team].replaceChildren(aiPanel(aiPlayer.team, `${aiPlayer.id} · ${aiPlayer.name}`, `난이도 ${DIFFICULTY[single.difficulty].name}`));
+  if (!match.story && !match.training && !match.ranked && aiPlayer) groups[aiPlayer.team].replaceChildren(aiPanel(aiPlayer.team, `${aiPlayer.id} · ${aiPlayer.name}`, `난이도 ${DIFFICULTY[single.difficulty].name}`));
   renderer.reset();
   world?.reset();
   restartMusic();
   screens.show('game');
+  if (match.ranked) {
+    const r = match.ranked;
+    screens.announce(r.kind === 'dagger' ? `${RANKED_MODES.dagger.name} 시작! 단검만으로 상대 팀을 모두 쓰러뜨리세요.`
+      : `${RANKED_MODES[r.kind].name} 시작! 우리 팀은 ${r.attack === 'earth' ? '공격팀' : '수비팀'}입니다.`);
+  }
 }
 
 function pause() {
@@ -261,6 +277,7 @@ function showSetup() {
   ownedPicks();
   match = null;
   resumeFrom = null;
+  if (mode === 'ranked') { screens.showRanked(settings.ranked, loadout); return; }
   if (mode === 'single') screens.showSingle(SLOTS[0], loadout, single, story, coopLoadout);
   else screens.showReady(SLOTS, loadout, settings.versusMap ?? 'wide');
 }
@@ -283,6 +300,17 @@ function selectAccount(n) {
  * 30레벨이면 20코인과 함께 다음 등급으로 승급. 결과 화면에 보일 { message, result }를 돌려준다(오르지 않으면 null).
  */
 function awardRank(ended) {
+  // 랭크전: 우리 팀(지구방위팀)이 이기면 랭크 레벨 2배, 코인(승급 코인 포함)은 없음
+  if (ended.ranked) {
+    if (ended.winner !== 'earth') return null;
+    const result = addWin(rank, { levels: RANKED.levels, coins: false });
+    rank = result.rank;
+    saveRank(rank);
+    screens.setAccount(currentAccount(), rank);
+    const message = `랭크전 승리! 레벨 +${RANKED.levels} · ${rankMessage(result)}`;
+    coinToast(message);
+    return { message, result };
+  }
   const won = ended.story ? ended.winner === 'earth' && storyClean : mode === 'versus' && ['earth', 'isb'].includes(ended.winner);
   if (!won || ended.training) return null;
   const result = addWin(rank);
@@ -301,6 +329,9 @@ const screens = createScreens({
   onVersus() { mode = 'versus'; showSetup(); },
   onSingle() { mode = 'single'; showSetup(); },
   onTraining() { mode = 'training'; resumeFrom = null; startMatch(); },
+  onRanked() { mode = 'ranked'; showSetup(); },
+  onRankedChange(value) { settings.ranked = value; saveSettings(settings); },
+  onRankedStart() { mode = 'ranked'; startMatch(); },
   onSingleChange(value) { saveSingle(value); },
   onStoryChange(value) { saveStory(value); },
   onPick(slotId, key, value) {
@@ -432,6 +463,16 @@ function frame(now) {
         }
         if (e.type === 'gunkata') screens.announce(`건 카타 모드! 빛나는 버튼 1, 2, 3, 4를 ${KATA.warn}초 안에 누르세요.`);
         if (e.type === 'kata-warn') screens.announce(`${e.key}번`);
+        // 랭크전 안내
+        if (match.ranked) {
+          const p = match.players.find((pl) => pl.id === e.playerId);
+          if (e.type === 'marker-captured') screens.announce(`마커 ${e.marker} 점령당함!`);
+          if (e.type === 'bomb-get' && p) screens.announce(`${p.name} 폭탄 획득`);
+          if (e.type === 'bomb-load') screens.announce(`대포에 폭탄 ${e.bombs}/${RANKED.tank.needed}`);
+          if (e.type === 'cannon-fire') screens.announce('대포 발사! 탱크 파괴!');
+          if (e.type === 'tank-go' && match.ranked.attack !== 'earth') screens.announce('탱크 전진');
+          if (e.type === 'respawn' && p && !p.ai) screens.announce('다시 살아났습니다');
+        }
         if (e.type !== 'down') continue;
         const p = match.players.find((pl) => pl.id === e.playerId);
         screens.announce(`${TEAM_NAME[p.team]} ${p.id} ${p.name} 쓰러짐`);

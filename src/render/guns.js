@@ -945,6 +945,65 @@ function firebombModel() {
   return g;
 }
 
+/** 구급상자(전설 보조무기): 빨간 상자에 흰 십자, 위 손잡이·금속 걸쇠 */
+function medkitModel() {
+  const g = new THREE.Group();
+  const red = mat('#C8281E', { metal: 0.1, rough: 0.45 }), white = mat('#F4F4F2', { rough: 0.5 });
+  g.add(box(12, 8, 4.4, red, 2, 0));
+  g.add(box(12.4, 0.8, 4.8, mat('#8E1B14', { rough: 0.5 }), 2, 0)); // 가운데 이음매
+  for (const z of [2.25, -2.25]) { g.add(box(5.6, 1.6, 0.2, white, 2, 0, z)); g.add(box(1.6, 5.6, 0.2, white, 2, 0, z)); }
+  for (const x of [-2.6, 6.6]) g.add(box(1.2, 1.4, 4.8, STAINLESS(), x, 3.2)); // 걸쇠
+  g.add(slab([[-1.4, 4], [5.4, 4], [5.4, 6.4], [-1.4, 6.4]], 1.6, POLY(), { bevel: 0.3, holes: [[[0, 4.6], [4, 4.6], [4, 5.8], [0, 5.8]]] }));
+  g.userData = { muzzle: [8, 0, 0], grip: { x: -4, y: -2, tilt: Math.PI / 2, w: 3.2, d: 4.4 }, noFlash: true };
+  return g;
+}
+
+/**
+ * 붕대를 감는 왼팔(구급상자를 쓰는 동안만 보인다): 소매에서 나온 팔뚝을 화면 가운데로 내밀고,
+ * 흰 붕대 두루마리가 팔을 빙글빙글 돌며 손목 쪽부터 붕대 감긴 자리가 하나씩 늘어난다(userData.bandage).
+ */
+function bandageArmModel() {
+  const g = new THREE.Group();
+  g.add(tube(2.9, 2.9, -26, -13, SLEEVE(), { seg: 16 }));
+  g.add(tube(2.7, 2.9, -14, -12.6, CUFF(), { seg: 16 }));
+  g.add(tube(2.1, 2.3, -13, 5, SKIN(), { seg: 16 }));
+  const hand = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), SKIN());
+  hand.scale.set(4.2, 1.6, 2.8);
+  hand.position.set(7.6, 0, 0);
+  g.add(hand);
+  const white = mat('#FAFAF6', { rough: 0.9 });
+  const wraps = [];
+  for (let i = 0; i < 8; i++) {
+    const w = tube(2.55, 2.55, 3 - i * 1.9, 3 - i * 1.9 + 1.7, white, { seg: 16 });
+    w.rotation.x = (i % 2 ? 0.25 : -0.25);
+    w.visible = false;
+    g.add(w);
+    wraps.push(w);
+  }
+  const roll = new THREE.Group();
+  roll.add(tube(1.4, 1.4, -1.1, 1.1, white, { seg: 14 }));
+  const tail = box(0.2, 3.2, 1.8, white, 0, 1.6);
+  roll.add(tail);
+  g.add(roll);
+  g.userData = { muzzle: [8, 0, 0], grip: { x: 0, y: 0 }, noHands: true, bandage: { wraps, roll } };
+  return g;
+}
+
+/** 워프스톤(전설 보조무기): 보라빛으로 빛나는 팔각 수정, 금속 받침 고리 */
+function warpstoneModel() {
+  const g = new THREE.Group();
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.6, 0), mat('#B78CFF', { metal: 0.2, rough: 0.1, emissive: '#7A3DFF', intensity: 1.8 }));
+  crystal.scale.set(1, 1.5, 1);
+  crystal.position.set(2, 3.4, 0);
+  g.add(crystal);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.45, 8, 20), GOLD());
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(2, 1.2, 0);
+  g.add(ring);
+  g.userData = { muzzle: [2, 6, 0], grip: { x: -3, y: 0, tilt: Math.PI / 2, w: 3.2, d: 3.4 }, noFlash: true, crystal };
+  return g;
+}
+
 /** 섬광탄 권총: 주황 몸통에 굵은 총열(안에 섬광탄), 검은 손잡이 */
 function flareGunModel() {
   const g = new THREE.Group();
@@ -1265,6 +1324,13 @@ function build(weapon, equipped = {}) {
     case 'gatling':
       items.push(set(gun(gatlingModel()), { x: 12, y: -10, z: -30, yaw: 0.16, pitch: 0.03, roll: -0.05, k: 1.6 }));
       break;
+    case 'rknife':
+      // 단검 배틀 투척 단검: 오른손에 칼끝이 앞으로
+      items.push(set(gun(throwKnifeModel(), 'one'), { x: 11, y: -10, z: -24, yaw: 0.25, pitch: 0.4, roll: -0.4 }));
+      break;
+    case 'rdash':
+      items.push(set(gun(daggerModel(), 'one'), { x: 11, y: -11, z: -24, yaw: 0.25, pitch: 0.35, roll: -0.5 }));
+      break;
     case 'throwknives':
       // 양손에 하나씩(칼끝이 앞으로), 번갈아 던진다
       items.push(set(gun(throwKnifeModel(), 'one'), { x: 11, y: -10, z: -24, yaw: 0.25, pitch: 0.4, roll: -0.4 }));
@@ -1310,6 +1376,14 @@ function build(weapon, equipped = {}) {
       break;
     case 'firebomb':
       items.push(set(gun(firebombModel(), 'one'), { x: 11, y: -10, z: -24, yaw: 0.3, pitch: 0.4, roll: -0.3 }));
+      break;
+    case 'medkit':
+      // 오른손에 구급상자, 쓰는 동안은 왼팔을 내밀어 붕대를 감는다
+      items.push(set(gun(medkitModel(), 'one'), { x: 12, y: -11, z: -26, yaw: 0.3, pitch: 0.2, roll: -0.2 }));
+      items.push(set(gun(bandageArmModel(), 'none'), { x: -3, y: -9, z: -24, yaw: -1.25, pitch: 0.15, roll: 0.2 }));
+      break;
+    case 'warpstone':
+      items.push(set(gun(warpstoneModel(), 'one'), { x: 11, y: -10, z: -24, yaw: 0.3, pitch: 0.3, roll: -0.2 }));
       break;
     case 'flaregun':
       items.push(set(gun(flareGunModel(), 'cup'), { x: 6.5, y: -6.6, z: -31, yaw: 0.16, pitch: 0.03, k: 1.25 }));
@@ -1465,8 +1539,9 @@ const HELD = {
   crossbow: () => crossbowModel(), dagger: () => daggerModel(), instakill: () => instakillModel(),
   energyrifle: () => energyRifleModel(), energydual: () => energyPistolModel(), flamethrower: () => flamethrowerModel(),
   energyrpg: () => energyRpgModel(), grenadelauncher: () => grenadeLauncherModel(), stunlauncher: () => stunLauncherModel(),
-  ak47: () => ak47Model(), burstrifle: () => burstRifleModel(), gatling: () => gatlingModel(), throwknives: () => throwKnifeModel(),
+  ak47: () => ak47Model(), burstrifle: () => burstRifleModel(), gatling: () => gatlingModel(), throwknives: () => throwKnifeModel(), rknife: () => throwKnifeModel(), rdash: () => daggerModel(),
   katana: () => katanaModel(), twinkatana: () => katanaModel(), riotshield: () => riotShieldModel(), firebomb: () => firebombModel(), flaregun: () => flareGunModel(),
+  medkit: () => medkitModel(), warpstone: () => warpstoneModel(),
   bayonet: () => bayonetModel(), pumpshotgun: () => combatShotgunModel(), lmg: () => lmgModel(), dmr: () => dmrModel(), revolver: () => revolverModel(),
   machinepistol: () => machinePistolModel(), baekya: () => baekyaModel(), seomgwang: () => seomgwangModel(),
 };
@@ -1650,15 +1725,15 @@ export function createViewmodel() {
       if (weapon === 'bayonet') { s.stab = 1; s.stabSide = (s.stabSide ?? 1) * -1; return; }
       // 쌍 카타나: 오른손·왼손이 번갈아 가로로 베며 검기를 날린다
       if (weapon === 'twinkatana') { s.slashes = s.slashes ?? [0, 0]; s.slashes[s.shot++ % 2] = 1; return; }
-      if (weapon === 'riotshield' || weapon === 'firebomb') { s.kick = [0.8, 0]; return; }
+      if (weapon === 'riotshield' || weapon === 'firebomb' || weapon === 'medkit' || weapon === 'warpstone') { s.kick = [0.8, 0]; return; }
       // 석궁은 양손이 한꺼번에, 쌍권총·레이저 캐논은 번갈아 쏜다
       if (weapon === 'crossbow') { s.kick = [0.8, 0.8]; return; } // 칼·석궁은 불꽃이 없다
       const two = ['dual', 'dualrpg', 'laser', 'energydual', 'throwknives', 'baekya'].includes(weapon);
       const hand = two ? s.shot++ % 2 : 0;
       s.kick[hand] = Math.min(1.2, s.kick[hand] + (weapon === 'rpg' || weapon === 'energyrpg' || weapon === 'grenadelauncher' || weapon === 'shotgun' || weapon === 'sniper' ? 1
         : weapon === 'smg' || weapon === 'energydual' ? 0.35 : weapon === 'flamethrower' ? 0.12 : 0.7));
-      if (weapon === 'dagger') return;
-      if (weapon === 'throwknives') { s.thrown = s.thrown ?? [0, 0]; s.thrown[hand] = 0.12; return; } // 칼은 불꽃 없이 던지는 손이 잠깐 빈다
+      if (weapon === 'dagger' || weapon === 'rdash') return;
+      if (weapon === 'throwknives' || weapon === 'rknife') { s.thrown = s.thrown ?? [0, 0]; s.thrown[hand] = weapon === 'rknife' ? 0.5 : 0.12; return; } // 칼은 불꽃 없이 던지는 손이 잠깐 빈다
       if (weapon === 'gatling') s.spin = 1;
       s.flash[hand] = weapon === 'shotgun' || weapon === 'rpg' || weapon === 'energyrpg' ? 0.07 : 0.05;
       s.roll[hand] = Math.random() * Math.PI * 2;
@@ -1726,13 +1801,30 @@ export function createViewmodel() {
         item.scale.set(1, 1, mirror);
         applyReload(item, weapon, rl, p);
         // 단검 돌진: 앞으로 찌른다
-        if (weapon === 'dagger' && p.dash) item.position.z -= 8;
+        if ((weapon === 'dagger' || weapon === 'rdash') && p.dash) item.position.z -= 8;
         // 투척용 쌍수단검: 던진 손은 잠깐 앞으로 내뻗고 칼이 손을 떠나 보이지 않는다
-        if (weapon === 'throwknives') {
+        if (weapon === 'throwknives' || weapon === 'rknife') {
           const t = s.thrown?.[hand] ?? 0;
           item.position.z -= t * 60 * far;
           (item.userData.model ?? item).visible = t <= 0;
         }
+        // 구급상자: 쓰는 동안(p.healing) 왼팔이 올라오고 붕대 두루마리가 팔을 돌며 감긴 자리가 하나씩 늘어난다. 오른손 상자는 내린다
+        const band = item.userData.bandage;
+        if (band) {
+          const h = p.healing;
+          item.visible = !!h;
+          if (h) {
+            const k2 = clamp01(1 - h.t / h.total);
+            band.wraps.forEach((w, j) => { w.visible = j < Math.ceil(k2 * band.wraps.length); });
+            const at = 3.8 - k2 * 1.9 * band.wraps.length;
+            const a = time * 18;
+            band.roll.position.set(at, Math.cos(a) * 3.3, Math.sin(a) * 3.3);
+            band.roll.rotation.x = a;
+            item.position.y += (1 - ease(k2 / 0.12)) * -10 * far;
+          }
+        } else if (weapon === 'medkit' && p.healing) item.position.y -= 7 * far;
+        // 워프스톤: 수정이 천천히 돌며 빛난다
+        if (item.userData.crystal) item.userData.crystal.rotation.y = time * 1.5;
         // 개틀링: 쏘는 동안 총열 묶음이 돈다
         if (item.userData.barrels) item.userData.barrels.rotation.x = s.barrel ?? 0;
         // 총칼: 앞으로 찌르며 좌우로 번갈아 빠르게 휘두른다(s.stab 1 → 0)

@@ -9,6 +9,7 @@ import { highAt, groundAt, structureHit, lineBlocked } from './terrain.js';
 export { highAt, groundAt };
 import { between, createRng } from './state.js';
 import { addMorphDamage, updateMorph, endMorph, startMorph, canMorph } from './morph.js';
+import { updateRanked, rankedDamage, rankedDown, tankShield } from './ranked.js';
 import {
   updateStory, holdsResult, startsCutscene, startCutscene, updateCutscene, updateKillcam, startKillcam,
 } from './story.js';
@@ -95,6 +96,7 @@ export function spawnProjectile(match, player, aim, weaponId = player.weapon, { 
     // 화염폭탄: 떨어진 자리에 불길, 섬광탄: 떨어진 자리에서 섬광
     ...(weapon.fire ? { fire: weapon.fire } : {}),
     ...(weapon.flash ? { flash: weapon.flash } : {}),
+    ...(weapon.warp ? { warp: true } : {}),
     ...(weapon.bounces > 0 ? { bounces: weapon.bounces } : {}),
     // 초승달 검기(쌍 카타나): 명중 판정이 넓고(hitRadius) 적을 꿰뚫는다(hits: 이미 벤 사람)
     ...(weapon.wave ? { hitRadius: weapon.wave.radius, pierce: true, hits: [] } : {}),
@@ -383,6 +385,7 @@ function weaponStats(match, ownerId, weaponId) {
 /** 엄폐물 내구도 감소. 0이 되면 부서짐 이벤트를 낸다. shot은 깎은 탄(통계용). */
 function damageCover(match, cover, amount, shot, events) {
   if (cover.steel || cover.hp <= 0 || amount <= 0) return; // 강철 엄폐물은 부서지지 않는다
+  if (tankShield(match, cover, shot)) return; // 랭크전 탱크는 공격팀만 깎는다
   const dealt = Math.min(cover.hp, amount);
   cover.hp = Math.max(0, cover.hp - amount);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
@@ -427,6 +430,7 @@ function damage(match, victim, amount, shot, events, from = null, head = false) 
   events.push({ type: 'hit', x: victim.x, y: victim.y, team: shot.team, damage: amount, victimId: victim.id, ownerId: shot.ownerId, weapon: shot.weapon, ...(head ? { headshot: true } : {}) });
   // 상대에게 준 피해가 쌓이면 강습 건쉽으로 변신(변신 중에 준 피해는 쌓지 않는다)
   if (attacker && attacker.team !== victim.team) addMorphDamage(match, attacker, dealt);
+  if (match.ranked) rankedDamage(match, attacker, victim, dealt, events);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
   // 샷건·석궁처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
   const tracker = shot.group ?? shot;
@@ -569,6 +573,32 @@ function updateStrikes(match, dt, events) {
     }
   }
   match.strikes = match.strikes.filter((s) => s.t > 1e-9);
+}
+
+/** 구급상자 붕대 감기 한 틱: 다 감으면 체력 회복(최대 체력까지) */
+function updateHeal(p, dt, events) {
+  if (!p.healing) return;
+  p.healing.t -= dt;
+  if (p.healing.t > 1e-9) return;
+  const before = p.hp;
+  p.hp = Math.min(p.maxHp, p.hp + p.healing.amount);
+  events.push({ type: 'heal', playerId: p.id, x: p.x, y: p.y, amount: p.hp - before });
+  p.healing = null;
+}
+
+/**
+ * 워프스톤이 떨어진 자리(x, y)로 던진 사람을 순간이동시킨다(그 자리 바닥 높이에, 이동 범위 안으로). 살아 있을 때만.
+ */
+function warpTo(match, b, x, y, events) {
+  const p = match.players.find((q) => q.id === b.ownerId);
+  if (!p?.alive) return;
+  const B = boundsOf(match);
+  const fx = Math.min(B.maxX, Math.max(B.minX, x)), fy = Math.min(B.maxY, Math.max(B.minY, y));
+  events.push({ type: 'warp', playerId: p.id, fromX: p.x, fromY: p.y, fromH: p.z ?? 0, x: fx, y: fy });
+  p.x = p.previousX = fx; p.y = p.previousY = fy;
+  p.z = groundAt(match, fx, fy, (b.z ?? 0) + 400);
+  p.vz = 0; p.evade = null;
+  events[events.length - 1].h = p.z;
 }
 
 /** 불길이 피해를 주는 간격(초) */
@@ -727,6 +757,14 @@ function fire(match, p, events) {
   if (weapon.dash) { startDash(p, weapon, events); return; }
   if (weapon.slash) { slashKatana(match, p, weapon, events); return; }
   if (weapon.shield) { raiseShield(p, weapon, events); return; }
+  // 구급상자: 팔에 붕대를 감기 시작(다 감으면 회복, updateHeal). 경기마다 uses번
+  if (weapon.heal) {
+    p.used = { ...p.used, [weapon.id]: (p.used?.[weapon.id] ?? 0) + 1 };
+    p.healing = { t: weapon.heal.time, total: weapon.heal.time, amount: weapon.heal.amount, weapon: weapon.id };
+    events.push({ type: 'fire', playerId: p.id, weapon: weapon.id });
+    events.push({ type: 'bandage', playerId: p.id, x: p.x, y: p.y, time: weapon.heal.time });
+    return;
+  }
   const group = { connected: false };
   if (weapon.pellets) {
     // 샷건: spread도 부채꼴 안에 pellets발을 고르게
@@ -992,6 +1030,9 @@ function updateReload(p, weapon, dt, events) {
 
 /** 탄약 외 제약(배터리·과열·무기별 쿨타임·즉사기 대기) 때문에 지금 쏠 수 없는지. 장전 중이거나 총알이 없어도 못 쏜다. */
 function blocked(p, weapon, match) {
+  // 붕대를 감는 동안은 아무것도 못 쏜다. 횟수가 정해진 무기(구급상자)는 다 쓰면 끝
+  if (p.healing) return true;
+  if (weapon.uses && (p.used?.[weapon.id] ?? 0) >= weapon.uses) return true;
   if (hasMag(weapon) && (p.reload || ammoOf(p, weapon) <= 0)) return true;
   if (weapon.instakill) return elapsed(match) < weapon.readyAfter; // 쏜 뒤 대기는 공통 쿨타임(p.cooldown)
   if (weapon.battery) return p.battery <= 0;
@@ -1237,6 +1278,11 @@ export function step(match, inputs, dt = TICK) {
   updateJet(match, dt, events);
   updateFields(match, dt, events);
   updateStrikes(match, dt, events);
+  // 랭크전: 다시 살아나기·목표(탱크·폭탄·마커)·승패
+  if (match.ranked) {
+    updateRanked(match, dt, events);
+    if (match.phase !== 'playing') return events;
+  }
 
   for (const p of match.players) {
     p.previousX = p.x;
@@ -1245,6 +1291,7 @@ export function step(match, inputs, dt = TICK) {
     if (!p.alive && p.flier && p.z > 0) updateFlight(match, p, 0, dt); // 격추된 건쉽은 바닥으로 떨어진다
     if (!p.alive || p.entering) continue;
     const input = inputs[p.id];
+    updateHeal(p, dt, events);
     // 강습 건쉽 변신: 피해가 다 쌓였으면 지금 변신, 변신 중이면 남은 시간
     if (p.morphReady) { if (canMorph(match, p)) startMorph(match, p, events); else p.morphReady = false; }
     if (p.morph) updateMorph(p, dt, events);
@@ -1458,10 +1505,11 @@ export function step(match, inputs, dt = TICK) {
 
   // 빗나간 RPG·전투기 미사일은 경로 끝에서 터져 주변에 폭발 피해를 준다.
   for (const b of match.projectiles) {
-    if (removed.has(b) || !(b.splash || b.field || b.fire || b.flash)) continue;
+    if (removed.has(b) || !(b.splash || b.field || b.fire || b.flash || b.warp)) continue;
     const end = rocketEnd(b, match);
     if (!end) continue;
     removed.add(b);
+    if (b.warp) warpTo(match, b, end.x, end.y, events);
     if (b.field || b.fire) spawnField(match, b, end.x, end.y, events);
     if (b.flash) flashBurst(match, b, end.x, end.y, events);
     if (b.splash) explode(match, b, end.x, end.y, null, null, events);
@@ -1478,9 +1526,10 @@ export function step(match, inputs, dt = TICK) {
       // 돌진 중에 쓰러지면 출발한 자리에 쓰러진다
       if (p.dash) { p.x = p.dash.homeX; p.y = p.dash.homeY; p.dash = null; }
       p.evade = null;
-      p.shock = 0; p.freeze = 0; p.shield = null; p.blind = 0;
+      p.shock = 0; p.freeze = 0; p.shield = null; p.blind = 0; p.healing = null;
       if (match.stats?.[p.id]) match.stats[p.id].downAt = match.tick * TICK;
       events.push({ type: 'down', playerId: p.id, x: p.x, y: p.y });
+      if (match.ranked) rankedDown(match, p);
     }
   }
 
@@ -1490,6 +1539,8 @@ export function step(match, inputs, dt = TICK) {
 
   // 팀 전원이 쓰러지면 패배. 같은 틱에 양 팀이 모두 쓰러지면 무승부.
   // 스토리 모드는 사람 주인공이 모두 쓰러지면 AI 동료가 남아 있어도 진다
+  // 랭크전(탱크 쟁탈전·모함 점령전)은 쓰러져도 다시 살아나므로 전멸로 끝나지 않는다(목표로만 승패)
+  if (match.ranked?.respawn) return events;
   const earthUp = match.players.some((p) => p.team === 'earth' && p.alive && !(match.story && p.ai));
   const isbUp = match.players.some((p) => p.team === 'isb' && p.alive);
   // 스토리 모드는 남은 웨이브가 있으면 ISB팀이 전멸해도 끝나지 않는다(다음 웨이브는 story.js가 불러온다).
