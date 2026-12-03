@@ -167,7 +167,13 @@ function wanderDir(ai, match, me, target, dt) {
   const zone = areaOf(match, me.team);
   const needsClearShot = ai.diff.coverAware && blockedAt(match, me, me.x, target);
   // 넓은 맵: 상대 둘레 350~700 거리의 자리로 옮겨 다니며 따라간다(멀리 도망가도 쫓아감). 좁은 맵: 자기 진영 안 아무 데나
+  // 랭크전 목표(탱크·폭탄·대포·마커): 그 둘레 r 안 아무 데나로 간다
+  const goal = ai.goal?.(match, me, target);
   const spot = () => {
+    if (goal) {
+      const a = ai.rng() * Math.PI * 2, d = ai.rng() * (goal.r ?? 100);
+      return [goal.x + Math.cos(a) * d, goal.y + Math.sin(a) * d];
+    }
     // 화염방사기처럼 사거리가 짧은 무기: 진영을 넘어서라도 상대 둘레 120~240 거리로 다가간다
     if (WEAPONS[me.weapon]?.flame) {
       const B = match.bounds ?? { minX: MIN_X, maxX: MAX_X, minY: ZONE.isb.minY, maxY: ZONE.earth.maxY };
@@ -180,10 +186,12 @@ function wanderDir(ai, match, me, target, dt) {
     }
     return [between(ai.rng, [MIN_X + 60, MAX_X - 60]), between(ai.rng, [zone.minY + 20, zone.maxY - 20])];
   };
-  if (ai.wanderX === null || ai.wanderTimer <= 0 || (needsClearShot && blockedAt(match, me, ai.wanderX, target, ai.wanderY))) {
+  // 목표가 멀리 옮겨 갔으면(탱크가 움직임·다른 폭탄) 바로 새 자리로
+  const strayed = goal && ai.wanderX !== null && Math.hypot(ai.wanderX - goal.x, (ai.wanderY ?? 0) - goal.y) > (goal.r ?? 100) + 60;
+  if (ai.wanderX === null || ai.wanderTimer <= 0 || strayed || (!goal && needsClearShot && blockedAt(match, me, ai.wanderX, target, ai.wanderY))) {
     ai.wanderTimer = between(ai.rng, [1.2, 3]);
     let [x, y] = spot();
-    if (ai.diff.coverAware) {
+    if (ai.diff.coverAware && !goal) {
       for (let i = 0; i < 8 && blockedAt(match, me, x, target, y); i++) [x, y] = spot();
     }
     ai.wanderX = x;

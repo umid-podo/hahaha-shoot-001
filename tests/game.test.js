@@ -990,158 +990,14 @@ test('단검 돌진 중(가고 돌아오는 동안)에는 무적: 탄·폭발이
   assert.ok(!match.projectiles.includes(b));
 });
 
-test('숨겨진 캐릭터 아크 트루퍼: 온이름 자리 비밀(2번), 모든 피해에 +5, 무기는 자유 선택', () => {
-  const arc = CHARACTERS.find((c) => c.id === 'arc-trooper');
-  assert.equal(arc.hidden, true);
-  assert.equal(arc.unlockFrom, 'earth-arrow');
-  assert.equal(arc.unlockTaps, 2);
-  const { match, inputs, P1, P2 } = playing({ P1: { characterId: 'arc-trooper', weapon: 'pistol', secondary: 'shotgun' } });
-  assert.equal(P1.name, '아크 트루퍼');
-  assert.equal(P1.weapon, 'pistol');
-  assert.equal(P1.secondary, 'shotgun');
-  assert.equal(P1.primaryOnly, false);
-  bulletNear(match, P1, P2, UP);
-  step(match, inputs);
-  assert.equal(P2.hp, MAX_HP - WEAPONS.pistol.damage - 5, '권총 20 + 5');
-  assert.equal(match.stats.P1.weapons.pistol.damage, 25);
-  // 수류탄 폭발에도 +5
-  P2.x = P2.previousX = 300; P1.x = P1.previousX = 300;
-  inputs.P1.aim = UP; inputs.P1.item = true;
-  run(match, inputs, 2);
-  assert.equal(P2.hp, MAX_HP - 25 - (WEAPONS.grenade.splash.damage + 5));
-  // 상대가 쏜 피해에는 더하지 않음
-  bulletNear(match, P2, P1, DOWN);
-  step(match, inputs);
-  assert.equal(P1.hp, MAX_HP - WEAPONS.pistol.damage);
-});
-
-test('숨겨진 캐릭터 제작자: 온이름 3번, 즉사기만 사용, 전투 시작 30초 전에는 못 쏨', () => {
-  const creator = CHARACTERS.find((c) => c.id === 'creator');
-  assert.equal(creator.hidden, true);
-  assert.equal(creator.unlockFrom, 'earth-arrow');
-  assert.equal(creator.unlockTaps, 3);
-  const { match, inputs, P1, P2 } = playing({ P1: { characterId: 'creator', weapon: 'rifle', secondary: 'dagger' } });
-  assert.equal(P1.name, '제작자');
-  assert.equal(P1.weapon, 'instakill');
-  assert.equal(P1.primaryOnly, true);
-  inputs.P1.aiming = true;
-  assert.equal(shots(run(match, inputs, 29.9), 'P1'), 0, '30초 전에는 못 쏨');
-  assert.equal(P2.hp, MAX_HP);
-  const events = run(match, inputs, 0.2);
-  assert.equal(shots(events, 'P1'), 1);
-  assert.ok(events.some((e) => e.type === 'megalaser'));
-  assert.equal(P2.alive, false, '즉사');
-  assert.equal(match.winner, 'earth');
-  assert.deepEqual(match.stats.P2.killedBy, { ownerId: 'P1', weapon: 'instakill' });
-});
-
-test('즉사기는 무조건 맞음: 엄폐물 뒤·옆으로 비껴 조준·단검 돌진 중(무적)이어도 즉사, 쿨타임 뒤 다시 사용', () => {
-  const { match, inputs, P1, P2 } = playing({ P1: { characterId: 'creator' }, P2: { secondary: 'dagger' } });
-  const cover = coverById(match, 'center');
-  P1.x = P1.previousX = cover.x; P2.x = P2.previousX = cover.x; // 가운데 엄폐물이 가로막음
-  P2.maxHp = P2.hp = 5000;
-  match.tick = Math.ceil(30 / TICK);
-  inputs.P1.aim = -0.2; // 거의 옆을 겨눔
-  // P2가 단검 돌진 중(무적)
-  P2.slot = 'secondary'; P2.weapon = 'dagger';
-  inputs.P2.aim = DOWN; inputs.P2.aiming = true; step(match, inputs); inputs.P2.aiming = false;
-  step(match, inputs);
-  assert.ok(P2.dash, '돌진 중');
-  inputs.P1.aiming = true;
-  step(match, inputs);
-  assert.equal(P2.alive, false);
-  assert.equal(cover.hp, COVER.hp, '엄폐물은 그대로');
-
-  const again = playing({ P1: { characterId: 'creator' } });
-  again.match.tick = Math.ceil(30 / TICK);
-  again.P2.maxHp = again.P2.hp = 999999;
-  again.P2.hp = 999999;
-  again.inputs.P1.aiming = true;
-  step(again.match, again.inputs);
-  again.P2.alive = true; again.P2.hp = 100; again.match.phase = 'playing'; again.match.winner = null;
-  assert.equal(shots(run(again.match, again.inputs, WEAPONS.instakill.interval - 0.1), 'P1'), 0, '쿨타임 동안은 못 쏨');
-  assert.equal(shots(run(again.match, again.inputs, 0.2), 'P1'), 1, '쿨타임이 지나면 다시 쏨(계속 사용 가능)');
-  assert.equal(again.P2.alive, false);
-});
-
-test('즉사기 사용 가능 시각은 밸런스로 조절', () => {
-  const byId = Object.fromEntries(PARAMS.map((p) => [p.id, p]));
-  try {
-    setValue(byId['weapons.instakill.readyAfter'], 5);
-    const { match, inputs, P1 } = playing({ P1: { characterId: 'creator' } });
-    inputs.P1.aiming = true;
-    assert.equal(shots(run(match, inputs, 4.9), 'P1'), 0);
-    assert.equal(shots(run(match, inputs, 0.2), 'P1'), 1);
-  } finally {
-    resetAll();
-  }
-});
-
-test('아크 트루퍼는 제트팩으로 다른 캐릭터보다 빠르게 움직임(초당 420의 4/1.5배), 모두 원래의 4/1.5배 빠르기', () => {
-  const { match, inputs, P1, P2 } = playing({ P1: { characterId: 'arc-trooper' } });
-  assert.ok(P1.jetpack, '제트팩');
-  assert.equal(P2.jetpack, null);
-  P1.x = P1.previousX = 100; P2.x = P2.previousX = 100;
-  inputs.P1.moveAxis = 1; inputs.P2.moveAxis = 1;
+test('아크 트루퍼·제작자는 캐릭터에서 빠지고, 모두 원래(초당 300)의 2배 빠르기(초당 600)', () => {
+  assert.ok(!CHARACTERS.some((c) => c.id === 'arc-trooper' || c.id === 'creator'));
+  const { match, inputs, P1 } = playing();
+  P1.x = P1.previousX = 100;
+  inputs.P1.moveAxis = 1;
   run(match, inputs, 0.25);
-  assert.ok(Math.abs(P1.x - 100 - 420 * SPEED_SCALE * 0.25) < 8, `아크 트루퍼 ${P1.x - 100}`);
-  assert.ok(Math.abs(P2.x - 100 - 300 * SPEED_SCALE * 0.25) < 8, `다른 캐릭터 ${P2.x - 100}`);
-  assert.equal(MAX_SPEED, 400, '원래 300의 4배를 1.5배, 다시 2배 줄임');
-});
-
-test('즉사기 피해·유도 각도 조절: 피해를 줄이면 그만큼만, 유도가 작으면 빗나감', () => {
-  const byId = Object.fromEntries(PARAMS.map((p) => [p.id, p]));
-  assert.equal(WEAPONS.instakill.damage, 9999, '기본은 즉사');
-  assert.equal(WEAPONS.instakill.homing, 180, '기본은 무조건 명중');
-  const ready = (loadout) => {
-    const o = playing(loadout);
-    o.match.tick = Math.ceil(WEAPONS.instakill.readyAfter / TICK);
-    o.P1.x = o.P1.previousX = 300; o.P2.x = o.P2.previousX = 300;
-    return o;
-  };
-  try {
-    setValue(byId['weapons.instakill.damage'], 120);
-    const a = ready({ P1: { characterId: 'creator' } });
-    a.inputs.P1.aim = UP; a.inputs.P1.aiming = true;
-    step(a.match, a.inputs);
-    assert.equal(a.P2.hp, MAX_HP - 120, '피해 120만');
-    assert.equal(a.P2.alive, true);
-
-    setValue(byId['weapons.instakill.homing'], 10);
-    const miss = ready({ P1: { characterId: 'creator' } });
-    miss.inputs.P1.aim = -Math.PI / 2 + 0.6; // 상대에서 약 34도 비껴 겨눔
-    miss.inputs.P1.aiming = true;
-    const ev = step(miss.match, miss.inputs);
-    assert.equal(ev.find((e) => e.type === 'megalaser').hit, false);
-    assert.equal(miss.P2.hp, MAX_HP, '유도 10도로는 못 맞힘');
-    assert.ok(miss.P1.cooldown > 0, '빗나가도 쿨타임');
-
-    setValue(byId['weapons.instakill.homing'], 45);
-    const bend = ready({ P1: { characterId: 'creator' } });
-    bend.inputs.P1.aim = -Math.PI / 2 + 0.6;
-    bend.inputs.P1.aiming = true;
-    step(bend.match, bend.inputs);
-    assert.equal(bend.P2.hp, MAX_HP - 120, '유도 45도면 휘어서 맞음');
-  } finally {
-    resetAll();
-  }
-});
-
-test('즉사기 쿨타임은 밸런스로 조절, 피해를 줄이면 여러 번 맞혀 쓰러뜨림', () => {
-  const byId = Object.fromEntries(PARAMS.map((p) => [p.id, p]));
-  try {
-    setValue(byId['weapons.instakill.damage'], 200);
-    setValue(byId['weapons.instakill.interval'], 2);
-    const { match, inputs, P1, P2 } = playing({ P1: { characterId: 'creator' } });
-    P1.x = P1.previousX = 300; P2.x = P2.previousX = 300;
-    match.tick = Math.ceil(WEAPONS.instakill.readyAfter / TICK);
-    inputs.P1.aiming = true;
-    const events = run(match, inputs, 4.1);
-    assert.equal(shots(events, 'P1'), 3, '2초마다: 0초·2초·4초');
-    assert.equal(P2.alive, false, '200 × 3번 = 600 ≥ 500');
-  } finally {
-    resetAll();
-  }
+  assert.ok(Math.abs(P1.x - 100 - 300 * SPEED_SCALE * 0.25) < 8, `${P1.x - 100}`);
+  assert.equal(MAX_SPEED, 600, '400의 1.5배');
 });
 
 test('지구방위팀 요원 코드네임 X·V·R·시리우스 K: 그림 속 무기(돌격소총·쌍권총·저격총·권총), 무기는 자유롭게 고름', () => {
@@ -1355,10 +1211,10 @@ test('넓은 맵(2인 대결·자유 대전): 이동 범위가 크게 넓어지�
   const [P1] = match.players;
   assert.ok((FIELD.maxX - FIELD.minX) * (FIELD.maxY - FIELD.minY) >= 10 * 1600 * 1000, '원래의 10배 넘는 넓이');
   const B = match.bounds;
-  assert.ok((B.maxX - B.minX) * (B.maxY - B.minY) >= 9.8 * (FIELD.maxX - FIELD.minX) * (FIELD.maxY - FIELD.minY), '그 넓은 맵의 10배');
+  assert.ok((B.maxX - B.minX) * (B.maxY - B.minY) >= 4.8 * (FIELD.maxX - FIELD.minX) * (FIELD.maxY - FIELD.minY), '그 넓은 맵의 5배');
   assert.ok(match.covers.length > COVERS.length + WIDE_COVERS.length, '원래 엄폐물 + 둘레에 더');
   assert.ok(WIDE_HIGHS.every((w) => match.highs.some((h) => h.id === w.id)), '원래 고지대는 그대로');
-  assert.ok(match.highs.length > 4 + WIDE_HIGHS.length + 60, '둘레에 거대한 건물·탑·다리가 더');
+  assert.ok(match.highs.length > 4 + WIDE_HIGHS.length + 30, '둘레에 거대한 건물·탑·다리가 더');
   assert.ok(match.highs.some((h) => h.height >= 700), '거대한 고지대');
   P1.x = P1.previousX = -1000; P1.y = P1.previousY = 400;
   inputs.P1.moveAxis = -1;

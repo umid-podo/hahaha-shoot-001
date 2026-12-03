@@ -226,6 +226,10 @@ export const LEGEND_SHOP = [
     info: '푸른 에너지 볼트를 엄청난 연사로 · 250발 · 탄속 매우 빠름 · 피해 낮음' },
   { id: 'legend-energyrpg', weapon: 'energyrpg', unlocks: 'energyrpg', grade: 'legendary', name: '에너지 RPG', price: LEGEND_PRICE, parts: [],
     info: '약하게 유도되는 에너지 로켓 · 폭발 범위가 RPG보다 훨씬 큼 · 맞은 적은 4초 감전(못 움직이고 못 쏨) · 피해는 RPG보다 낮음' },
+  { id: 'legend-medkit', weapon: 'medkit', unlocks: 'medkit', grade: 'legendary', name: '구급상자', price: LEGEND_PRICE, parts: [], secondary: true,
+    info: '전설 보조무기 · 경기마다 1번 · 팔에 붕대를 감아 체력 200 회복' },
+  { id: 'legend-warpstone', weapon: 'warpstone', unlocks: 'warpstone', grade: 'legendary', name: '워프스톤', price: LEGEND_PRICE, parts: [], secondary: true,
+    info: '전설 보조무기 · 던지면 포물선을 그리며 날아가 떨어진 자리로 순간이동 · 쿨타임 10초' },
   { id: 'legend-twinkatana', weapon: 'twinkatana', unlocks: 'twinkatana', grade: 'legendary', name: '쌍 카타나', price: LEGEND_PRICE, parts: [],
     info: '투척용 쌍수단검의 전설 등급 · 양손 카타나로 초승달 검기 2개를 날림 · 범위가 넓고 적을 꿰뚫음 · 한 발 45(단검 26)' },
 ];

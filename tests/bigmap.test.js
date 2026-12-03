@@ -38,12 +38,12 @@ function jumpWith(holdSeconds, move = 0) {
   return { peak, dist: P1.x - x0 };
 }
 
-test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 300, 예전 꾹 600의 절반) 뛰고, 공중에서 멀리 날아간다', () => {
+test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 450, 300의 1.5배) 뛰고, 공중에서 멀리 날아간다', () => {
   const tap = jumpWith(0);
   const full = jumpWith(5);
-  assert.ok(Math.abs(tap.peak - JUMP_PEAK) < 8, `살짝 눌러도 가장 높이: ${tap.peak}`);
+  assert.ok(Math.abs(tap.peak - JUMP_PEAK) < 15, `살짝 눌러도 가장 높이: ${tap.peak}`);
   assert.ok(Math.abs(full.peak - tap.peak) < 2, `꾹 눌러도 같음: ${full.peak}`);
-  assert.ok(Math.abs(JUMP_PEAK - 600 / 2) < 1e-9, '예전 가장 높은 점프(600)의 절반');
+  assert.ok(Math.abs(JUMP_PEAK - 300 * 1.5) < 1e-9, '300의 1.5배');
   // 멀리: 걸으며 뛰면 공중에서 더 빠르게 날아간다(걷는 것보다 멀리)
   const far = jumpWith(0, 1);
   const air = 2 * JUMP.jump / JUMP.gravity;
@@ -56,18 +56,18 @@ test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 300, 예전 �
   assert.ok(P1.vz < 0, '공중에서는 새로 뛰지 못함');
 });
 
-test('이동 속도: 플레이어·요원 모두 초당 400(800에서 2배 줄임)', () => {
+test('이동 속도: 플레이어·요원 모두 초당 600(400의 1.5배)', () => {
   const { match, inputs, P1, P2 } = playing();
-  assert.ok(Math.abs(P1.speed - 400) < 1e-9);
-  assert.ok(Math.abs(P2.speed - 400) < 1e-9);
-  assert.ok(Math.abs(MAX_SPEED - 400) < 1e-9);
+  assert.ok(Math.abs(P1.speed - 600) < 1e-9);
+  assert.ok(Math.abs(P2.speed - 600) < 1e-9);
+  assert.ok(Math.abs(MAX_SPEED - 600) < 1e-9);
   match.highs = []; match.covers = [];
   P1.x = P1.previousX = 0; P1.y = 500;
   inputs.P1.moveAxis = -1;
   for (let i = 0; i < 30; i++) step(match, inputs);
-  assert.ok(Math.abs(P1.x + 200) < 2, `0.5초에 200: ${P1.x}`);
+  assert.ok(Math.abs(P1.x + 300) < 2, `0.5초에 300: ${P1.x}`);
   const s = createStoryMatch({ characterId: 'earth-arrow', weapon: 'rifle' }, undefined, 1);
-  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 400) < 1e-9), '스토리 요원도 같은 속도');
+  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 600) < 1e-9), '스토리 요원도 같은 속도');
 });
 
 test('탄속: 모든 총기가 원래 표의 3배(던지는 무기는 그대로)', () => {
@@ -81,9 +81,9 @@ test('탄속: 모든 총기가 원래 표의 3배(던지는 무기는 그대로)
   assert.ok(Math.abs(WEAPONS.flamethrower.speed * WEAPONS.flamethrower.flame.life - 650 * 0.9) < 1);
 });
 
-test('모든 스테이지 넓이 10배: 2인 대결(넓은 옥상·고공 요새)과 스토리 모든 스테이지', () => {
-  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 10) < 0.2);
-  assert.ok(Math.abs(area(STAGE_FIELD) / (ARENA_WIDTH * ARENA_HEIGHT) - 10) < 0.2);
+test('모든 스테이지 넓이 5배(10배의 절반): 2인 대결(넓은 옥상·고공 요새)과 스토리 모든 스테이지', () => {
+  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 5) < 0.2);
+  assert.ok(Math.abs(area(STAGE_FIELD) / (ARENA_WIDTH * ARENA_HEIGHT) - 5) < 0.2);
   for (const map of ['wide', 'fortress']) assert.deepEqual(playing({ wide: true, map }).match.bounds, BIG_FIELD, map);
   const pick = { characterId: 'earth-arrow', weapon: 'rifle' };
   const roof = createStoryMatch(pick, undefined, 1);
@@ -101,11 +101,13 @@ test('거대한 고지대·건축물·점프 패드·고저차가 스테이지�
     const e = buildExtras(id);
     assert.equal(buildExtras(id), e, '같은 배치');
     if (id === 'sky') { assert.ok(e.covers.length > 0 && e.highs.length === 0, '하늘은 방공 기구만'); continue; }
-    assert.ok(e.highs.length >= 20, `${id}: 건축물 ${e.highs.length}`);
+    assert.ok(e.highs.length >= 8, `${id}: 건축물 ${e.highs.length}`);
     assert.ok(e.pads.length >= 2, `${id}: 점프 패드 ${e.pads.length}`);
     assert.ok(Math.max(...e.highs.map((h) => h.height)) >= 500, `${id}: 거대한 고지대`);
-    assert.ok(new Set(e.highs.map((h) => h.height)).size >= 6, `${id}: 다양한 높낮이`);
-    assert.ok(e.highs.some((h) => h.bridge) && e.highs.some((h) => h.ramp), `${id}: 다리·오르막길`);
+    assert.ok(new Set(e.highs.map((h) => h.height)).size >= 4, `${id}: 다양한 높낮이`);
+    // 좁은 스토리 스테이지(복도·도로·대교)는 긴 오르막길이 들어갈 자리가 없어 다리만
+    const small = ['corridor', 'road', 'bridge'].includes(id);
+    assert.ok(e.highs.some((h) => h.bridge) && (small || e.highs.some((h) => h.ramp)), `${id}: 다리·오르막길`);
     // 점대칭: 모든 건축물에 짝이 있다
     for (const h of e.highs) assert.ok(e.highs.some((g) => g.x === ARENA_WIDTH - h.x && g.y === ARENA_HEIGHT - h.y && g.height === h.height), h.id);
   }
@@ -196,14 +198,14 @@ test('AI는 높은 구조물에 막히면 뛰어넘는다', async () => {
   assert.ok(peak > 250, `높이 뛰어오름 ${peak.toFixed(0)}`);
 });
 
-test('구름 위 하얀 섬: 2인 대결에서 고르는 경기장(넓이 10배, 하얀 블록 탑·아치·공중 다리·계단·점프 패드, 점대칭)', () => {
+test('구름 위 하얀 섬: 2인 대결에서 고르는 경기장(넓이 5배, 하얀 블록 탑·아치·공중 다리·계단·점프 패드, 점대칭)', () => {
   const { match } = playing({ wide: true, map: 'cloud' });
   assert.equal(match.map, 'cloud');
   assert.deepEqual(match.bounds, BIG_FIELD);
   assert.ok(match.highs.every((h) => h.style === 'white'), '모두 하얀 블록');
   assert.ok(match.highs.some((h) => h.id === 'c-arch' && h.bridge), '가운데 아치(밑으로 지나다님)');
-  assert.ok(match.highs.length > 150 && match.pads.length > 20);
-  assert.ok(match.highs.filter((h) => h.bridge).length >= 10 && match.highs.some((h) => h.ramp));
+  assert.ok(match.highs.length > 70 && match.pads.length > 10, `${match.highs.length} ${match.pads.length}`);
+  assert.ok(match.highs.filter((h) => h.bridge).length >= 5 && match.highs.some((h) => h.ramp));
   // 시작 자리는 막히지 않는다
   for (const p of match.players) assert.equal(groundAt(match, p.x, p.y, 0), 0, `${p.id} 시작 자리`);
   for (const h of match.highs) assert.ok(match.highs.some((g) => g.x === ARENA_WIDTH - h.x && g.y === ARENA_HEIGHT - h.y && g.height === h.height), h.id);

@@ -1,7 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, SPRITE_SIZE, TEAM_COLOR, CHARACTERS, JET, TANK, SHIP, TURRETS, WEAPONS, MUZZLE_OFFSET,
+  ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, SPRITE_SIZE, TEAM_COLOR, CHARACTERS, JET, TANK, SHIP, TURRETS, WEAPONS, MUZZLE_OFFSET, EVADE, RANKED,
 } from '../game/config.js';
+const EVADE_TIME = EVADE.time;
 import {
   ELEVATOR, CEILING_X, ROOF_STAIRS, CORRIDOR_STAIRS, DRIVE_ROAD, DRIVE_Y, CARRIER_Y,
 } from '../game/story.js';
@@ -1069,6 +1070,8 @@ export function createWorld3D(canvas, wrap, assets) {
         alpha: e?.kind === 'walk' ? Math.min(1, 0.3 + clamp01(e.t / e.duration) * 2) : 1,
         lying: !p.alive, hurt: p.hurt > 0, aim: p.aim,
         shocked: stunned && (reducedMotion || Math.floor(time * 14) % 2 === 0),
+        // 슬라이딩: 몸을 뒤로 젖혀 미끄러진다
+        ...(p.alive && p.evade ? { spin: 0.55 } : {}),
       });
       placeHeld(a, p, h, time, reducedMotion);
       a.ring.visible = p.boss && p.alive;
@@ -1367,6 +1370,144 @@ export function createWorld3D(canvas, wrap, assets) {
     }
   }
 
+  /** 글자 하나를 빛나는 판(스프라이트)으로: 모함 점령전 마커 A·B·C */
+  const letterTex = new Map();
+  function letterTexture(text, color) {
+    const key = `${text}|${color}`;
+    if (!letterTex.has(key)) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = color; g.globalAlpha = 0.35;
+      g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1; g.lineWidth = 8; g.strokeStyle = '#FFFFFF';
+      g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#FFFFFF'; g.font = 'bold 80px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, 64, 70);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      letterTex.set(key, t);
+    }
+    return letterTex.get(key);
+  }
+  /** 바닥에 까는 둥근 테(반지름 r): 탱크·마커의 범위 표시 */
+  function groundRing(key, x, y, h, r, color, opacity) {
+    const m = prop(key, () => {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.94, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: opacity * 0.22, side: THREE.DoubleSide, depthWrite: false }));
+      disc.rotation.x = -Math.PI / 2;
+      const g = new THREE.Group();
+      g.add(ring, disc);
+      g.userData.mats = [ring.material, disc.material];
+      return g;
+    });
+    m.position.set(x, h + 3, y);
+    m.scale.set(r, 1, r);
+    m.userData.mats[0].color.set(color); m.userData.mats[1].color.set(color);
+    m.userData.mats[0].opacity = opacity; m.userData.mats[1].opacity = opacity * 0.22;
+    return m;
+  }
+  /**
+   * 랭크전 물체: 탱크 쟁탈전의 거대한 탱크(둘레 범위 테, 움직이면 밝게)·숨겨진 폭탄(빨간 불빛 깜빡)·가운데 대포(넣은 폭탄 수만큼 불),
+   * 모함 점령전의 마커 A·B·C(기둥 위 빛나는 글자판 + 바닥 범위 테 + 둘레 게이지 칸, 점령당하면 파랑 → 빨강).
+   */
+  function placeRanked(match, time, reducedMotion) {
+    const r = match.ranked;
+    if (!r) return;
+    const blink = reducedMotion ? 1 : 0.5 + 0.5 * Math.sin(time * 6);
+    if (r.kind === 'tank') {
+      const t = r.tank;
+      if (t.hp > 0) {
+        const m = prop('rk-tank', () => { const g = M.makeTank(); g.scale.setScalar(1.25); return g; });
+        m.position.set(t.x, 0, t.y);
+        m.rotation.set(0, 0, 0);
+        // 포탑은 가장 가까운 공격팀 쪽으로 돈다
+        const foe = match.players.filter((p) => p.alive && p.team === r.attack).sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
+        if (foe && m.userData.turret) m.userData.turret.rotation.y = -Math.atan2(foe.y - t.y, foe.x - t.x) + Math.PI / 2;
+        groundRing('rk-tank-ring', t.x, t.y, 0, RANKED.tank.radius, TEAM_COLOR[r.defense], r.moving ? 0.9 : 0.45);
+      }
+      for (const b of r.bombs) {
+        const m = prop(`rk-bomb:${b.id}`, () => {
+          const g = new THREE.Group();
+          const ball = new THREE.Mesh(new THREE.SphereGeometry(22, 16, 12), M.mat('#1E1F23', { metal: 0.6, rough: 0.4 }));
+          ball.position.y = 22;
+          const fuse = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 14, 8), M.mat('#8A6A3A'));
+          fuse.position.y = 50;
+          const light = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 8), new THREE.MeshBasicMaterial({ color: '#FF2A2A' }));
+          light.position.y = 60;
+          g.add(ball, fuse, light);
+          g.userData.light = light;
+          return g;
+        });
+        m.position.set(b.x, groundAt(match, b.x, b.y, 4000), b.y);
+        m.userData.light.visible = blink > 0.4;
+      }
+      const c = r.cannon;
+      const cannon = prop('rk-cannon', () => {
+        const g = new THREE.Group();
+        const steel = M.mat('#3A3F48', { metal: 0.7, rough: 0.4 });
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(90, 110, 60, 20), steel);
+        base.position.y = 30;
+        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(22, 30, 260, 16), M.mat('#2A2E35', { metal: 0.8, rough: 0.3 }));
+        barrel.rotation.z = Math.PI / 2 - 0.35;
+        barrel.position.set(0, 120, 0);
+        const holder = new THREE.Group();
+        holder.add(barrel);
+        g.add(base, holder);
+        const slots = [];
+        for (let i = 0; i < RANKED.tank.needed; i++) {
+          const s = new THREE.Mesh(new THREE.SphereGeometry(12, 10, 8), new THREE.MeshBasicMaterial({ color: '#555' }));
+          s.position.set(-60 + i * 40, 70, 95);
+          g.add(s);
+          slots.push(s);
+        }
+        g.userData = { holder, slots };
+        return g;
+      });
+      cannon.position.set(c.x, groundAt(match, c.x, c.y, 0), c.y);
+      // 포신은 탱크 쪽을 겨눈다
+      if (t.hp > 0) cannon.userData.holder.rotation.y = -Math.atan2(t.y - c.y, t.x - c.x);
+      cannon.userData.slots.forEach((s, i) => s.material.color.set(i < c.bombs ? '#FF7A1A' : '#555555'));
+      groundRing('rk-cannon-ring', c.x, c.y, 0, RANKED.tank.deposit, '#FFB020', 0.5);
+    }
+    if (r.kind === 'capture') {
+      for (const mk of r.markers) {
+        const color = mk.captured ? '#E0312B' : '#2F7BFF';
+        const m = prop(`rk-marker:${mk.id}`, () => {
+          const g = new THREE.Group();
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(8, 14, 220, 10), M.mat('#C9CED6', { metal: 0.8, rough: 0.3 }));
+          pole.position.y = 110;
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(60, 70, 18, 20), M.mat('#3A3F48', { metal: 0.6 }));
+          base.position.y = 9;
+          const sign = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+          sign.scale.set(150, 150, 1);
+          sign.position.y = 310;
+          const segs = [];
+          for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const sg = new THREE.Mesh(new THREE.BoxGeometry(18, 6, 30), new THREE.MeshBasicMaterial({ color: '#333' }));
+            sg.position.set(Math.cos(a) * 110, 6, Math.sin(a) * 110);
+            sg.rotation.y = -a;
+            g.add(sg);
+            segs.push(sg);
+          }
+          g.add(pole, base, sign);
+          g.userData = { sign, segs };
+          return g;
+        });
+        const h = groundAt(match, mk.x, mk.y, 4000);
+        m.position.set(mk.x, h, mk.y);
+        m.userData.sign.material.map = letterTexture(mk.id, color);
+        m.userData.sign.material.needsUpdate = true;
+        m.userData.sign.position.y = 310 + (reducedMotion ? 0 : Math.sin(time * 2 + mk.x) * 10);
+        const lit = Math.round(mk.gauge * m.userData.segs.length);
+        m.userData.segs.forEach((sg, i) => sg.material.color.set(i < lit ? (mk.captured ? '#E0312B' : mk.contested ? '#FFFFFF' : '#FF8A2A') : '#333333'));
+        groundRing(`rk-marker-ring:${mk.id}`, mk.x, mk.y, h, RANKED.capture.radius, color, mk.captured ? 0.35 : 0.7);
+      }
+    }
+  }
+
   /** 전투기·탱크·배(경기 중 가로지르는 것) */
   function placeJet(jet, time, reducedMotion) {
     if (!jet) return;
@@ -1563,9 +1704,14 @@ export function createWorld3D(canvas, wrap, assets) {
   function makeShot(b) {
     if (b.weapon === 'stunlauncher') return makeStunDart();
     if (b.weapon === 'firebomb') return makeFirebombShot();
-    if (b.weapon === 'throwknives') return makeThrownKnife();
+    if (b.weapon === 'throwknives' || b.weapon === 'rknife') return makeThrownKnife();
     if (b.weapon === 'twinkatana') return makeCrescent(b);
     if (b.weapon === 'flaregun') return makeFlareShot();
+    if (b.weapon === 'warpstone') {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(9, 0), new THREE.MeshBasicMaterial({ color: '#C9A8FF' }));
+      m.scale.set(1, 1.5, 1);
+      return m;
+    }
     if (b.thrown) {
       return new THREE.Mesh(GEO.grenade, M.mat('#4E6B3A'));
     }
@@ -1694,6 +1840,7 @@ export function createWorld3D(canvas, wrap, assets) {
     const road = match.story?.stage === 'road';
     const live = new Set();
     for (const c of match.covers ?? []) {
+      if (c.tank) continue; // 랭크전 탱크는 placeRanked가 탱크 모양으로 그린다
       const key = `${c.id}|${road}|${match.map === 'cloud'}`;
       live.add(key);
       let g = covers.get(key);
@@ -2127,6 +2274,8 @@ export function createWorld3D(canvas, wrap, assets) {
       cam.lookAt(p.x, 20, p.y);
       return;
     }
+    // 슬라이딩: 시선이 확 낮아졌다가(몸을 낮춤) 끝나면 다시 올라온다
+    if (p.evade) h -= 62 * Math.sin(Math.PI * clamp01(1 - p.evade.t / EVADE_TIME));
     cam.position.set(p.x, h + bob, p.y);
     // 위아래 시선(p.pitch, +위): 탄도 이 각도로 날아간다. 쏠 때 살짝 튀어 오르는 반동만 더한다
     // 기관단총 반동(p.recoil)만큼 시선도 위로 튄다(탄도 그만큼 위로 날아간다)
@@ -2370,7 +2519,7 @@ export function createWorld3D(canvas, wrap, assets) {
   }
   let lastMatch = null;
   let lastScene = null;
-  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana', 'bayonet']);
+  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana', 'bayonet', 'medkit', 'warpstone', 'rknife', 'rdash']);
   /** 쏜 사람의 총구(경기장 좌표)에 불꽃·연기. 1인칭으로 보는 내 화면에서는 불꽃을 숨기고(손에 든 총이 따로 번쩍인다) 연기는 보인다 */
   function muzzleFx(match, e) {
     if (!match || NO_FLASH.has(e.weapon) || match.gunkata || match.cutscene) return;
@@ -2437,6 +2586,23 @@ export function createWorld3D(canvas, wrap, assets) {
         // 빛의 무기(백야·섬광성신): 노란 마법진 → 하늘 레이저
         if (e.type === 'magic-circle') addEffect('magic-circle', { x: e.x, y: e.y, h: e.h, radius: e.radius, time: e.time });
         if (e.type === 'sky-laser') addEffect('sky-laser', { x: e.x, y: e.y, h: e.h, radius: e.radius });
+        // 워프스톤: 떠난 자리와 도착한 자리에 보라 고리·불꽃
+        // 랭크전: 대포 발사(탱크로 빛줄기)·폭탄 획득·마커 점령·다시 살아나기
+        if (e.type === 'cannon-fire') addEffect('beam', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, h1: 160, h2: 80, width: 26, color: '#FFB020', life: 0.8 });
+        if (e.type === 'bomb-get') label('💣 폭탄!', e.x, e.y, 200, '#FFB020', 1, 30);
+        if (e.type === 'bomb-load') label(`대포 ${e.bombs}/${RANKED.tank.needed}`, e.x, e.y, 260, '#FFB020', 1.2, 34);
+        if (e.type === 'marker-captured') { label(`마커 ${e.marker} 점령!`, e.x, e.y, 420, '#FF5A4A', 1.6, 40); addEffect('ring', { x: e.x, y: e.y, color: '#E0312B' }); }
+        if (e.type === 'respawn') addEffect('ring', { x: e.x, y: e.y, color: '#FFFFFF' });
+        if (e.type === 'warp') {
+          for (const [x, y, hh] of [[e.fromX, e.fromY, e.fromH ?? 0], [e.x, e.y, e.h ?? 0]]) {
+            addEffect('ring', { x, y, h: hh, color: '#B78CFF' });
+            for (let i = 0; i < 5; i++) addEffect('spark', { x: x + (Math.random() - 0.5) * 60, y: y + (Math.random() - 0.5) * 60, h: hh + 30 + Math.random() * 120, color: '#C9A8FF', size: 40 });
+          }
+          label('워프!', e.x, e.y, (e.h ?? 0) + 220, '#C9A8FF', 0.8, 30);
+        }
+        // 구급상자: 붕대 감기 시작 · 다 감으면 회복량
+        if (e.type === 'bandage') label('붕대 감는 중…', e.x, e.y, 230, '#FFFFFF', e.time ?? 1.4, 24);
+        if (e.type === 'heal' && e.amount > 0) label(`+${e.amount}`, e.x, e.y, 250, '#4CD964', 1, 34);
         if (e.type === 'headshot') label('헤드샷!', e.x, e.y, (e.h ?? h) + 120, '#FFD21F', 0.8, 34);
         // 강습 건쉽 변신·변신 풀림: 번쩍이는 고리와 연기
         if (e.type === 'morph' || e.type === 'unmorph') {
@@ -2525,6 +2691,7 @@ export function createWorld3D(canvas, wrap, assets) {
         for (const id of placePlayers(match, time, reducedMotion)) seen.add(id);
         placeStoryCraft(match.story, time);
         placeJet(match.jet, time, reducedMotion);
+        placeRanked(match, time, reducedMotion);
         if (match.killcam) {
           views = [{ id: null, target: killcamShot(match, match.killcam), rect: { x: 0, y: 0, w: 1600, h: 1000 } }];
         } else if (match.victory && match.players.some((p) => p.id === match.victory.id)) {

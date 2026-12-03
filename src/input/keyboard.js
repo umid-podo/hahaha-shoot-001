@@ -1,5 +1,5 @@
 // 1인칭 3D 키보드 조작. forward/back은 앞뒤, left/right는 옆걸음, turnLeft/turnRight는 고개 돌리기(마우스로도 돌린다),
-// lookUp/lookDown은 위·아래 보기, jump는 점프(꾹 누를수록 높이), fire는 발사(누르고 있으면 연사), swap은 주무기 ↔ 보조무기 전환, item은 수류탄 던지기, evade는 회피(빠른 돌진).
+// lookUp/lookDown은 위·아래 보기, jump는 점프(꾹 누를수록 높이), fire는 발사(누르고 있으면 연사), swap은 주무기 ↔ 보조무기 전환, item은 수류탄 던지기, evade는 슬라이딩(빠른 돌진).
 export const KEYMAP = {
   P1: {
     forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', turnLeft: 'KeyZ', turnRight: 'KeyC',
@@ -14,8 +14,8 @@ export const KEYMAP = {
 };
 const FIRE_HINT = '누르고 있으면 연사(RPG·저격총은 떼면 발사)';
 export const KEY_LABELS = {
-  P1: `W/S 앞뒤 · A/D 옆걸음 · 마우스(화면을 눌러 잠금) 또는 Z/C 고개 돌리기 · 마우스 위아래 또는 R/V 위·아래 보기 · F·왼쪽 클릭 ${FIRE_HINT} · E·휠 무기 전환(주무기→보조무기 1·2·3) · 1~4 무기 칸 바로 고르기 · Q·오른쪽 클릭 수류탄 · Space 점프(꾹 누를수록 높이·멀리) · 왼쪽 Shift·휠 클릭 회피(2번 연속 돌진)`,
-  P2: `↑/↓ 앞뒤 · ←/→ 고개 돌리기 · ,/. 옆걸음 · PageUp/PageDown 위·아래 보기 · Enter ${FIRE_HINT} · 오른쪽 Shift 무기 전환 · 숫자패드 1~4 무기 칸 · / 수류탄 · 오른쪽 Ctrl 점프(꾹 누를수록 높이·멀리) · M 회피(2번 연속 돌진)`,
+  P1: `W/S 앞뒤 · A/D 옆걸음 · 마우스(화면을 눌러 잠금) 또는 Z/C 고개 돌리기 · 마우스 위아래 또는 R/V 위·아래 보기 · F·왼쪽 클릭 ${FIRE_HINT} · E·휠 무기 전환(주무기→보조무기 1·2·3) · 1~4 무기 칸 바로 고르기 · Q·오른쪽 클릭 수류탄 · Space 점프(꾹 누를수록 높이·멀리) · 왼쪽 Shift·휠 클릭 슬라이딩(공중에서도, 2번 연속)`,
+  P2: `↑/↓ 앞뒤 · ←/→ 고개 돌리기 · ,/. 옆걸음 · PageUp/PageDown 위·아래 보기 · Enter ${FIRE_HINT} · 오른쪽 Shift 무기 전환 · 숫자패드 1~4 무기 칸 · / 수류탄 · 오른쪽 Ctrl 점프(꾹 누를수록 높이·멀리) · M 슬라이딩(공중에서도, 2번 연속)`,
 };
 /** 혼자 하면(사람 플레이어 1명) P1은 P2 키(방향키 등)로도 조작한다. */
 export const SOLO_LABEL = '혼자 할 때는 방향키·Enter 등 P2 키로도 조작할 수 있습니다.';

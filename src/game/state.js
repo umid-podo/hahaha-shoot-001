@@ -185,7 +185,7 @@ function steelCovers(players) {
 export function createInput(player) {
   return {
     moveAxis: 0, moveY: 0, fwd: 0, side: 0, touchFwd: 0, touchSide: 0, turn: 0, touchTurn: 0,
-    aim: initialAim(player.team), aiming: false, swap: false, select: null, item: false, kata: 0, jump: false, evade: false,
+    aim: player.aim ?? initialAim(player.team), aiming: false, swap: false, select: null, item: false, kata: 0, jump: false, evade: false,
     // pitch: 위아래 시선(라디안, +위). look·touchLook: 이번 틱에 고개를 드는 속도(-1~1, 키·스틱·터치), mousePitch: 마우스로 든 각도
     // jumpHeld·touchJump: 점프키(터치 점프 버튼)를 누르고 있는지 — 꾹 누를수록 높이 뛴다
     pitch: 0, look: 0, touchLook: 0, jumpHeld: false, touchJump: false,

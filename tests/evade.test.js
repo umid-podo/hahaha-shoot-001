@@ -22,7 +22,7 @@ function run(match, inputs, seconds) {
   return events;
 }
 
-test('회피: 누른 순간 움직이던 쪽으로 걸을 때보다 훨씬 빠르게 돌진한다', () => {
+test('슬라이딩(예전 회피): 누른 순간 움직이던 쪽으로 걸을 때보다 훨씬 빠르게 미끄러진다', () => {
   const { match, inputs, P1 } = playing();
   const x0 = P1.x;
   inputs.P1.moveAxis = 1;
@@ -32,7 +32,21 @@ test('회피: 누른 순간 움직이던 쪽으로 걸을 때보다 훨씬 빠�
   assert.equal(inputs.P1.evade, false, '한 번 누르면 한 번');
   const moved = P1.x - x0;
   assert.ok(Math.abs(moved - EVADE.speed * EVADE.time) < 2, `돌진 거리 ${moved}`);
-  assert.ok(moved > P1.speed * EVADE.time * 3, '걷기보다 훨씬 빠름');
+  assert.ok(moved > P1.speed * EVADE.time * 2, '걷기보다 훨씬 빠름');
+});
+
+test('슬라이딩: 공중(점프 중)에서도 미끄러져 나간다', () => {
+  const { match, inputs, P1 } = playing();
+  match.highs = [];
+  inputs.P1.jump = true;
+  run(match, inputs, 0.2);
+  assert.ok(P1.z > 50, '공중');
+  const x0 = P1.x;
+  inputs.P1.moveAxis = 1;
+  inputs.P1.evade = true;
+  const ev = run(match, inputs, EVADE.time);
+  assert.ok(ev.some((e) => e.type === 'evade'), '공중에서도 슬라이딩');
+  assert.ok(P1.x - x0 > EVADE.speed * EVADE.time * 0.9);
 });
 
 test('회피: 이동 입력이 없으면 바라보는 쪽(앞)으로 돌진한다', () => {

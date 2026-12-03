@@ -8,7 +8,8 @@ import {
  * 그 둘레를 스테이지 분위기에 맞는 거대한 건축물·고지대·다리·오르막길·점프 패드·엄폐물로 채운다.
  * 배치는 경기장 가운데(800, 500)를 기준으로 점대칭이라 양 팀이 공평하고, 스테이지마다 늘 같은 배치다(고정 시드).
  */
-export const MAP_AREA = 10;
+// 넓이: 원래의 10배였던 것을 절반으로 줄여 5배(가로·세로 각 √5배)
+export const MAP_AREA = 5;
 export const MAP_SCALE = Math.sqrt(MAP_AREA);
 const CX = ARENA_WIDTH / 2, CY = ARENA_HEIGHT / 2;
 
@@ -72,14 +73,14 @@ function CLOUD_KEEP() {
  * gap: 무리 사이 최소 간격(기본 140), size: 무리의 가로·세로 크기 배율(좁은 둘레에 맞춰 줄임, 높이는 그대로).
  */
 const MAPS = {
-  wide: { bounds: BIG_FIELD, keep: [pad(FIELD, 150)], theme: 'roof', count: 30, covers: 40, seed: 11 },
-  fortress: { bounds: BIG_FIELD, keep: [pad(FIELD, 150)], theme: 'roof', count: 30, covers: 40, seed: 23 },
-  corridor: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], theme: 'hall', count: 12, covers: 16, seed: 37, ceiling: HALL_CEILING, gap: 70, size: 0.75 },
-  sky: { bounds: STAGE_FIELD, keep: [arenaKeep(250)], theme: 'sky', count: 0, covers: 9, seed: 41 },
-  road: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[380, 160]], theme: 'convoy', count: 12, covers: 16, seed: 53, gap: 70, size: 0.75 },
-  bridge: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[CY, 260]], theme: 'bridge', count: 12, covers: 16, seed: 67, gap: 70, size: 0.75 },
+  wide: { bounds: BIG_FIELD, keep: [pad(FIELD, 150)], theme: 'roof', count: 15, covers: 20, seed: 11 },
+  fortress: { bounds: BIG_FIELD, keep: [pad(FIELD, 150)], theme: 'roof', count: 15, covers: 20, seed: 23 },
+  corridor: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], theme: 'hall', count: 8, covers: 8, seed: 37, ceiling: HALL_CEILING, gap: 50, size: 0.5 },
+  sky: { bounds: STAGE_FIELD, keep: [arenaKeep(250)], theme: 'sky', count: 0, covers: 4, seed: 41 },
+  road: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[380, 160]], theme: 'convoy', count: 8, covers: 8, seed: 53, gap: 50, size: 0.5 },
+  bridge: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[CY, 260]], theme: 'bridge', count: 8, covers: 8, seed: 67, gap: 50, size: 0.5 },
   // 구름 위 하얀 섬(2인 대결·연속 플레이): 가운데 시작 자리만 비우고 섬 전체를 하얀 블록 건축물로 빽빽하게
-  cloud: { bounds: BIG_FIELD, keep: [arenaKeep(60), ...CLOUD_KEEP()], theme: 'cloud', count: 46, covers: 46, seed: 89, gap: 90 },
+  cloud: { bounds: BIG_FIELD, keep: [arenaKeep(60), ...CLOUD_KEEP()], theme: 'cloud', count: 23, covers: 23, seed: 89, gap: 90 },
 };
 export const MAP_IDS = Object.keys(MAPS);
 export const mapBounds = (id) => ({ ...(MAPS[id] ?? MAPS.wide).bounds });

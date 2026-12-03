@@ -60,6 +60,7 @@
       <div class="row">
         <button id="single-btn" class="primary" type="button" disabled>싱글 플레이 (vs AI · 스토리)</button>
         <button id="setup-btn" class="primary" type="button" disabled>2인 대결</button>
+        <button id="ranked-btn" class="primary" type="button" disabled>랭크전 (2:2)</button>
         <button id="training-btn" type="button" disabled>건 카타 수련장</button>
         <button id="mod-btn" type="button">총기 개조 <span class="coin-badge" id="menu-coins"></span></button>
         <button id="balance-btn" type="button">밸런스 조정</button>
@@ -93,6 +94,26 @@
       <div class="row">
         <button class="mute-toggle" type="button" aria-pressed="false">음소거</button>
         <button id="motion-toggle" type="button" aria-pressed="false">동작 줄이기</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-ranked" class="screen" hidden>
+    <div class="card ranked-card">
+      <h2 tabindex="-1">랭크전 (2:2)</h2>
+      <p class="hint">나와 AI 동료 한 명이 AI 두 명과 싸웁니다. 랭크전에서는 코인을 받지 않는 대신, 이기면 랭크 레벨이 일반 전투의 2배로 오릅니다. 공격팀·수비팀은 경기마다 무작위로 정해집니다.</p>
+      <div class="field-label">경기 종류</div>
+      <div id="ranked-mode" class="choices maps" role="group" aria-label="랭크전 종류"></div>
+      <div class="field-label">AI 난이도</div>
+      <div id="ranked-difficulty" class="choices" role="group" aria-label="AI 난이도"></div>
+      <div id="ranked-time-box">
+        <div class="field-label">모함 점령전 제한시간</div>
+        <div id="ranked-time" class="choices" role="group" aria-label="모함 점령전 제한시간"></div>
+      </div>
+      <ul id="ranked-player" class="slot-list"></ul>
+      <div class="row">
+        <button id="ranked-start-btn" class="primary" type="button">시작</button>
+        <button id="ranked-back-btn" type="button" data-pad-cancel>메인 메뉴</button>
       </div>
     </div>
   </section>

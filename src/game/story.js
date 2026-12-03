@@ -456,7 +456,7 @@ function spawnWave(match, inputs, index) {
         : johnson ? JOHNSON_NAME : undefined,
       // 일반 요원과 스미스 요원은 보조무기·수류탄을 쓴다(R-10·윌슨·존슨·건쉽은 전용 무기만)
       primaryOnly: !smith && !normal, boss: !!wave.boss, scale: smith || wilson || johnson ? 1.2 : r10 ? 1.6 : undefined,
-      secondary: smith ? (cfg.secondary === 'random' ? pick(story.rng, SECONDARY_IDS) : cfg.secondary)
+      secondary: smith ? (cfg.secondary === 'random' ? pick(story.rng, SECONDARY_IDS.filter((id) => !WEAPONS[id].legendary)) : cfg.secondary)
         : normal ? pick(story.rng, AGENT_SECONDARIES) : undefined,
       maxHp: Math.round(cfg.hp * (boost?.hp ?? 1)), radius: cfg.radius, bulletSpeedScale: (cfg.bulletSpeed / 100) * (boost?.speed ?? 1),
       damageScale: (cfg.damage / 100) * (boost?.damage ?? 1), speedScale: (cfg.speed / 100) * (boost?.speed ?? 1),
