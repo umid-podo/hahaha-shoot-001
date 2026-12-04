@@ -1,5 +1,5 @@
 import {
-  ARENA_WIDTH, ARENA_HEIGHT, FIELD, JUMP, COVER, PAD, HIGHS, WIDE_HIGHS, WIDE_COVERS, FORTRESS_HIGHS, FORTRESS_COVERS, FORTRESS_PADS,
+  ARENA_WIDTH, ARENA_HEIGHT, FIELD, JUMP, COVER, PAD, HIGHS, WIDE_HIGHS, WIDE_COVERS, FORTRESS_HIGHS, FORTRESS_COVERS, FORTRESS_PADS, COVERS, RAIL_Y,
 } from './config.js';
 
 /**
@@ -274,6 +274,26 @@ export function buildExtras(id) {
     const m = { ...c, x: 2 * CX - c.x, y: 2 * CY - c.y };
     out.covers.push({ ...c, id: `${id}-x${covers}a` }, { ...m, id: `${id}-x${covers}b` });
     covers++;
+  }
+  // 바닥의 고저차: 빈 바닥에 완만한 언덕(사각뿔대, 어느 쪽에서든 걸어 오름)을 점대칭 쌍으로. 하늘은 바닥이 없어 빼고
+  const hillCount = cfg.hills ?? (cfg.theme === 'sky' ? 0 : B.maxX - B.minX > 6000 ? 14 : 5);
+  const hillSize = B.maxX - B.minX > 6000 ? [520, 1000] : [260, 460];
+  let hills = 0;
+  for (let tries = 0; hills < hillCount && tries < hillCount * 80; tries++) {
+    const g = {
+      x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)),
+      w: roundTo(span(rng, ...hillSize)), h: roundTo(span(rng, ...hillSize)), height: roundTo(span(rng, 40, 150)), hill: true,
+      ...(cfg.theme === 'cloud' ? { style: 'white' } : {}),
+    };
+    const r = rectOf(g);
+    // 가운데 예약 자리(원래 배치)에도 놓되, 원래 고지대·엄폐물·시작 줄과 둘레 건물은 피한다
+    const taken = [...out.highs.map(rectOf), ...out.covers.map(rectOf), ...HIGHS.map(rectOf), ...COVERS.map(rectOf), ...(id === 'corridor' ? CORRIDOR_CORE.map(rectOf) : []),
+      ...(id === 'cloud' ? CLOUD_KEEP() : []), ...Object.values(RAIL_Y).map((y) => ({ minX: 0, maxX: ARENA_WIDTH, minY: y - 140, maxY: y + 140 }))];
+    if (!inside(r, B, 100) || taken.some((u) => overlaps(r, u, 60)) || overlaps(r, mirrorRect(r), 60)
+      || out.pads.some((p) => overlaps(r, rectOf({ x: p.x, y: p.y, w: PAD.r * 2, h: PAD.r * 2 }), 40))
+      || (cfg.lanes ?? []).some(([y, half]) => r.minY < y + half && r.maxY > y - half)) continue;
+    out.highs.push({ ...g, id: `${id}-hill${hills}a` }, { ...g, x: 2 * CX - g.x, y: 2 * CY - g.y, id: `${id}-hill${hills}b` });
+    hills++;
   }
   cache.set(id, out);
   return out;

@@ -432,7 +432,7 @@ export function createWorld3D(canvas, wrap, assets) {
     }
     // 검은 케이블: 높은 탑 꼭대기끼리(가까운 것 하나씩), 그리고 탑에서 땅으로 비스듬히
     const cable = M.mat('#15171C', { rough: 0.6 });
-    const tall = (match.highs ?? []).filter((g) => !g.bridge && !g.ramp && g.height >= 620);
+    const tall = (match.highs ?? []).filter((g) => !g.bridge && !g.ramp && !g.hill && g.height >= 620);
     let n = 0;
     for (const g of tall) {
       if (n > 70) break;
@@ -1756,6 +1756,7 @@ export function createWorld3D(canvas, wrap, assets) {
     const stage = match.story?.stage;
     const live = new Set();
     for (const b of match.projectiles) {
+      if (b.hitscan) continue; // 탄속 무한(히트스캔)은 탄 대신 빛줄기(tracer 이벤트)로 그린다
       live.add(b.id);
       let m = shots.get(b.id);
       if (!m) { m = makeShot(b); scene.add(m); shots.set(b.id, m); }
@@ -2587,6 +2588,14 @@ export function createWorld3D(canvas, wrap, assets) {
         if (e.type === 'magic-circle') addEffect('magic-circle', { x: e.x, y: e.y, h: e.h, radius: e.radius, time: e.time });
         if (e.type === 'sky-laser') addEffect('sky-laser', { x: e.x, y: e.y, h: e.h, radius: e.radius });
         // 워프스톤: 떠난 자리와 도착한 자리에 보라 고리·불꽃
+        // 탄속 무한(히트스캔): 총구에서 맞은 자리까지 가늘고 짧게 번쩍이는 빛줄기(에너지는 푸르게, 빛의 무기는 노랗게)
+        if (e.type === 'tracer') {
+          const base = (currentStage === 'sky' ? PLANE_Y : GUN_Y) + (currentStage === 'road' ? CAR_ROOF : 0);
+          const w = WEAPONS[e.weapon];
+          const color = w?.energy ? '#5FEFFF' : w?.light ? '#FFD21F' : e.weapon === 'laser' ? '#FF3030' : e.weapon === 'twinkatana' ? '#E8F4FF' : '#FFE7A0';
+          addEffect('beam', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, h1: base + e.z1, h2: base + e.z2,
+            width: e.weapon === 'twinkatana' ? 6 : ['sniper', 'jsniper', 'dmr', 'revolver'].includes(e.weapon) ? 3 : 2, color, life: 0.09 });
+        }
         // 랭크전: 대포 발사(탱크로 빛줄기)·폭탄 획득·마커 점령·다시 살아나기
         if (e.type === 'cannon-fire') addEffect('beam', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, h1: 160, h2: 80, width: 26, color: '#FFB020', life: 0.8 });
         if (e.type === 'bomb-get') label('💣 폭탄!', e.x, e.y, 200, '#FFB020', 1, 30);

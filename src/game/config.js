@@ -25,7 +25,7 @@ export const JUMP_SCALE = 1 / 1.5;
  * 점프는 누르기만 하면 늘 가장 높이 뛴다(예전처럼 꾹 누를 필요 없음). 가장 높은 점프 높이는 예전(꾹 ≈600)의 절반(≈300, JUMP_PEAK).
  * jump는 그 높이까지 한 번에 뛰어오르는 첫 속도(√(2·gravity·JUMP_PEAK)), 공중에서는 늘 (1 + airBoost)배로 빨리 날아간다.
  */
-export const JUMP_PEAK = 450; // 300의 1.5배
+export const JUMP_PEAK = 675; // 300의 1.5배(450)를 다시 1.5배
 export const JUMP = {
   jump: Math.sqrt(2 * 1600 * JUMP_SCALE * JUMP_PEAK), gravity: 1600 * JUMP_SCALE, step: 18, hitBelow: 100, hitAbove: 110, coverClear: 40,
   // 점프키를 누르고 있는 동안(최대 holdTime초) 위로 holdAccel(초당²)만큼 더 밀어 올린다 → 살짝 누르면 ≈80,
@@ -48,7 +48,7 @@ export const COVER_HEIGHT = 84;
  * 공중에서도 쓸 수 있다(공중에서는 그 방향으로 쭉 미끄러지듯 날아간다). 미끄러지는 동안 받는 피해는 taken배(30% 덜 받음).
  * charges번 연달아 쓸 수 있고, 마지막 슬라이딩이 끝나고 cooldown초가 지나면 다시 charges번으로 채워진다.
  */
-export const EVADE = { speed: 1500, time: 0.45, charges: 2, cooldown: 0.6, taken: 0.7 };
+export const EVADE = { speed: 2250, time: 0.45, charges: 2, cooldown: 0.6, taken: 0.7 }; // 걷는 속도에 맞춰 1.5배
 /**
  * 넓은 맵(2인 대결·자유 대전): 원래 옥상 경기장(1600×1000)을 가운데에 두고 사방으로 크게 넓힌 건물 옥상(5000×4000, 원래의 12.5배).
  * 시작 자리는 원래대로 가운데 근처이고, 둘레로 엄폐물·고지대·컨테이너·계단식 탑이 흩어져 있다. 스토리 모드는 원래 크기.
@@ -154,7 +154,7 @@ export const ARENA_BOUNDS = { minX: MIN_X, maxX: MAX_X, minY: MIN_Y, maxY: MAX_Y
  * 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800), 다시 절반으로 줄여 4/3배(초당 400),
  * 다시 1.5배 늘려 2배(초당 600)
  */
-export const SPEED_SCALE = 2;
+export const SPEED_SCALE = 3; // 다시 1.5배: 초당 900
 export const MAX_SPEED = 300 * SPEED_SCALE;
 export const BODY_RADIUS = 30;
 export const SPRITE_SIZE = 128;
@@ -391,7 +391,7 @@ export const WEAPONS = {
   // 수류탄(아이템): 아이템 버튼으로 지금 조준 방향에 바로 던진다. interval은 던진 뒤의 쿨타임
   grenade: {
     id: 'grenade', name: '수류탄', interval: 10, damage: 0, speed: 700, burst: 1, thrown: true,
-    splash: { damage: 50, radius: 240 },
+    splash: { damage: 50, radius: 1200 }, // 폭발 범위 5배(240 → 1200)
   },
   // ── 강습 건쉽(상점 100코인 캐릭터) 전용 무기 ──
   /**
@@ -455,6 +455,19 @@ for (const w of Object.values(WEAPONS)) {
   if (!w.speed || w.thrown) continue;
   w.speed *= BULLET_SPEED_SCALE;
   if (w.flame) w.flame.life /= BULLET_SPEED_SCALE;
+}
+/**
+ * 탄속 무한(히트스캔): RPG·화염방사기·에너지 RPG·유탄 발사기·전기충격기 발사기·수류탄·화염폭탄을 뺀 모든 총은 쏘는 순간 맞는다.
+ * 한 틱(1/60초) 만에 맵 끝까지 가는 빠르기(HITSCAN_SPEED)로 쏘아, 그 선분에서 처음 닿는 사람·엄폐물·구조물에 맞는다(탄 대신 빛줄기가 보인다).
+ * 폭발하는 미사일·로켓(splash), 원을 그리며 나는 미사일(pattern), 포물선으로 던지는 무기(thrown)는 그대로 날아간다.
+ */
+export const HITSCAN_SPEED = 1e6;
+export const NOT_HITSCAN = ['rpg', 'flamethrower', 'energyrpg', 'grenadelauncher', 'stunlauncher', 'grenade', 'firebomb'];
+for (const w of Object.values(WEAPONS)) {
+  if (!w.speed || w.thrown || w.splash || w.flame || w.pattern || NOT_HITSCAN.includes(w.id)) continue;
+  w.travelSpeed = w.speed; // 날아가는 탄이었을 때의 빠르기(시험에서 히트스캔을 끌 때)
+  w.speed = HITSCAN_SPEED;
+  w.hitscan = true;
 }
 
 /**

@@ -40,6 +40,9 @@ function tankLayout() {
     const north = i % 2 === 0;
     highs.push({ id: `tk-b${i}`, x, y: north ? 40 : 960, w: 300, h: 180, height: 220 + (i % 3) * 80, kind: 'tower' });
   });
+  // 바닥의 고저차: 길 양옆 빈 바닥에 완만한 언덕(탱크 길 y 300~700은 평평하게 둔다)
+  [[-2000, 160, 300, 260, 90], [-850, 1050, 360, 240, 120], [700, 170, 420, 240, 80], [1850, 1040, 360, 260, 110], [2750, 160, 380, 240, 100], [3600, 1060, 340, 240, 90]]
+    .forEach(([x, y, w, h, height], i) => highs.push({ id: `tk-hill${i}`, x, y, w, h, height, hill: true }));
   // 길가 엄폐물(탱크 길 y 380~620은 비움)
   for (let i = 0; i < 14; i++) {
     const x = -2200 + i * 450;
@@ -61,6 +64,9 @@ function captureLayout() {
     { id: 'ms-deck', x: 800, y: 900, w: 700, h: 160, height: 120, kind: 'container', color: '#5E6672' },
     { id: 'ms-bridge', x: 800, y: 1150, w: 900, h: 140, height: 260, bridge: true },
   ];
+  // 바닥의 고저차: 갑판 곳곳의 완만한 언덕(마커·시작 자리는 평평하게)
+  [[-800, 200, 500, 400, 120], [2400, 200, 500, 400, 120], [300, 650, 420, 360, 90], [1300, 650, 420, 360, 90], [-200, 1550, 520, 360, 140], [1800, 1550, 520, 360, 140]]
+    .forEach(([x, y, w, h, height], i) => highs.push({ id: `ms-hill${i}`, x, y, w, h, height, hill: true }));
   const covers = [];
   const spots = [[-200, -50], [1800, -50], [300, -250], [1300, -250], [800, 400], [-400, 300], [2000, 300], [400, 1300], [1200, 1300], [-800, 1300], [2400, 1300], [800, 1600]];
   spots.forEach(([x, y], i) => covers.push({ id: `ms-c${i}`, x, y, w: i % 2 ? 44 : 200, h: i % 2 ? 200 : 44 }));
@@ -175,7 +181,9 @@ function setupCapture(match, time) {
 function setupDagger(match) {
   const r = match.ranked;
   match.bounds = { ...ARENA_BOUNDS };
-  match.highs = HIGHS.map((h) => ({ ...h }));
+  // 단검 배틀 경기장: 원래 옥상 + 바닥의 작은 언덕 둘
+  match.highs = [...HIGHS.map((h) => ({ ...h })),
+    { id: 'dg-hill-a', x: 560, y: 330, w: 300, h: 220, height: 60, hill: true }, { id: 'dg-hill-b', x: 1040, y: 670, w: 300, h: 220, height: 60, hill: true }];
   match.covers = createCovers([]);
   r.spawns = { earth: { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT - 110 }, isb: { x: ARENA_WIDTH / 2, y: 110 } };
   r.spawnAxis = 'x';
