@@ -469,7 +469,7 @@ export function createWorkshop({ show, onClose }) {
   }
   /** 전설 무기 카드: 사면 주무기 선택 목록에 그 무기가 나타난다(파츠가 아니라 새 총) */
   function legendCard(g) {
-    const owned = store.owns(g.id);
+    const owned = store.ownsLegend(g.id); // 다른 계정이 산 것도 보유
     const card = el('div', `mod-item shop-item grade-border-legendary${previewShop === g.id ? ' previewing' : ''}`);
     const view = el('button', 'mod-item-view');
     view.type = 'button';
@@ -493,7 +493,7 @@ export function createWorkshop({ show, onClose }) {
     if (gacha) card.classList.add('light-item');
     btn.addEventListener('click', () => {
       store.buy(g.id);
-      if (!store.owns(g.id)) return;
+      if (!store.ownsLegend(g.id)) return;
       // 산 전설 무기를 바로 개조할 총으로 골라 책상에 올린다(쌍 카타나처럼 파츠를 붙일 수 없는 무기는 그대로)
       if (MOD_WEAPONS[g.unlocks]) weapon = g.unlocks;
       previewShop = null;

@@ -281,7 +281,7 @@ test('랭크: 7등급 × 30레벨, 이기면 1레벨, 30레벨이면 20코인과
   assert.deepEqual(normalizeRank({ tier: 99, level: -3 }), { tier: TIERS.length - 1, level: 1, wins: 0 });
 });
 
-test('계정: 계정마다 코인·배낭·산 무기가 따로, 계정 1은 예전 저장 그대로', () => {
+test('계정: 계정마다 코인·배낭이 따로(산 총은 모든 계정이 함께 씀), 계정 1은 예전 저장 그대로', () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   mem.set('haha2.mods.v1', JSON.stringify({ items: [], coins: 77, starter: 100, owned: [] }));
@@ -293,7 +293,9 @@ test('계정: 계정마다 코인·배낭·산 무기가 따로, 계정 1은 예
   assert.ok(store.buy('legend-energyrpg').length === 0 && store.ownsWeapon('energyrpg'));
   store.useAccount(1);
   assert.equal(store.coins, 77, '계정 1은 그대로');
-  assert.equal(store.ownsWeapon('energyrpg'), false, '다른 계정에서 산 무기는 없음');
+  assert.equal(store.ownsWeapon('energyrpg'), true, '다른 계정에서 산 총도 함께 쓴다');
+  assert.equal(store.owns('legend-energyrpg'), false, '산 기록은 그 계정에만');
+  assert.equal(store.canBuy('legend-energyrpg'), false, '이미 쓸 수 있으니 다시 사지 않음');
   store.useAccount(2);
   assert.equal(store.coins, 0);
   assert.ok(store.ownsWeapon('energyrpg'));
