@@ -70,7 +70,7 @@ test('AI는 언제나 상대 플레이어를 향해 조준 (모든 난이도가 
       assert.ok(aim >= 0 && aim <= Math.PI, `${level}: 상단 팀 조준 반원`);
       const direct = Math.atan2(P1.y - P2.y, P1.x - P2.x);
       // 예측해도 상대가 움직일 수 있는 거리 안쪽만 겨눈다
-      const maxLead = Math.atan2(P1.y - P2.y, Math.min(MAX_X, P1.x + 300) - P2.x);
+      const maxLead = Math.atan2(P1.y - P2.y, Math.min(MAX_X, P1.x + P1.speed / 3) - P2.x); // 약 1/3초 동안 움직일 거리
       assert.ok(Math.abs(aim - direct) <= Math.abs(maxLead - direct) + 0.2, `${level}: 플레이어 쪽`);
       step(match, inputs);
     }

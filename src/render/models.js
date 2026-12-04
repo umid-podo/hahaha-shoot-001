@@ -388,9 +388,31 @@ export function makeChute(height = 180) {
 
 /** 엄폐물(콘크리트 방호벽): 폭 w, 두께 d, 높이 h. 팀 진영 엄폐물은 윗면에 팀 색 띠, 강철 엄폐물은 금속판 */
 /**
+ * 언덕(바닥의 고저차): 가운데가 평평한 사각뿔대(꼭대기 HILL_TOP 비율), 옆면은 완만한 비탈. 꼭대기 둘레에 옅은 테.
+ * 하얀 섬(style 'white')은 하얀 블록 색, 그 밖은 바닥보다 조금 짙은 콘크리트 색.
+ */
+const HILL_TOP_RATIO = 0.45;
+function makeHill(g) {
+  const out = new THREE.Group();
+  const white = g.style === 'white';
+  const geo = new THREE.CylinderGeometry(HILL_TOP_RATIO * Math.SQRT2, Math.SQRT2, 1, 4, 1);
+  geo.rotateY(Math.PI / 4);
+  geo.translate(0, 0.5, 0);
+  const body = new THREE.Mesh(geo, mat(white ? '#EEF1F6' : g.color ?? '#7E828A', { rough: 0.95 }));
+  body.scale.set(g.w / 2, g.height, g.h / 2);
+  out.add(body);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), mat(white ? '#D6DCE6' : '#9A9EA6', { rough: 0.9 }));
+  rim.scale.set(g.w * HILL_TOP_RATIO, 2, g.h * HILL_TOP_RATIO);
+  rim.position.y = g.height + 1;
+  out.add(rim);
+  return out;
+}
+
+/**
  * 고지대: 올라설 수 있는 높은 단(철골 비계 위 철판 + 한쪽 계단 모양 옆면 + 노랑·검정 가장자리 줄). g는 { w, h(앞뒤 폭), height }.
  */
 export function makeHigh(g) {
+  if (g.hill) return makeHill(g);
   if (g.kind === 'container') return makeContainer(g);
   if (g.style === 'white' && !g.bridge && !g.ramp) return makeWhiteBlock(g);
   if (g.kind === 'tower' || g.kind === 'block' || g.kind === 'pylon') return makeBuilding(g);

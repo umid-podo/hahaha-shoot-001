@@ -20,22 +20,23 @@ export const AI_CHARACTERS = ['isb-agent-1', 'isb-agent-2'];
  * assist: 조준 보정. AI가 쏜 총알이 가장 가까운 상대 쪽으로 초당 이만큼(라디안) 살짝 휘어 날아간다(명중률 향상, 폭발·화염·던지는 무기 제외).
  * jump: 날아오는 탄을 점프로 피하려 할 확률. hop: 평소에 가끔 뛰는 간격 [최소, 최대](초).
  * 명중률을 크게 올리려고 모든 난이도가 상대 이동을 예측해 겨눈다(lead).
+ * aimError: 조준이 천천히 흔들리는 폭(라디안). 탄속 무한(히트스캔) 총이 많아 예측·조준 보정만으로는 거의 다 맞으므로, 명중률을 조금 낮춘다.
  */
 export const DIFFICULTY = {
   easy: {
-    name: '쉬움', reaction: 0.5, dodge: 0.2, lead: 0.85, move: 0.55,
+    name: '쉬움', reaction: 0.5, dodge: 0.2, lead: 0.75, move: 0.55, aimError: 0.1,
     fire: [[1.2, 2.2], [0.5, 1.0]], charge: [0.4, 0.7], grenade: [10, 18], swap: [10, 16], coverAware: false,
-    jump: 0.2, hop: [4, 8], assist: 0.9,
+    jump: 0.2, hop: [4, 8], assist: 0.6,
   },
   normal: {
-    name: '보통', reaction: 0.3, dodge: 0.5, lead: 1, move: 0.8,
+    name: '보통', reaction: 0.3, dodge: 0.5, lead: 0.9, move: 0.8, aimError: 0.06,
     fire: [[2, 3.5], [0.2, 0.5]], charge: [0.2, 0.4], grenade: [5, 10], swap: [8, 12], coverAware: true,
-    jump: 0.45, hop: [2.5, 5], assist: 1.4,
+    jump: 0.45, hop: [2.5, 5], assist: 1.0,
   },
   hard: {
-    name: '어려움', reaction: 0.15, dodge: 0.8, lead: 1, move: 1,
+    name: '어려움', reaction: 0.15, dodge: 0.8, lead: 0.95, move: 1, aimError: 0.035,
     fire: [[3, 5], [0, 0.15]], charge: [0.12, 0.22], grenade: [1, 4], swap: [6, 10], coverAware: true,
-    jump: 0.7, hop: [1.5, 3.5], assist: 2,
+    jump: 0.7, hop: [1.5, 3.5], assist: 1.5,
   },
 };
 export const DIFFICULTY_IDS = Object.keys(DIFFICULTY);
@@ -234,8 +235,10 @@ export function updateAI(ai, match, inputs, dt = TICK) {
   const weapon = WEAPONS[me.weapon];
   me.aimAssist = ai.diff.assist ?? 0;
 
-  // 조준: 무조건 상대 플레이어(이동을 예측해 앞을 겨눈다)
-  frame.aim = aimAtTarget(me, target, projectileSpeed(me, me.weapon), ai.diff.lead, match.bounds);
+  // 조준: 무조건 상대 플레이어(이동을 예측해 앞을 겨눈다). 손이 조금씩 흔들려 aimError만큼 비껴 겨눈다(부드럽게 바뀜)
+  ai.wobble = (ai.wobble ?? ai.rng() * 10) + dt;
+  const sway = Math.sin(ai.wobble * 2.3) * 0.6 + Math.sin(ai.wobble * 5.7 + 1.3) * 0.4;
+  frame.aim = aimAtTarget(me, target, projectileSpeed(me, me.weapon), ai.diff.lead, match.bounds) + sway * (ai.diff.aimError ?? 0);
 
   // 이동: 위험한 탄이 있으면 가장 안전한 방향(8방향·가만히 중), 없으면 평소 이동(자기 진영 안 이곳저곳)
   const speed = me.speed * ai.diff.move;

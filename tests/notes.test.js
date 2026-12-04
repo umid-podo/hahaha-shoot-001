@@ -116,9 +116,9 @@ test('탄퍼짐: 점사소총·쌍권총·저격총·RPG 빼고 모든 무기가
     const { match, inputs, P1 } = playing({ weapon: 'ak47' });
     inputs.P1.aim = UP; inputs.P1.aiming = true;
     const angles = [];
+    // 탄속 무한(히트스캔)이라 탄이 지나간 빛줄기(tracer)의 방향으로 잰다
     for (let t = 0; t < 2; t += TICK) {
-      step(match, inputs);
-      for (const b of match.projectiles) if (b.ownerId === P1.id && !b.seen) { b.seen = true; angles.push(Math.atan2(b.vy, b.vx) - UP); }
+      for (const e of step(match, inputs)) if (e.type === 'tracer' && e.ownerId === P1.id) angles.push(Math.atan2(e.y2 - e.y1, e.x2 - e.x1) - UP);
     }
     return angles;
   }));
@@ -252,11 +252,12 @@ test('뽑기 전설 무기: 뽑기 한 번마다 0.3% 확률로 백야·섬광�
   assert.ok(Math.abs(hits / 200000 - 0.003) < 0.0006);
 });
 
-test('점프: 늘 가장 높이(450), 이동 속도 초당 600', async () => {
+test('점프: 늘 가장 높이(675), 이동 속도 초당 1800, 수류탄 폭발 범위 1200', async () => {
   const { JUMP, JUMP_PEAK, MAX_SPEED } = await import('../src/game/config.js');
-  assert.equal(MAX_SPEED, 600);
-  assert.equal(JUMP_PEAK, 450);
-  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 450) < 1e-6);
+  assert.equal(MAX_SPEED, 1800);
+  assert.equal(JUMP_PEAK, 675);
+  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 675) < 1e-6);
+  assert.equal(WEAPONS.grenade.splash.radius, 1200);
 });
 
 test('구급상자(전설 보조무기): 경기마다 1번, 붕대를 다 감으면 체력 200 회복(그동안 못 쏨)', async () => {
@@ -298,4 +299,46 @@ test('워프스톤(전설 보조무기): 던지면 포물선으로 날아가 떨
 
 test('유탄 발사기 폭발 범위 2배', () => {
   assert.equal(WEAPONS.grenadelauncher.splash.radius, 220);
+});
+
+test('탄속 무한(히트스캔): RPG·화염방사기·에너지 RPG·유탄 발사기·전기충격기·수류탄·화염폭탄 빼고 모든 총은 쏜 틱에 바로 맞고 빛줄기를 남긴다', async () => {
+  const { HITSCAN_SPEED } = await import('../src/game/config.js');
+  for (const id of ['rpg', 'flamethrower', 'energyrpg', 'grenadelauncher', 'stunlauncher', 'grenade', 'firebomb']) assert.ok(!WEAPONS[id].hitscan, `${id} 날아감`);
+  for (const id of ['rifle', 'pistol', 'dual', 'sniper', 'smg', 'shotgun', 'gatling', 'energyrifle', 'crossbow', 'throwknives', 'twinkatana', 'lmg', 'dmr', 'revolver', 'machinepistol', 'pumpshotgun', 'rknife']) {
+    assert.ok(WEAPONS[id].hitscan && WEAPONS[id].speed === HITSCAN_SPEED, `${id} 히트스캔`);
+  }
+  noSpread(() => withRule(MORPH, 'damage', 1e9, () => {
+    const { match, inputs, P2 } = playing({ weapon: 'sniper' });
+    P2.y = P2.previousY = -3000; // 아주 멀리(경기장 밖 끝 쪽)
+    match.bounds = { minX: -5000, maxX: 5000, minY: -5000, maxY: 5000 };
+    match.wide = true;
+    inputs.P1.aim = UP;
+    inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
+    const ev = step(match, inputs);
+    assert.ok(ev.some((e) => e.type === 'hit' && e.victimId === 'P2'), '쏜 틱에 바로 맞음');
+    const tr = ev.find((e) => e.type === 'tracer');
+    assert.ok(tr && Math.abs(tr.y2 - P2.y) < 60, '맞은 자리까지 빛줄기');
+    assert.equal(match.projectiles.length, 0, '날아가는 탄이 남지 않음');
+  }));
+});
+
+test('바닥의 고저차: 스테이지 빈 바닥에 완만한 언덕이 있고, 걸어서 오르내린다(벽처럼 막지 않음)', async () => {
+  const { buildExtras } = await import('../src/game/maps.js');
+  const { groundAt } = await import('../src/game/terrain.js');
+  for (const id of ['wide', 'fortress', 'cloud']) assert.ok(buildExtras(id).highs.filter((h) => h.hill).length >= 10, `${id} 언덕`);
+  for (const kind of ['tank', 'capture', 'dagger']) {
+    const { createRankedMatch } = await import('../src/game/ranked.js');
+    assert.ok(createRankedMatch(kind, {}, { seed: 1 }).highs.some((h) => h.hill), `랭크전 ${kind} 언덕`);
+  }
+  const { match, inputs, P1 } = playing();
+  const hill = { id: 'h', x: P1.x, y: P1.y - 400, w: 400, h: 400, height: 100, hill: true };
+  match.highs = [hill];
+  const y0 = P1.y;
+  inputs.P1.moveY = -1;
+  // 꼭대기(가운데 평평한 곳)까지 걸어 오른다
+  for (let i = 0; i < 600 && P1.y > hill.y + 20; i++) step(match, inputs);
+  assert.ok(Math.abs(P1.z - hill.height) < 2, `걸어서 꼭대기 ${P1.z}`);
+  assert.ok(y0 - P1.y > 300, '막히지 않고 올라감');
+  run(match, inputs, 0.8);
+  assert.ok(P1.y < hill.y - hill.h / 2 && P1.z === 0, '반대편으로 걸어 내려감');
 });

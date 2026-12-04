@@ -9,6 +9,7 @@
  */
 
 import { WEAPONS, PRIMARY_IDS, FREE_WEAPONS, UNLOCK_PRICE } from './config.js';
+import { ACCOUNTS } from './rank.js';
 
 export const GRADES = [
   { id: 'common', name: '일반', color: '#A7ADB7', weight: 60 },
@@ -315,6 +316,23 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
   }
   load();
   const byId = (id) => state.items.find((i) => i.id === id) ?? null;
+  /** 이 기기의 모든 계정(1~4)이 산 전설 무기·해금한 무기(다른 계정 것도 함께 쓴다). 저장이 바뀔 때마다 다시 읽는다 */
+  let sharedCache = null, sharedVersion = -1;
+  function sharedOwned() {
+    if (sharedCache && sharedVersion === version) return sharedCache;
+    const owned = new Set(), unlocked = new Set();
+    for (const n of ACCOUNTS) {
+      let saved = null;
+      try { saved = JSON.parse(storage.getItem(accountKey(KEY, n))); } catch { /* 깨진 저장은 건너뜀 */ }
+      for (const id of Array.isArray(saved?.owned) ? saved.owned : []) if (SHOP_BY_ID[id]?.unlocks) owned.add(id);
+      for (const id of Array.isArray(saved?.unlocked) ? saved.unlocked : []) unlocked.add(id);
+    }
+    for (const id of state.owned) if (SHOP_BY_ID[id]?.unlocks) owned.add(id);
+    for (const id of state.unlocked) unlocked.add(id);
+    sharedCache = { owned, unlocked };
+    sharedVersion = version;
+    return sharedCache;
+  }
   return {
     /** 계정 바꾸기: 그 계정의 배낭·코인·산 무기를 읽는다(다른 계정에는 영향 없음). 구독한 화면은 새 계정으로 다시 그린다 */
     useAccount(n) {
@@ -360,7 +378,7 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
     /** 코인을 내고 해금한 주무기 id 목록 */
     get unlocked() { return state.unlocked; },
     /** 그 주무기를 해금할 수 있는지(아직 안 했고 코인이 UNLOCK_PRICE 이상) */
-    canUnlock(weaponId) { return needsUnlock(weaponId) && !state.unlocked.includes(weaponId) && state.coins >= UNLOCK_PRICE; },
+    canUnlock(weaponId) { return needsUnlock(weaponId) && !this.ownsWeapon(weaponId) && state.coins >= UNLOCK_PRICE; },
     /** 주무기 해금: UNLOCK_PRICE코인을 내면 그 무기를 영구히 쓸 수 있다. 됐으면 true */
     unlockWeapon(weaponId) {
       if (!this.canUnlock(weaponId)) return false;
@@ -372,13 +390,20 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
     /** 상점에서 산 총기 스킨 id 목록 */
     get owned() { return state.owned; },
     owns(shopId) { return state.owned.includes(shopId); },
-    canBuy(shopId) { const g = SHOP_BY_ID[shopId]; return !!g && g.kind !== 'gacha' && !this.owns(shopId) && state.coins >= g.price; },
+    canBuy(shopId) { const g = SHOP_BY_ID[shopId]; return !!g && g.kind !== 'gacha' && !this.owns(shopId) && !(g.unlocks && this.ownsWeapon(g.unlocks)) && state.coins >= g.price; },
     /** 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 사거나 뽑기에서 얻었을 때만, 해금 무기는 10코인을 냈을 때만, 나머지는 언제나 */
+    /**
+     * 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 사거나 뽑기에서 얻었을 때만, 해금 무기는 10코인을 냈을 때만, 나머지는 언제나.
+     * 산·해금한 총은 이 기기의 다른 계정(1~4)에서도 함께 쓴다(코인·총기 스킨은 계정마다 따로).
+     */
     ownsWeapon(weaponId) {
       const g = legendFor(weaponId);
-      if (g) return this.owns(g.id);
-      return !needsUnlock(weaponId) || state.unlocked.includes(weaponId);
+      const shared = sharedOwned();
+      if (g) return this.owns(g.id) || shared.owned.has(g.id);
+      return !needsUnlock(weaponId) || state.unlocked.includes(weaponId) || shared.unlocked.has(weaponId);
     },
+    /** 전설 무기를 이미 가졌는지(이 계정이든 다른 계정이 샀든) */
+    ownsLegend(shopId) { const g = SHOP_BY_ID[shopId]; return this.owns(shopId) || (!!g?.unlocks && this.ownsWeapon(g.unlocks)); },
     /** 그 캐릭터를 고를 수 있는지: 상점 탈것(shop)이면 샀을 때만 */
     ownsCharacter(character) { return !character?.shop || this.owns(character.shop); },
     /**

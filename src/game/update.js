@@ -4,7 +4,7 @@ import {
   SKY_ALT, BODY_RADIUS,
 } from './config.js';
 import { segmentCircleTime, segmentRectTime } from './collision.js';
-import { highAt, groundAt, structureHit, lineBlocked } from './terrain.js';
+import { highAt, groundAt, structureHit, lineBlocked, isSlope } from './terrain.js';
 
 export { highAt, groundAt };
 import { between, createRng } from './state.js';
@@ -97,6 +97,8 @@ export function spawnProjectile(match, player, aim, weaponId = player.weapon, { 
     ...(weapon.fire ? { fire: weapon.fire } : {}),
     ...(weapon.flash ? { flash: weapon.flash } : {}),
     ...(weapon.warp ? { warp: true } : {}),
+    // 탄속 무한(히트스캔): 한 틱 만에 맵 끝까지 간다. 지나간 선분은 빛줄기(tracer)로 그린다
+    ...(weapon.hitscan ? { hitscan: true } : {}),
     ...(weapon.bounces > 0 ? { bounces: weapon.bounces } : {}),
     // 초승달 검기(쌍 카타나): 명중 판정이 넓고(hitRadius) 적을 꿰뚫는다(hits: 이미 벤 사람)
     ...(weapon.wave ? { hitRadius: weapon.wave.radius, pierce: true, hits: [] } : {}),
@@ -353,7 +355,8 @@ function bounceOffWalls(b, walls) {
     if (b.bounces <= 0) break;
     if (b[axis] < lo || b[axis] > hi) {
       const edge = b[axis] < lo ? lo : hi;
-      b[axis] = 2 * edge - b[axis];
+      // 아주 빠른 탄(히트스캔)이 경기장 너비보다 더 나갔으면 벽 자리에 둔다(다음 틱에 되돌아 날아간다)
+      b[axis] = Math.max(lo, Math.min(hi, 2 * edge - b[axis]));
       b[v] = -b[v];
       b.bounces--;
       b.bounced = (b.bounced ?? 0) + 1;
@@ -1070,7 +1073,7 @@ export const clampY = (team, y) => Math.min(MAX_Y, Math.max(MIN_Y, y));
 function rampAt(match, x, y) {
   let h = 0;
   for (const g of match.highs ?? []) {
-    if (!g.ramp || !(Math.abs(x - g.x) < g.w / 2 - 0.01 && Math.abs(y - g.y) < g.h / 2 - 0.01)) continue;
+    if (!isSlope(g) || !(Math.abs(x - g.x) < g.w / 2 - 0.01 && Math.abs(y - g.y) < g.h / 2 - 0.01)) continue;
     h = Math.max(h, highAt(g, x, y));
   }
   return h;
@@ -1095,7 +1098,7 @@ export function move(match, p, ax, ay, dt, speed = p.speed) {
   const walls = [
     ...(match.covers ?? []).filter((c) => c.hp > 0 && z < coverBase(match, c) + COVER_HEIGHT - 2 && z + 150 > coverBase(match, c)).map((c) => ({ c, pad: p.radius * 0.6 })),
     // 고지대 옆면: 가장자리 안쪽으로 발 중심이 들어가면 막음(그 위에 서면 바닥이 높아짐). 다리는 밑으로 지나가고, 오르막길은 아래에서 따로 본다
-    ...(match.highs ?? []).filter((g) => !g.bridge && !g.ramp && z < g.height - JUMP.step).map((g) => ({ c: g, pad: 0 })),
+    ...(match.highs ?? []).filter((g) => !g.bridge && !isSlope(g) && z < g.height - JUMP.step).map((g) => ({ c: g, pad: 0 })),
   ];
   for (const { c, pad } of walls) {
     const hw = c.w / 2 + pad, hh = c.h / 2 + pad;
@@ -1106,15 +1109,23 @@ export function move(match, p, ax, ay, dt, speed = p.speed) {
     if (px < py) x = c.x + Math.sign(dx || ax || 1) * hw;
     else y = cy(c.y + Math.sign(dy || ay || 1) * hh);
   }
-  // 오르막길: 비탈을 따라서는 걸어 오르지만, 옆에서 높은 곳으로 들어가려면 막힌다(한 축씩 되돌려 미끄러지듯)
-  if (rampAt(match, x, y) > z + JUMP.step) {
-    if (rampAt(match, x, p.y) <= z + JUMP.step) y = p.y;
-    else if (rampAt(match, p.x, y) <= z + JUMP.step) x = p.x;
+  // 오르막길·언덕: 비탈을 따라서는 걸어 오르지만, 옆에서 높은 곳으로 들어가려면 막힌다(한 축씩 되돌려 미끄러지듯).
+  // 한 틱에 오를 수 있는 높이는 움직인 거리에 비례한다(빨리 걸어도 같은 비탈을 오른다)
+  const climb = climbFor(Math.hypot(x - p.x, y - p.y));
+  if (rampAt(match, x, y) > z + climb) {
+    if (rampAt(match, x, p.y) <= z + climb) y = p.y;
+    else if (rampAt(match, p.x, y) <= z + climb) x = p.x;
     else { x = p.x; y = p.y; }
   }
   p.x = Math.min(B.maxX, Math.max(B.minX, x));
   p.y = y;
 }
+
+/**
+ * 한 틱에 걸어서 오르내릴 수 있는 높이: 턱 높이(JUMP.step)이되, 한 틱에 CLIMB_RUN보다 많이 움직였으면 그 비율만큼 더(비탈 기울기 1.2까지).
+ */
+const CLIMB_RUN = 15;
+const climbFor = (moved) => JUMP.step * Math.max(1, moved / CLIMB_RUN);
 
 /** (x, y)를 밟는 점프 패드(없으면 null) */
 export function padAt(match, x, y, ground = 0) {
@@ -1166,10 +1177,12 @@ function updateEvadeCharges(p, dt) {
 export function updateJump(match, p, jump, dt, events, held = false) {
   p.z ??= 0; p.vz ??= 0;
   let ground = groundAt(match, p.x, p.y, p.z);
+  // 이번 틱에 걸어서 오르내릴 수 있는 높이(빨리 걸을수록 비탈에서 한 틱에 더 오르내린다)
+  const climb = climbFor(Math.hypot(p.x - (p.previousX ?? p.x), p.y - (p.previousY ?? p.y)));
   // 막혀야 할 높은 단 위에 밀려 들어간 경우(가장자리 계산 오차)에는 순간 이동하지 않는다
-  if (ground > p.z + JUMP.step && p.vz <= 0 && p.z <= 0.5) ground = 0;
+  if (ground > p.z + climb && p.vz <= 0 && p.z <= 0.5) ground = 0;
   // 오르막길을 걸어 내려갈 때처럼 바닥이 조금 낮아졌으면 떨어지지 않고 그대로 붙어 걷는다
-  if (p.vz === 0 && p.z > ground && p.z - ground <= JUMP.step) p.z = ground;
+  if (p.vz === 0 && p.z > ground && p.z - ground <= climb) p.z = ground;
   const onGround = p.z <= ground + 0.5 && p.vz <= 0;
   // 점프 패드: 바닥(패드가 놓인 높이)에서 밟으면 매우 높이 튀어 오른다(마비·감전 중에도 튕겨 오른다)
   const pad = onGround && p.alive && !p.dash && !p.plane ? padAt(match, p.x, p.y, ground) : null;
@@ -1418,6 +1431,7 @@ export function step(match, inputs, dt = TICK) {
   const sky = match.story?.stage === 'sky';
   for (const b of match.projectiles) {
     b.previousX = b.x; b.previousY = b.y; b.previousZ = b.z ?? 0;
+    if (b.hitscan) { b.trace = { x: b.x, y: b.y, z: b.z ?? 0 }; b.traceEnd = null; }
     // 원을 그리며 돌다가 적에게 가는 미사일(강습 건쉽): 도는 동안·멈춘 동안은 유도하지 않는다
     if (b.pattern) flyPattern(match, b, dt, events);
     if (b.homing && (!b.pattern || b.pattern.phase === 'home')) steer(match, b, b.homing.turnRate, dt);
@@ -1467,6 +1481,7 @@ export function step(match, inputs, dt = TICK) {
     const x = b.previousX + (b.x - b.previousX) * t;
     const y = b.previousY + (b.y - b.previousY) * t;
     const z = b.previousZ + ((b.z ?? 0) - b.previousZ) * t;
+    if (b.hitscan && !pass) b.traceEnd = { x, y, z };
     // 튕기는 탄(에너지 돌격소총)이 구조물·바닥에 닿으면 그 면에서 반사돼 계속 날아간다
     if (wall && b.bounces > 0) {
       bounceOffWall(b, wall.axis, x, y, z);
@@ -1501,6 +1516,23 @@ export function step(match, inputs, dt = TICK) {
   for (const b of match.projectiles) {
     if (removed.has(b) || !(b.bounces > 0)) continue;
     if (bounceOffWalls(b, wallsOf(match))) events.push({ type: 'bounce', x: b.x, y: b.y, weapon: b.weapon });
+  }
+
+  // 히트스캔 탄이 이번 틱에 지나간 길: 처음 닿은 자리(없으면 경기장 끝)까지 빛줄기
+  for (const b of match.projectiles) {
+    if (!b.hitscan || !b.trace) continue;
+    const f = fieldOf(match);
+    let end = b.traceEnd;
+    if (!end) {
+      // 경기장 밖으로 나간 탄: 경기장 끝에서 자른다
+      const dx = b.x - b.trace.x, dy = b.y - b.trace.y;
+      let t = 1;
+      if (dx) t = Math.min(t, Math.max(0, ((dx > 0 ? f.x1 : f.x0) - b.trace.x) / dx));
+      if (dy) t = Math.min(t, Math.max(0, ((dy > 0 ? f.y1 : f.y0) - b.trace.y) / dy));
+      end = { x: b.trace.x + dx * t, y: b.trace.y + dy * t, z: b.trace.z + ((b.z ?? 0) - b.trace.z) * t };
+    }
+    events.push({ type: 'tracer', weapon: b.weapon, ownerId: b.ownerId, x1: b.trace.x, y1: b.trace.y, z1: b.trace.z, x2: end.x, y2: end.y, z2: end.z });
+    b.trace = null;
   }
 
   // 빗나간 RPG·전투기 미사일은 경로 끝에서 터져 주변에 폭발 피해를 준다.

@@ -1,6 +1,7 @@
 import {
-  ARENA_WIDTH, ARENA_HEIGHT, FIELD, JUMP, COVER, PAD, HIGHS, WIDE_HIGHS, WIDE_COVERS, FORTRESS_HIGHS, FORTRESS_COVERS, FORTRESS_PADS,
+  ARENA_WIDTH, ARENA_HEIGHT, FIELD, JUMP, COVER, PAD, HIGHS, WIDE_HIGHS, WIDE_COVERS, FORTRESS_HIGHS, FORTRESS_COVERS, FORTRESS_PADS, COVERS, RAIL_Y,
 } from './config.js';
+import { hillHeight } from './terrain.js';
 
 /**
  * 거대한 경기장(2인 대결의 넓은 옥상·고공 요새, 스토리 모드 모든 스테이지).
@@ -8,8 +9,10 @@ import {
  * 그 둘레를 스테이지 분위기에 맞는 거대한 건축물·고지대·다리·오르막길·점프 패드·엄폐물로 채운다.
  * 배치는 경기장 가운데(800, 500)를 기준으로 점대칭이라 양 팀이 공평하고, 스테이지마다 늘 같은 배치다(고정 시드).
  */
-// 넓이: 원래의 10배였던 것을 절반으로 줄여 5배(가로·세로 각 √5배)
-export const MAP_AREA = 5;
+// 넓이: 원래의 10배였던 것을 절반으로 줄여 5배, 다시 3배로 키워 15배(가로·세로 각 √15배)
+export const MAP_AREA = 15;
+/** 건축물·엄폐물·언덕 수 배율: 넓이 5배일 때 정한 수에 넓어진 만큼(3배) 곱한다 */
+const DENSITY = MAP_AREA / 5;
 export const MAP_SCALE = Math.sqrt(MAP_AREA);
 const CX = ARENA_WIDTH / 2, CY = ARENA_HEIGHT / 2;
 
@@ -77,8 +80,8 @@ const MAPS = {
   fortress: { bounds: BIG_FIELD, keep: [pad(FIELD, 150)], theme: 'roof', count: 15, covers: 20, seed: 23 },
   corridor: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], theme: 'hall', count: 8, covers: 8, seed: 37, ceiling: HALL_CEILING, gap: 50, size: 0.5 },
   sky: { bounds: STAGE_FIELD, keep: [arenaKeep(250)], theme: 'sky', count: 0, covers: 4, seed: 41 },
-  road: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[380, 160]], theme: 'convoy', count: 8, covers: 8, seed: 53, gap: 50, size: 0.5 },
-  bridge: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[CY, 260]], theme: 'bridge', count: 8, covers: 8, seed: 67, gap: 50, size: 0.5 },
+  road: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[380, 160]], theme: 'convoy', count: 8, covers: 8, hills: 0, seed: 53, gap: 50, size: 0.5 },
+  bridge: { bounds: STAGE_FIELD, keep: [arenaKeep(120)], lanes: [[CY, 260]], theme: 'bridge', count: 8, covers: 8, hills: 0, seed: 67, gap: 50, size: 0.5 },
   // 구름 위 하얀 섬(2인 대결·연속 플레이): 가운데 시작 자리만 비우고 섬 전체를 하얀 블록 건축물로 빽빽하게
   cloud: { bounds: BIG_FIELD, keep: [arenaKeep(60), ...CLOUD_KEEP()], theme: 'cloud', count: 23, covers: 23, seed: 89, gap: 90 },
 };
@@ -242,7 +245,8 @@ export function buildExtras(id) {
     || !inside(r, B, 90);
   const theme = THEMES[cfg.theme];
   let made = 0;
-  for (let tries = 0; theme && made < cfg.count && tries < cfg.count * 60; tries++) {
+  const count = Math.round(cfg.count * DENSITY);
+  for (let tries = 0; theme && made < count && tries < count * 60; tries++) {
     // 처음에는 종류마다 하나씩(탑·계단식 탑·높은 다리·오르막길·무리가 모두 나오게), 그다음은 비율대로 무작위
     const kinds = [...new Set(theme.mix)];
     const kind = made < kinds.length ? kinds[made] : theme.mix[Math.floor(rng() * theme.mix.length)];
@@ -261,10 +265,33 @@ export function buildExtras(id) {
     }
     made++;
   }
+  // 바닥의 고저차: 빈 바닥에 완만한 언덕(사각뿔대, 어느 쪽에서든 걸어 오름)을 점대칭 쌍으로. 하늘은 바닥이 없어 빼고
+  const big = cfg.bounds === BIG_FIELD;
+  const hillCount = Math.round((cfg.hills ?? (cfg.theme === 'sky' ? 0 : big ? 14 : 5)) * DENSITY);
+  const hillSize = big ? [520, 1000] : [260, 460];
+  let hills = 0;
+  for (let tries = 0; hills < hillCount && tries < hillCount * 80; tries++) {
+    const g = {
+      x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)),
+      w: roundTo(span(rng, ...hillSize)), h: roundTo(span(rng, ...hillSize)), height: roundTo(span(rng, 40, 150)), hill: true,
+      ...(cfg.theme === 'cloud' ? { style: 'white' } : {}),
+    };
+    g.height = hillHeight(g.w, g.h, g.height);
+    const r = rectOf(g);
+    // 가운데 예약 자리(원래 배치)에도 놓되, 원래 고지대·엄폐물·시작 줄과 둘레 건물은 피한다
+    const taken = [...out.highs.map(rectOf), ...out.covers.map(rectOf), ...HIGHS.map(rectOf), ...COVERS.map(rectOf), ...(id === 'corridor' ? CORRIDOR_CORE.map(rectOf) : []),
+      ...(id === 'cloud' ? CLOUD_KEEP() : []), ...(big ? cfg.keep : []), ...Object.values(RAIL_Y).map((y) => ({ minX: 0, maxX: ARENA_WIDTH, minY: y - 140, maxY: y + 140 }))];
+    if (!inside(r, B, 100) || taken.some((u) => overlaps(r, u, 60)) || overlaps(r, mirrorRect(r), 60)
+      || out.pads.some((p) => overlaps(r, rectOf({ x: p.x, y: p.y, w: PAD.r * 2, h: PAD.r * 2 }), 40))
+      || (cfg.lanes ?? []).some(([y, half]) => r.minY < y + half && r.maxY > y - half)) continue;
+    out.highs.push({ ...g, id: `${id}-hill${hills}a` }, { ...g, x: 2 * CX - g.x, y: 2 * CY - g.y, id: `${id}-hill${hills}b` });
+    hills++;
+  }
   // 덧놓는 엄폐물(점대칭 쌍): 건축물과 떨어진 빈 자리에
   const solids = () => [...used, ...out.highs.map(rectOf), ...out.covers.map(rectOf)];
   let covers = 0;
-  for (let tries = 0; covers < cfg.covers && tries < cfg.covers * 60; tries++) {
+  const coverCount = Math.round(cfg.covers * DENSITY);
+  for (let tries = 0; covers < coverCount && tries < coverCount * 60; tries++) {
     const long = rng() < 0.5;
     const c = { x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)), w: long ? 200 : 44, h: long ? 44 : 200 };
     if (cfg.theme === 'sky') { c.w = 140; c.h = 140; c.kind = 'balloon'; }

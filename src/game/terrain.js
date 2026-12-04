@@ -8,8 +8,21 @@ import { JUMP } from './config.js';
 /** 다리 상판 두께: 다리 밑으로는 지나가지만 상판(위 BRIDGE_THICK)은 탄을 막는다 */
 export const BRIDGE_THICK = 30;
 
-/** 고지대 g의 (x, y) 자리 높이. 오르막길(ramp)은 축을 따라 0에서 height까지 오른다 */
+/**
+ * 언덕(hill): 바닥의 고저차. 가운데 평평한 꼭대기(HILL_TOP 비율)에서 네 옆으로 완만하게 내려가는 사각뿔대라 어느 쪽에서든 걸어 오른다.
+ */
+export const HILL_TOP = 0.45;
+/** 걸어서 오르내리는 비탈(오르막길·언덕)인지: 벽처럼 막지 않고, 탄은 비탈 높이를 짚어 본다 */
+export const isSlope = (g) => !!(g.ramp || g.hill);
+/** 걸어 오를 수 있게 언덕 높이를 크기에 맞춰 자른다(비탈 기울기 1 이하) */
+export const hillHeight = (w, h, height) => Math.min(height, Math.floor(((1 - HILL_TOP) * Math.min(w, h)) / 2));
+
+/** 고지대 g의 (x, y) 자리 높이. 오르막길(ramp)은 축을 따라 0에서 height까지 오르고, 언덕(hill)은 가장자리에서 꼭대기로 오른다 */
 export function highAt(g, x, y) {
+  if (g.hill) {
+    const k = Math.max(Math.abs(x - g.x) / (g.w / 2), Math.abs(y - g.y) / (g.h / 2));
+    return k <= HILL_TOP ? g.height : g.height * Math.max(0, (1 - k) / (1 - HILL_TOP));
+  }
   if (!g.ramp) return g.height;
   const along = g.ramp.axis === 'x' ? (x - g.x) / g.w : (y - g.y) / g.h; // -0.5 ~ 0.5
   return g.height * Math.max(0, Math.min(1, 0.5 + along * g.ramp.dir));
@@ -64,9 +77,9 @@ export function structureHit(match, x0, y0, h0, x1, y1, h1, { floor = true } = {
   for (const g of match.highs ?? []) {
     const hw = g.w / 2, hd = g.h / 2;
     if (maxX < g.x - hw || minX > g.x + hw || maxY < g.y - hd || minY > g.y + hd) continue;
-    if (g.ramp) {
-      // 비탈: 선분을 짚어 가며 비탈 높이보다 낮아진 첫 점
-      const n = 10;
+    if (isSlope(g)) {
+      // 비탈(오르막길·언덕): 선분을 짚어 가며 비탈 높이보다 낮아진 첫 점(긴 선분은 더 촘촘히)
+      const n = Math.min(80, Math.max(10, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / Math.max(40, Math.min(hw, hd) / 4))));
       for (let i = 0; i <= n; i++) {
         const t = i / n;
         const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, h = h0 + (h1 - h0) * t;

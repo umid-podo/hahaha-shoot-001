@@ -144,11 +144,11 @@ test('고공 요새: 넓은 맵 크기에 매우 높은 고지대 2개·잇는 �
   assert.deepEqual(Object.keys(MAPS), ['wide', 'fortress', 'cloud']);
   const { match } = playing('rifle', { map: 'fortress' });
   assert.equal(match.map, 'fortress');
-  // 원래 넓은 맵(FIELD)을 가운데 두고 넓이 5배로 넓혔다
+  // 원래 넓은 맵(FIELD)을 가운데 두고 넓이 15배로 넓혔다
   assert.deepEqual(match.bounds, BIG_FIELD);
   assert.ok(BIG_FIELD.minX < FIELD.minX && BIG_FIELD.maxX > FIELD.maxX && BIG_FIELD.minY < FIELD.minY && BIG_FIELD.maxY > FIELD.maxY);
   const area = (b) => (b.maxX - b.minX) * (b.maxY - b.minY);
-  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 5) < 0.2, '넓이 5배');
+  assert.ok(Math.abs(area(BIG_FIELD) / area(FIELD) - 15) < 0.4, '넓이 15배');
   const forts = match.highs.filter((h) => h.kind === 'fortress');
   assert.equal(forts.length, 2);
   assert.ok(forts.every((h) => h.height === FORTRESS_HEIGHT && h.height >= 300), '매우 높음');
@@ -281,7 +281,7 @@ test('랭크: 7등급 × 30레벨, 이기면 1레벨, 30레벨이면 20코인과
   assert.deepEqual(normalizeRank({ tier: 99, level: -3 }), { tier: TIERS.length - 1, level: 1, wins: 0 });
 });
 
-test('계정: 계정마다 코인·배낭·산 무기가 따로, 계정 1은 예전 저장 그대로', () => {
+test('계정: 계정마다 코인·배낭이 따로(산 총은 모든 계정이 함께 씀), 계정 1은 예전 저장 그대로', () => {
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   mem.set('haha2.mods.v1', JSON.stringify({ items: [], coins: 77, starter: 100, owned: [] }));
@@ -293,7 +293,9 @@ test('계정: 계정마다 코인·배낭·산 무기가 따로, 계정 1은 예
   assert.ok(store.buy('legend-energyrpg').length === 0 && store.ownsWeapon('energyrpg'));
   store.useAccount(1);
   assert.equal(store.coins, 77, '계정 1은 그대로');
-  assert.equal(store.ownsWeapon('energyrpg'), false, '다른 계정에서 산 무기는 없음');
+  assert.equal(store.ownsWeapon('energyrpg'), true, '다른 계정에서 산 총도 함께 쓴다');
+  assert.equal(store.owns('legend-energyrpg'), false, '산 기록은 그 계정에만');
+  assert.equal(store.canBuy('legend-energyrpg'), false, '이미 쓸 수 있으니 다시 사지 않음');
   store.useAccount(2);
   assert.equal(store.coins, 0);
   assert.ok(store.ownsWeapon('energyrpg'));
