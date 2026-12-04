@@ -2613,12 +2613,6 @@ export function createWorld3D(canvas, wrap, assets) {
         if (e.type === 'bandage') label('붕대 감는 중…', e.x, e.y, 230, '#FFFFFF', e.time ?? 1.4, 24);
         if (e.type === 'heal' && e.amount > 0) label(`+${e.amount}`, e.x, e.y, 250, '#4CD964', 1, 34);
         if (e.type === 'headshot') label('헤드샷!', e.x, e.y, (e.h ?? h) + 120, '#FFD21F', 0.8, 34);
-        // 강습 건쉽 변신·변신 풀림: 번쩍이는 고리와 연기
-        if (e.type === 'morph' || e.type === 'unmorph') {
-          addEffect('ring', { x: e.x, y: e.y, h: e.h ?? 0, color: e.type === 'morph' ? '#5FEFFF' : '#FFFFFF' });
-          for (let i = 0; i < 4; i++) addEffect('smoke', { x: e.x + (i - 1.5) * 40, y: e.y, h: (e.h ?? 0) + 60, big: true });
-          label(e.type === 'morph' ? '강습 건쉽 변신!' : '변신 풀림', e.x, e.y, (e.h ?? 0) + 220, e.type === 'morph' ? '#5FEFFF' : '#FFFFFF', 1, 34);
-        }
         if (e.type === 'slash') addEffect('slash', { x: e.x, y: e.y, h: e.h, aim: e.aim, range: e.range, arc: e.arc });
         if (e.type === 'shield-hit') {
           const p = lastMatch?.players.find((q) => q.id === e.playerId);

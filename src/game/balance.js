@@ -1,4 +1,4 @@
-import { WEAPONS, CHARACTERS, JET, TANK, SHIP, DRIVE, COVER, RULES, TURRET, SKY, KATA, MORPH, PRIMARY_IDS, SECONDARY_IDS } from './config.js';
+import { WEAPONS, CHARACTERS, JET, TANK, SHIP, DRIVE, COVER, RULES, TURRET, SKY, KATA, PRIMARY_IDS, SECONDARY_IDS } from './config.js';
 
 /**
  * 밸런스 메뉴에서 조정하는 수치 목록. 값은 config.js의 객체(WEAPONS·CHARACTERS·JET·COVER·RULES)를 그 자리에서 바꾸므로
@@ -17,7 +17,6 @@ const ROOT = {
   turret: TURRET,
   kata: KATA,
   sky: SKY,
-  morph: MORPH,
 };
 
 const SEC = '초';
@@ -281,8 +280,6 @@ export const SECTIONS = [
       param('공통', '탄환 수명', ['rules', 'bulletLife'], { min: 0.2, max: 10, step: 0.1, unit: SEC }),
       param('공통', '탄퍼짐 정도(%, 0이면 탄퍼짐 없음)', ['rules', 'spreadScale'], { max: 500, step: 5, unit: '%' }),
       param('공통', '헤드샷 추가 피해(저격총은 즉사)', ['rules', 'headshotBonus'], { max: 1000 }),
-      param('강습 건쉽 변신', '변신까지 줄 피해', ['morph', 'damage'], { min: 1, max: 10000, step: 10 }),
-      param('강습 건쉽 변신', '변신 시간', ['morph', 'time'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
     ],
   },
 ];

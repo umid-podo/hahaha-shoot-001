@@ -222,8 +222,6 @@ export const attacking = (match, p) => match.ranked?.attack === p.team;
 export function rankedDamage(match, attacker, victim, dealt, events) {
   const r = match.ranked;
   if (r?.kind !== 'tank' || !attacker || attacker.team !== r.attack || victim.team !== r.defense || !(dealt > 0)) return;
-  // 강습 건쉽으로 변신한 동안 깎인 체력(건쉽 체력)은 수비팀 체력이 아니라 세지 않는다
-  if (victim.morph) return;
   const cfg = RANKED.tank;
   if (r.earned >= cfg.earned) return;
   r.damagePool += dealt;

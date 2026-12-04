@@ -48,7 +48,7 @@ export const COVER_HEIGHT = 84;
  * 공중에서도 쓸 수 있다(공중에서는 그 방향으로 쭉 미끄러지듯 날아간다). 미끄러지는 동안 받는 피해는 taken배(30% 덜 받음).
  * charges번 연달아 쓸 수 있고, 마지막 슬라이딩이 끝나고 cooldown초가 지나면 다시 charges번으로 채워진다.
  */
-export const EVADE = { speed: 3000, time: 0.45, charges: 2, cooldown: 0.6, taken: 0.7 }; // 걷는 속도에 맞춰(초당 1200의 2.5배)
+export const EVADE = { speed: 2500, time: 0.45, charges: 2, cooldown: 0.6, taken: 0.7 }; // 걷는 속도에 맞춰(초당 1000의 2.5배)
 /**
  * 넓은 맵(2인 대결·자유 대전): 원래 옥상 경기장(1600×1000)을 가운데에 두고 사방으로 크게 넓힌 건물 옥상(5000×4000, 원래의 12.5배).
  * 시작 자리는 원래대로 가운데 근처이고, 둘레로 엄폐물·고지대·컨테이너·계단식 탑이 흩어져 있다. 스토리 모드는 원래 크기.
@@ -154,7 +154,7 @@ export const ARENA_BOUNDS = { minX: MIN_X, maxX: MAX_X, minY: MIN_Y, maxY: MAX_Y
  * 이동 속도 배율: 플레이어·요원 모두 원래(초당 300)의 4배였던 것을 1.5배 줄여 4/1.5배(초당 800), 다시 절반으로 줄여 4/3배(초당 400),
  * 다시 1.5배 늘려 2배(초당 600)
  */
-export const SPEED_SCALE = 4; // 다시 1.5배(초당 900), 다시 2배(초당 1800), 다시 1.5배 낮춰 초당 1200
+export const SPEED_SCALE = 10 / 3; // 다시 1.5배(초당 900), 다시 2배(초당 1800), 다시 1.5배 낮춰(초당 1200), 조금 줄여 초당 1000
 export const MAX_SPEED = 300 * SPEED_SCALE;
 export const BODY_RADIUS = 30;
 export const SPRITE_SIZE = 128;
@@ -570,7 +570,7 @@ export const CHARACTERS = [
     image: 'assets/characters/deathstar.svg',
   },
   /**
-   * 강습 건쉽: 캐릭터 선택에는 없다(hidden). 상대에게 피해를 100 줄 때마다 5초 동안 이 건쉽으로 변신한다(MORPH). 체력이 매우 높고,
+   * 강습 건쉽: 캐릭터 선택에는 없다(hidden). 스토리 공중전(3스테이지 하늘)에서 라이트닝 대신 고를 수 있다. 체력이 매우 높고,
    * 주무기는 계속 쏘는 미사일 5연발, 보조무기는 유도미사일로 고정(loadout), 아이템은 수류탄 대신 게틀링(item, 누르고 있는 동안 연사).
    * flier: 스테이지 위를 날아다니며 고도를 올리고 내린다(점프키 위로, 회피키 아래로). 1인칭 대신 뒤에서 보는 3인칭 화면.
    * 사지 않아도 스토리 공중전(3스테이지 하늘)에서는 라이트닝 대신 탈 수 있다(skyCraft).
@@ -581,12 +581,6 @@ export const CHARACTERS = [
     maxHp: 3000, radius: 80, speed: MAX_SPEED * 1.2, image: 'assets/characters/assault-gunship.svg',
   },
 ];
-
-/**
- * 강습 건쉽 변신: 상대에게 준 피해가 damage만큼 쌓일 때마다 time초 동안 강습 건쉽(체력 3000, 미사일 5연발·유도미사일·게틀링, 비행)으로 바뀌었다가
- * 시간이 지나면(또는 건쉽 체력이 다 깎이면) 변신 전 캐릭터·무기·체력으로 돌아온다. 건쉽으로 준 피해는 쌓지 않는다.
- */
-export const MORPH = { damage: 100, time: 5 };
 
 /**
  * 전투기: 경기장 가운데 하늘 위를 가로로 지나간다. 높이 날기 때문에 양 팀 탄환은 전투기 밑으로 그냥 지나간다.
@@ -702,7 +696,7 @@ export const TURRETS = [
  */
 export const RANKED = {
   levels: 2, respawn: 5,
-  tank: { hp: 3000, radius: 330, speed: 120, interval: 1.5, range: 1700, damage: 20, missileSpeed: 1100, splash: { damage: 6, radius: 100 },
+  tank: { hp: 3000, radius: 330, speed: 100, interval: 1.5, range: 1700, damage: 20, missileSpeed: 1100, splash: { damage: 6, radius: 100 },
     hidden: 2, earned: 2, bombDamage: 300, needed: 4, pickup: 70, deposit: 180, sight: 650 },
   capture: { time: 180, win: 2, radius: 230, fill: 12, decay: 6 },
   dagger: { cooldown: 1 },
