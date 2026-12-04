@@ -992,14 +992,14 @@ test('단검 돌진 중(가고 돌아오는 동안)에는 무적: 탄·폭발이
   assert.ok(!match.projectiles.includes(b));
 });
 
-test('아크 트루퍼·제작자는 캐릭터에서 빠지고, 모두 원래(초당 300)의 3배 빠르기(초당 900)', () => {
+test('아크 트루퍼·제작자는 캐릭터에서 빠지고, 모두 원래(초당 300)의 6배 빠르기(초당 1800)', () => {
   assert.ok(!CHARACTERS.some((c) => c.id === 'arc-trooper' || c.id === 'creator'));
   const { match, inputs, P1 } = playing();
   P1.x = P1.previousX = 100;
   inputs.P1.moveAxis = 1;
   run(match, inputs, 0.25);
   assert.ok(Math.abs(P1.x - 100 - 300 * SPEED_SCALE * 0.25) < 8, `${P1.x - 100}`);
-  assert.equal(MAX_SPEED, 900, '600의 1.5배');
+  assert.equal(MAX_SPEED, 1800, '900의 2배');
 });
 
 test('지구방위팀 요원 코드네임 X·V·R·시리우스 K: 그림 속 무기(돌격소총·쌍권총·저격총·권총), 무기는 자유롭게 고름', () => {

@@ -1085,7 +1085,8 @@ test('AI 동료: 적을 조준해 싸우고, 사람이 모두 쓰러지면 동�
   const { match, inputs } = withAllies(1);
   const [P1, A1] = match.players;
   const brain = match.story.allyBrains[0];
-  for (let t = 0; t < 1; t += TICK) { updateAI(brain, match, inputs); step(match, inputs); }
+  // 빨라져서 1초면 적 곁까지 달려가므로 0.4초만
+  for (let t = 0; t < 0.4; t += TICK) { updateAI(brain, match, inputs); step(match, inputs); }
   assert.ok(inputs.A1.aim < 0, '동료는 위쪽(ISB) 적을 겨눔');
 
   // 동료가 요원을 쓰러뜨려도 건 카타는 사람 주인공이 한다

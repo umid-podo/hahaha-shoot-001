@@ -1594,7 +1594,8 @@ const span = (k, a, b) => ease((k - a) / (b - a));
 /** 장전 때 권총을 돌리는 바퀴 수(쌍권총 종류) */
 // 투척용 쌍수단검: 두 개 다 던지면 새 단검을 손가락에 걸고 뱅글뱅글 빠르게 세 바퀴 돌리며 다시 채운다
 // 쌍 카타나: 칼을 손 안에서 한 바퀴 휙 돌려 칼집에 '철컥' 끼웠다 뽑는다
-const SPIN_TURNS = { dual: 2, dualrpg: 2, energydual: 4, throwknives: 3, twinkatana: 1, baekya: 2 };
+// 쌍권총 종류(쌍권총·에너지 쌍권총·백야)는 장전 시간은 그대로 두고 2배 빠르게 돌린다(바퀴 수 2배)
+const SPIN_TURNS = { dual: 4, dualrpg: 2, energydual: 8, throwknives: 3, twinkatana: 1, baekya: 4 };
 /** 장전할 때 총 전체의 움직임(카메라 기준 cm·라디안). 탄창 총은 기울여 탄창 구멍을 보이고, RPG는 총구를 내리고, 석궁은 내린다 */
 function reloadPose(weapon, rl, e) {
   const out = { x: 0, y: 0, z: 0, pitch: 0, roll: 0 };

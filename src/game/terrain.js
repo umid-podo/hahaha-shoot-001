@@ -14,6 +14,8 @@ export const BRIDGE_THICK = 30;
 export const HILL_TOP = 0.45;
 /** 걸어서 오르내리는 비탈(오르막길·언덕)인지: 벽처럼 막지 않고, 탄은 비탈 높이를 짚어 본다 */
 export const isSlope = (g) => !!(g.ramp || g.hill);
+/** 걸어 오를 수 있게 언덕 높이를 크기에 맞춰 자른다(비탈 기울기 1 이하) */
+export const hillHeight = (w, h, height) => Math.min(height, Math.floor(((1 - HILL_TOP) * Math.min(w, h)) / 2));
 
 /** 고지대 g의 (x, y) 자리 높이. 오르막길(ramp)은 축을 따라 0에서 height까지 오르고, 언덕(hill)은 가장자리에서 꼭대기로 오른다 */
 export function highAt(g, x, y) {

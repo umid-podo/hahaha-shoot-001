@@ -1109,15 +1109,23 @@ export function move(match, p, ax, ay, dt, speed = p.speed) {
     if (px < py) x = c.x + Math.sign(dx || ax || 1) * hw;
     else y = cy(c.y + Math.sign(dy || ay || 1) * hh);
   }
-  // 오르막길: 비탈을 따라서는 걸어 오르지만, 옆에서 높은 곳으로 들어가려면 막힌다(한 축씩 되돌려 미끄러지듯)
-  if (rampAt(match, x, y) > z + JUMP.step) {
-    if (rampAt(match, x, p.y) <= z + JUMP.step) y = p.y;
-    else if (rampAt(match, p.x, y) <= z + JUMP.step) x = p.x;
+  // 오르막길·언덕: 비탈을 따라서는 걸어 오르지만, 옆에서 높은 곳으로 들어가려면 막힌다(한 축씩 되돌려 미끄러지듯).
+  // 한 틱에 오를 수 있는 높이는 움직인 거리에 비례한다(빨리 걸어도 같은 비탈을 오른다)
+  const climb = climbFor(Math.hypot(x - p.x, y - p.y));
+  if (rampAt(match, x, y) > z + climb) {
+    if (rampAt(match, x, p.y) <= z + climb) y = p.y;
+    else if (rampAt(match, p.x, y) <= z + climb) x = p.x;
     else { x = p.x; y = p.y; }
   }
   p.x = Math.min(B.maxX, Math.max(B.minX, x));
   p.y = y;
 }
+
+/**
+ * 한 틱에 걸어서 오르내릴 수 있는 높이: 턱 높이(JUMP.step)이되, 한 틱에 CLIMB_RUN보다 많이 움직였으면 그 비율만큼 더(비탈 기울기 1.2까지).
+ */
+const CLIMB_RUN = 15;
+const climbFor = (moved) => JUMP.step * Math.max(1, moved / CLIMB_RUN);
 
 /** (x, y)를 밟는 점프 패드(없으면 null) */
 export function padAt(match, x, y, ground = 0) {
@@ -1169,10 +1177,12 @@ function updateEvadeCharges(p, dt) {
 export function updateJump(match, p, jump, dt, events, held = false) {
   p.z ??= 0; p.vz ??= 0;
   let ground = groundAt(match, p.x, p.y, p.z);
+  // 이번 틱에 걸어서 오르내릴 수 있는 높이(빨리 걸을수록 비탈에서 한 틱에 더 오르내린다)
+  const climb = climbFor(Math.hypot(p.x - (p.previousX ?? p.x), p.y - (p.previousY ?? p.y)));
   // 막혀야 할 높은 단 위에 밀려 들어간 경우(가장자리 계산 오차)에는 순간 이동하지 않는다
-  if (ground > p.z + JUMP.step && p.vz <= 0 && p.z <= 0.5) ground = 0;
+  if (ground > p.z + climb && p.vz <= 0 && p.z <= 0.5) ground = 0;
   // 오르막길을 걸어 내려갈 때처럼 바닥이 조금 낮아졌으면 떨어지지 않고 그대로 붙어 걷는다
-  if (p.vz === 0 && p.z > ground && p.z - ground <= JUMP.step) p.z = ground;
+  if (p.vz === 0 && p.z > ground && p.z - ground <= climb) p.z = ground;
   const onGround = p.z <= ground + 0.5 && p.vz <= 0;
   // 점프 패드: 바닥(패드가 놓인 높이)에서 밟으면 매우 높이 튀어 오른다(마비·감전 중에도 튕겨 오른다)
   const pad = onGround && p.alive && !p.dash && !p.plane ? padAt(match, p.x, p.y, ground) : null;

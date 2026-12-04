@@ -252,9 +252,9 @@ test('뽑기 전설 무기: 뽑기 한 번마다 0.3% 확률로 백야·섬광�
   assert.ok(Math.abs(hits / 200000 - 0.003) < 0.0006);
 });
 
-test('점프: 늘 가장 높이(675), 이동 속도 초당 900, 수류탄 폭발 범위 1200', async () => {
+test('점프: 늘 가장 높이(675), 이동 속도 초당 1800, 수류탄 폭발 범위 1200', async () => {
   const { JUMP, JUMP_PEAK, MAX_SPEED } = await import('../src/game/config.js');
-  assert.equal(MAX_SPEED, 900);
+  assert.equal(MAX_SPEED, 1800);
   assert.equal(JUMP_PEAK, 675);
   assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 675) < 1e-6);
   assert.equal(WEAPONS.grenade.splash.radius, 1200);
@@ -336,7 +336,7 @@ test('바닥의 고저차: 스테이지 빈 바닥에 완만한 언덕이 있고
   const y0 = P1.y;
   inputs.P1.moveY = -1;
   // 꼭대기(가운데 평평한 곳)까지 걸어 오른다
-  while (P1.y > hill.y + 20) step(match, inputs);
+  for (let i = 0; i < 600 && P1.y > hill.y + 20; i++) step(match, inputs);
   assert.ok(Math.abs(P1.z - hill.height) < 2, `걸어서 꼭대기 ${P1.z}`);
   assert.ok(y0 - P1.y > 300, '막히지 않고 올라감');
   run(match, inputs, 0.8);

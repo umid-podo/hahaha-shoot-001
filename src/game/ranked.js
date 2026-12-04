@@ -10,7 +10,7 @@
 import { RANKED, CHARACTERS, ARENA_WIDTH, ARENA_HEIGHT, COVER, ARENA_BOUNDS, HIGHS } from './config.js';
 import { createPlayer, createMatchWith, createRng, createCovers } from './state.js';
 import { createAI } from './ai.js';
-import { groundAt } from './terrain.js';
+import { groundAt, hillHeight } from './terrain.js';
 
 export const RANKED_MODES = {
   tank: { id: 'tank', name: '탱크 쟁탈전', info: '수비팀은 거대한 탱크를 상대 시작 자리까지, 공격팀은 폭탄 4개를 모아 대포로 탱크를 부순다' },
@@ -114,6 +114,8 @@ export function createRankedMatch(kind, pick = {}, { seed = Date.now(), difficul
   if (kind === 'tank') setupTank(match, rng);
   else if (kind === 'capture') setupCapture(match, captureTime);
   else setupDagger(match);
+  // 맵 크기 3배(넓이): 자리를 가운데 기준으로 √3배 벌린다(건물·엄폐물·탱크·마커 크기는 그대로)
+  scaleLayout(match, RANKED_MAP_SCALE);
   // 시작 자리에 세운다(같은 팀은 옆으로 나란히)
   for (const team of TEAM_IDS) {
     match.players.filter((p) => p.team === team).forEach((p, i) => {
@@ -130,6 +132,26 @@ export function createRankedMatch(kind, pick = {}, { seed = Date.now(), difficul
     return brain;
   });
   return match;
+}
+
+/** 랭크전 맵 넓이 배율 3 → 가로·세로 √3배 */
+export const RANKED_MAP_SCALE = Math.sqrt(3);
+/**
+ * 맵을 가운데 기준으로 k배 벌린다: 이동 범위, 고지대·언덕·엄폐물(탱크 포함)·시작 자리·대포·폭탄·마커의 자리와 탱크의 도착 지점.
+ * 물체의 크기와 높이는 그대로다.
+ */
+function scaleLayout(match, k) {
+  const r = match.ranked;
+  const B = match.bounds;
+  const cx = (B.minX + B.maxX) / 2, cy = (B.minY + B.maxY) / 2;
+  const sx = (x) => cx + (x - cx) * k, sy = (y) => cy + (y - cy) * k;
+  const move = (o) => { if (o) { o.x = sx(o.x); o.y = sy(o.y); } };
+  match.bounds = { minX: sx(B.minX), maxX: sx(B.maxX), minY: sy(B.minY), maxY: sy(B.maxY) };
+  for (const h of match.highs) if (h.hill) h.height = hillHeight(h.w, h.h, h.height);
+  for (const o of [...match.highs, ...match.covers, ...(r.bombs ?? []), ...(r.unsearched ?? []), ...(r.markers ?? [])]) move(o);
+  r.spawns = Object.fromEntries(Object.entries(r.spawns).map(([team, sp]) => [team, { x: sx(sp.x), y: sy(sp.y) }]));
+  if (r.cannon) move(r.cannon);
+  if (r.tank) { r.goalX = sx(r.goalX); r.startX = r.tank.x; }
 }
 
 function setupTank(match, rng) {
