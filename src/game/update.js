@@ -8,7 +8,6 @@ import { highAt, groundAt, structureHit, lineBlocked, isSlope } from './terrain.
 
 export { highAt, groundAt };
 import { between, createRng } from './state.js';
-import { addMorphDamage, updateMorph, endMorph, startMorph, canMorph } from './morph.js';
 import { updateRanked, rankedDamage, rankedDown, tankShield } from './ranked.js';
 import {
   updateStory, holdsResult, startsCutscene, startCutscene, updateCutscene, updateKillcam, startKillcam,
@@ -431,8 +430,6 @@ function damage(match, victim, amount, shot, events, from = null, head = false) 
   victim.hp = Math.max(0, victim.hp - amount);
   victim.hurt = HURT_TIME;
   events.push({ type: 'hit', x: victim.x, y: victim.y, team: shot.team, damage: amount, victimId: victim.id, ownerId: shot.ownerId, weapon: shot.weapon, ...(head ? { headshot: true } : {}) });
-  // 상대에게 준 피해가 쌓이면 강습 건쉽으로 변신(변신 중에 준 피해는 쌓지 않는다)
-  if (attacker && attacker.team !== victim.team) addMorphDamage(match, attacker, dealt);
   if (match.ranked) rankedDamage(match, attacker, victim, dealt, events);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
   // 샷건·석궁처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
@@ -1305,9 +1302,6 @@ export function step(match, inputs, dt = TICK) {
     if (!p.alive || p.entering) continue;
     const input = inputs[p.id];
     updateHeal(p, dt, events);
-    // 강습 건쉽 변신: 피해가 다 쌓였으면 지금 변신, 변신 중이면 남은 시간
-    if (p.morphReady) { if (canMorph(match, p)) startMorph(match, p, events); else p.morphReady = false; }
-    if (p.morph) updateMorph(p, dt, events);
     // 전용 무기 캐릭터(R-10·숨겨진 캐릭터)는 주무기 하나뿐이고 아이템도 없다
     if (input.select) {
       if (!p.primaryOnly) selectSlot(p, input.select, events);
@@ -1550,8 +1544,6 @@ export function step(match, inputs, dt = TICK) {
   // 같은 틱의 피해를 모두 반영한 뒤 쓰러짐을 판정한다.
   const downed = [];
   for (const p of match.players) {
-    // 변신한 건쉽이 다 부서지면 쓰러지지 않고 원래 모습(변신 전 체력)으로 돌아온다
-    if (p.alive && p.hp <= 0 && p.morph) { endMorph(p, events); if (p.hp > 0) continue; }
     if (p.alive && p.hp <= 0) {
       downed.push(p);
       p.alive = false;

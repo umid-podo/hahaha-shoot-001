@@ -1,6 +1,6 @@
 import {
   ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, MIN_X, MAX_X, SPRITE_SIZE, TEAM_COLOR, TEAM_NAME,
-  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, MORPH, RANKED,
+  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, RANKED,
 } from '../game/config.js';
 import {
   WAVES, ELEVATOR, CRACK_TIME, ROOF_STAIRS, CORRIDOR_STAIRS, currentWave, stageProgress, waveLabel, endlessLabel, ENDLESS,
@@ -3447,8 +3447,7 @@ export function createRenderer(canvas, wrap, assets) {
   }
 
   /**
-   * 메모 개선 HUD: 저격총 스코프(꾹 누르는 동안 둥근 조준경 밖이 검게), 개틀링 충전 막대,
-   * 강습 건쉽 변신 남은 시간(변신 중) 또는 변신 게이지(준 피해 n/100).
+   * 메모 개선 HUD: 저격총 스코프(꾹 누르는 동안 둥근 조준경 밖이 검게), 개틀링 충전 막대.
    */
   function drawNoteHud(p, rect) {
     if (!p.alive) return;
@@ -3488,25 +3487,6 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.fillStyle = k >= 1 ? '#FFC53D' : '#F2A33A'; ctx.fillRect(cx - 80, cy + 46, 160 * k, 12);
       ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF';
       ctx.fillText(k >= 1 ? '가득 충전! 떼면 발사' : `충전 ${Math.round(k * 100)}%`, cx, cy + 76);
-    }
-    // 강습 건쉽 변신
-    const top = rect.y + 70;
-    if (p.morph) {
-      const k = Math.max(0, p.morph.t / p.morph.total);
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx - 110, top, 220, 12);
-      ctx.fillStyle = '#5FEFFF'; ctx.fillRect(cx - 110, top, 220 * k, 12);
-      ctx.font = 'bold 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#E8FFFF';
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4;
-      const text = `🚁 강습 건쉽 변신 ${p.morph.t.toFixed(1)}초`;
-      ctx.strokeText(text, cx, top - 10); ctx.fillText(text, cx, top - 10);
-    } else if ((p.morphMeter ?? 0) > 0 && !p.flier && !p.plane && !p.primaryOnly) {
-      const k = Math.min(1, p.morphMeter / MORPH.damage);
-      ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(cx - 70, top, 140, 8);
-      ctx.fillStyle = '#7FD8FF'; ctx.fillRect(cx - 70, top, 140 * k, 8);
-      ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
-      const text = `변신 게이지 ${Math.floor(p.morphMeter)}/${MORPH.damage}`;
-      ctx.strokeText(text, cx, top - 6); ctx.fillText(text, cx, top - 6);
     }
     ctx.restore();
   }
