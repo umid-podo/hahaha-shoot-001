@@ -992,14 +992,14 @@ test('단검 돌진 중(가고 돌아오는 동안)에는 무적: 탄·폭발이
   assert.ok(!match.projectiles.includes(b));
 });
 
-test('아크 트루퍼·제작자는 캐릭터에서 빠지고, 모두 원래(초당 300)의 6배 빠르기(초당 1800)', () => {
+test('아크 트루퍼·제작자는 캐릭터에서 빠지고, 모두 원래(초당 300)의 4배 빠르기(초당 1200)', () => {
   assert.ok(!CHARACTERS.some((c) => c.id === 'arc-trooper' || c.id === 'creator'));
   const { match, inputs, P1 } = playing();
   P1.x = P1.previousX = 100;
   inputs.P1.moveAxis = 1;
   run(match, inputs, 0.25);
   assert.ok(Math.abs(P1.x - 100 - 300 * SPEED_SCALE * 0.25) < 8, `${P1.x - 100}`);
-  assert.equal(MAX_SPEED, 1800, '900의 2배');
+  assert.equal(MAX_SPEED, 1200, '1800을 1.5배 낮춤');
 });
 
 test('지구방위팀 요원 코드네임 X·V·R·시리우스 K: 그림 속 무기(돌격소총·쌍권총·저격총·권총), 무기는 자유롭게 고름', () => {
@@ -1066,7 +1066,7 @@ test('1인칭 자유 이동: 앞뒤(Y)·좌우(X)로 상대 진영까지 넘어�
   assert.ok(Math.abs(moved - s.P1.speed * 0.1) < s.P1.speed * TICK + 1e-6, '대각선도 같은 속도');
 });
 
-test('점프: 누르면 늘 가장 높이(약 675) 갔다가 내려오고, 공중에선 다시 못 뜀, 엄폐물을 뛰어넘음', () => {
+test('점프: 누르면 늘 가장 높이(약 450) 갔다가 내려오고, 공중에선 다시 못 뜀, 엄폐물을 뛰어넘음', () => {
   const { match, inputs, P1 } = playing();
   match.highs = [];
   inputs.P1.jump = true;

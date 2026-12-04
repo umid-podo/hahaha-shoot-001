@@ -252,11 +252,11 @@ test('뽑기 전설 무기: 뽑기 한 번마다 0.3% 확률로 백야·섬광�
   assert.ok(Math.abs(hits / 200000 - 0.003) < 0.0006);
 });
 
-test('점프: 늘 가장 높이(675), 이동 속도 초당 1800, 수류탄 폭발 범위 1200', async () => {
+test('점프: 늘 가장 높이(450), 이동 속도 초당 1200, 수류탄 폭발 범위 1200', async () => {
   const { JUMP, JUMP_PEAK, MAX_SPEED } = await import('../src/game/config.js');
-  assert.equal(MAX_SPEED, 1800);
-  assert.equal(JUMP_PEAK, 675);
-  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 675) < 1e-6);
+  assert.equal(MAX_SPEED, 1200);
+  assert.equal(JUMP_PEAK, 450);
+  assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 450) < 1e-6);
   assert.equal(WEAPONS.grenade.splash.radius, 1200);
 });
 

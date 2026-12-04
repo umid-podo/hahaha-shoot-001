@@ -38,12 +38,12 @@ function jumpWith(holdSeconds, move = 0) {
   return { peak, dist: P1.x - x0 };
 }
 
-test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 675, 450의 1.5배) 뛰고, 공중에서 멀리 날아간다', () => {
+test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 450, 675를 1.5배 낮춤) 뛰고, 공중에서 멀리 날아간다', () => {
   const tap = jumpWith(0);
   const full = jumpWith(5);
   assert.ok(Math.abs(tap.peak - JUMP_PEAK) < 15, `살짝 눌러도 가장 높이: ${tap.peak}`);
   assert.ok(Math.abs(full.peak - tap.peak) < 2, `꾹 눌러도 같음: ${full.peak}`);
-  assert.ok(Math.abs(JUMP_PEAK - 450 * 1.5) < 1e-9, '450의 1.5배');
+  assert.ok(Math.abs(JUMP_PEAK - 675 / 1.5) < 1e-9, '675를 1.5배 낮춤');
   // 멀리: 걸으며 뛰면 공중에서 더 빠르게 날아간다(걷는 것보다 멀리)
   const far = jumpWith(0, 1);
   const air = 2 * JUMP.jump / JUMP.gravity;
@@ -56,18 +56,18 @@ test('점프: 살짝 누르든 꾹 누르든 늘 가장 높이(약 675, 450의 1
   assert.ok(P1.vz < 0, '공중에서는 새로 뛰지 못함');
 });
 
-test('이동 속도: 플레이어·요원 모두 초당 1800(900의 2배)', () => {
+test('이동 속도: 플레이어·요원 모두 초당 1200(1800을 1.5배 낮춤)', () => {
   const { match, inputs, P1, P2 } = playing();
-  assert.ok(Math.abs(P1.speed - 1800) < 1e-9);
-  assert.ok(Math.abs(P2.speed - 1800) < 1e-9);
-  assert.ok(Math.abs(MAX_SPEED - 1800) < 1e-9);
+  assert.ok(Math.abs(P1.speed - 1200) < 1e-9);
+  assert.ok(Math.abs(P2.speed - 1200) < 1e-9);
+  assert.ok(Math.abs(MAX_SPEED - 1200) < 1e-9);
   match.highs = []; match.covers = [];
   P1.x = P1.previousX = 0; P1.y = 500;
   inputs.P1.moveAxis = -1;
   for (let i = 0; i < 30; i++) step(match, inputs);
-  assert.ok(Math.abs(P1.x + 900) < 2, `0.5초에 900: ${P1.x}`);
+  assert.ok(Math.abs(P1.x + 600) < 2, `0.5초에 600: ${P1.x}`);
   const s = createStoryMatch({ characterId: 'earth-arrow', weapon: 'rifle' }, undefined, 1);
-  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 1800) < 1e-9), '스토리 요원도 같은 속도');
+  assert.ok(s.players.filter((p) => p.team === 'isb').every((p) => Math.abs(p.speed - 1200) < 1e-9), '스토리 요원도 같은 속도');
 });
 
 test('탄속: 모든 총기가 원래 표의 3배(던지는 무기는 그대로)', () => {
