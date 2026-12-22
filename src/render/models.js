@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { prefab, joinedGeometry, SOLID, fuse } from './assets3d.js';
 import { surface, tiledBox, tiledFloor } from './surfaces.js';
+import { makeSkinHigh, makeSkinCover, hasCoverKind } from './skins.js';
 
 /**
  * 1인칭 3D 화면의 탈것·장치·건축물 모델. 탈것과 소품은 Blender로 만든 모델(assets3d.js)을 쓰고, 크기가 제각각인 건축물은 도형과 무늬로 만든다.
@@ -44,7 +45,7 @@ function makeHill(g) {
   const body = new THREE.Mesh(geo, mat(white ? '#EEF1F6' : g.color ?? '#7E828A', { rough: 0.95 }));
   body.scale.set(g.w / 2, g.height, g.h / 2);
   out.add(body);
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), mat(white ? '#D6DCE6' : '#9A9EA6', { rough: 0.9 }));
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), mat(white ? '#D6DCE6' : g.color ?? '#9A9EA6', { rough: 0.9 }));
   rim.scale.set(g.w * HILL_TOP_RATIO, 2, g.h * HILL_TOP_RATIO);
   rim.position.y = g.height + 1;
   out.add(rim);
@@ -55,6 +56,7 @@ function makeHill(g) {
  * 고지대: 올라설 수 있는 높은 단(철골 비계 위 철판 + 한쪽 계단 모양 옆면 + 노랑·검정 가장자리 줄). g는 { w, h(앞뒤 폭), height }.
  */
 export function makeHigh(g) {
+  if (g.skin) return makeSkinHigh(g); // 손으로 꾸민 경기장(arenas.js)
   return fuse(buildHigh(g));
 }
 function buildHigh(g) {
@@ -284,6 +286,7 @@ export function wearCover(g, ratio) {
 }
 /** 엄폐물(콘크리트 방호벽·강철 방벽·하얀 섬의 블록): 폭 c.w, 두께 c.h, 높이 h. 팀 진영 엄폐물은 윗면에 팀 색 띠 */
 export function makeCover(c, teamColor, h = 84, white = false) {
+  if (hasCoverKind(c.kind)) return makeSkinCover(c, h);
   const long = c.w >= c.h, L = long ? c.w : c.h, W = long ? c.h : c.w;
   const name = c.steel ? 'cover-steel' : white ? 'cover-white' : 'cover';
   const n = Math.max(1, Math.round(L / 60)), colors = { team: teamColor ?? '#FFD45E' };

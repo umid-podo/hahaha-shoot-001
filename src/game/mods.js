@@ -43,7 +43,7 @@ export const MOD_WEAPONS = {
   // 전설 무기(상점에서 산 뒤에만 작업실에 나온다)
   energyrifle: ['stock', 'muzzle', 'scope', 'skin'],
   energydual: ['muzzle', 'scope', 'skin'],
-  energyrpg: ['scope', 'skin'],
+  frostburst: ['skin'],
 };
 /** 상점 총기 스킨을 나눠 주는 총 8가지(전설 무기는 빼고, 목록이 바뀌지 않게 고정) */
 const SKIN_WEAPONS = ['rifle', 'smg', 'sniper', 'shotgun', 'pistol', 'dual', 'rpg', 'crossbow'];
@@ -191,7 +191,7 @@ const SHOP_WEAPON_NAME = {
 };
 /** 개조할 수 있는 총 중 지금 작업실에 보일 총: 전설 무기는 산 것만 */
 export const moddableWeapons = (owns = () => true) => Object.keys(MOD_WEAPONS).filter((id) => !LEGEND_IDS.has(id) || owns(id));
-const LEGEND_IDS = new Set(['energyrifle', 'energydual', 'energyrpg']);
+const LEGEND_IDS = new Set(['energyrifle', 'energydual', 'frostburst']);
 const SHOP_THEMES = {
   rare: ['코발트', '스펙터', '사이클론', '블루 팬서', '썬더', '아이스 울프', '나이트 오울', '스톰 이글', '딥 오션', '바이퍼',
     '레드 호크', '실버 팽', '퍼플 헤이즈', '그린 맘바', '스틸 레인', '블랙 미스트', '아틱 폭스', '코럴 리프', '샌드 스톰', '앰버 라이트',
@@ -216,6 +216,8 @@ export const SHOP = ['rare', 'elite'].flatMap((grade, g) => SHOP_THEMES[grade].m
 }));
 /** 전설 무기 가격(코인) */
 export const LEGEND_PRICE = 150;
+/** 만년서리 가격(코인) */
+export const FROST_PRICE = 200;
 /**
  * 상점 전설 무기: 사면 그 무기(config.js의 legendary 무기)가 주무기 선택 목록에 나타난다(영구). 스킨이 아니라 새 총이라 파츠는 없다.
  * 에너지 돌격소총: 푸른 에너지 볼트, 탄속이 매우 빠르고 엄폐물·벽에 3번 튕김 · 에너지 쌍권총: 엄청난 연사, 250발(두 자루를 빠르게 돌려 장전), 탄속 매우 빠름, 피해 낮음
@@ -225,12 +227,12 @@ export const LEGEND_SHOP = [
     info: '푸른 에너지 볼트 · 탄속 매우 빠름 · 엄폐물·벽에 3번 튕김' },
   { id: 'legend-energydual', weapon: 'energydual', unlocks: 'energydual', grade: 'legendary', name: '에너지 쌍권총', price: LEGEND_PRICE, parts: [],
     info: '푸른 에너지 볼트를 엄청난 연사로 · 250발 · 탄속 매우 빠름 · 피해 낮음' },
-  { id: 'legend-energyrpg', weapon: 'energyrpg', unlocks: 'energyrpg', grade: 'legendary', name: '에너지 RPG', price: LEGEND_PRICE, parts: [],
-    info: '약하게 유도되는 에너지 로켓 · 폭발 범위가 RPG보다 훨씬 큼 · 맞은 적은 4초 감전(못 움직이고 못 쏨) · 피해는 RPG보다 낮음' },
+  { id: 'legend-frostburst', weapon: 'frostburst', unlocks: 'frostburst', grade: 'legendary', name: '만년서리', price: FROST_PRICE, parts: [],
+    info: '빠른 2점사 소총 · 맞으면 0.5초 동안 이동 속도 50% 감소 · 조준키로 얼음광선(맞으면 2초 동안 못 움직임, 쿨타임 4초)' },
   { id: 'legend-medkit', weapon: 'medkit', unlocks: 'medkit', grade: 'legendary', name: '구급상자', price: LEGEND_PRICE, parts: [], secondary: true,
     info: '전설 보조무기 · 경기마다 1번 · 팔에 붕대를 감아 체력 200 회복' },
   { id: 'legend-warpstone', weapon: 'warpstone', unlocks: 'warpstone', grade: 'legendary', name: '워프스톤', price: LEGEND_PRICE, parts: [], secondary: true,
-    info: '전설 보조무기 · 던지면 포물선을 그리며 날아가 떨어진 자리로 순간이동 · 쿨타임 10초' },
+    info: '전설 보조무기 · 던지면 포물선을 그리며 날아가 떨어진 자리로 순간이동 · 한 판에 10개' },
   { id: 'legend-twinkatana', weapon: 'twinkatana', unlocks: 'twinkatana', grade: 'legendary', name: '쌍 카타나', price: LEGEND_PRICE, parts: [],
     info: '투척용 쌍수단검의 전설 등급 · 양손 카타나로 초승달 검기 2개를 날림 · 범위가 넓고 적을 꿰뚫음 · 한 발 45(단검 26)' },
 ];
@@ -240,7 +242,8 @@ export const LEGEND_SHOP = [
  */
 export const VEHICLE_PRICE = 100;
 export const VEHICLE_SHOP = [];
-const OLD_VEHICLES = { 'vehicle-gunship': VEHICLE_PRICE };
+/** 없어진 상점 물건 → 돌려줄 코인(강습 건쉽 탈것, 에너지 RPG) */
+const REMOVED_SHOP = { 'vehicle-gunship': VEHICLE_PRICE, 'legend-energyrpg': LEGEND_PRICE };
 /**
  * 뽑기 전설 무기: 랜덤 뽑기 한 번마다 GACHA_CHANCE(0.3%) 확률로, 아직 없는 것 중 하나가 나온다(상점에서는 못 삼).
  * 빛의 버전: 노랑·하양·검정에 황금 금속 날개. 쏘는 법은 일반 쌍권총·돌격소총과 같고, 착탄 지점에 노란 마법진 → 0.2초 뒤 하늘에서 레이저(50).
@@ -301,8 +304,8 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
           starter: saved.starter === true ? 10 : Number.isFinite(saved.starter) && saved.starter > 0 ? saved.starter : 0,
           unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.filter((id) => needsUnlock(id)) : [],
         };
-        // 없어진 탈것(강습 건쉽)을 샀던 저장은 그 코인을 한 번 돌려준다
-        const refund = (Array.isArray(saved.owned) ? saved.owned : []).reduce((n, id) => n + (OLD_VEHICLES[id] ?? 0), 0);
+        // 없어진 물건(강습 건쉽·에너지 RPG)을 샀던 저장은 그 코인을 한 번 돌려준다
+        const refund = (Array.isArray(saved.owned) ? saved.owned : []).reduce((n, id) => n + (REMOVED_SHOP[id] ?? 0), 0);
         if (refund > 0) { state.coins += refund; storage.setItem(key, JSON.stringify(state)); }
         state.nextId = Math.max(state.nextId, ...state.items.map((i) => i.id + 1), 1);
       }

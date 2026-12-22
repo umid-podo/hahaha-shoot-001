@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { WEAPONS } from '../game/config.js';
 import { modStore } from '../game/mods.js';
+import { ROUND_START, ROUND_END } from '../game/ammo.js';
 import { applyMods } from './parts.js';
 import { fuse } from './assets3d.js';
 import { refined, refinedGeometry, shapeSources } from './refine.js';
@@ -207,14 +208,15 @@ function placeHand(hand, x, y, tilt) {
 function pistolShape({ twoTone = false } = {}) {
   const g = new THREE.Group();
   const slide = twoTone ? STAINLESS() : STEEL();
-  g.add(slab([[-10, -0.9], [8.6, -0.9], [8.6, 1.15], [8.1, 1.6], [-9.6, 1.6], [-10, 1.2]], 2.5, slide, { bevel: 0.2 }));
-  for (let i = 0; i < 6; i++) g.add(box(0.16, 1.5, 2.62, BLACK(), -9.3 + i * 0.4, 0.45)); // 뒤쪽 미끄럼 방지 홈
-  g.add(box(3.0, 0.9, 0.06, BLACK(), 1.2, 0.9, 1.27)); // 탄피 배출구
-  g.add(box(2.6, 0.55, 0.05, twoTone ? STEEL() : BRASS(), 1.2, 0.85, 1.29)); // 배출구 안의 약실(놋쇠빛)
-  g.add(tube(0.5, 0.5, 8.55, 8.7, BLACK(), { seg: 14 })); // 총구 구멍
-  g.add(box(0.45, 0.5, 0.35, BLACK(), 7.9, 1.85)); // 가늠쇠
-  g.add(box(0.5, 0.55, 0.65, BLACK(), -8.9, 1.85, 0.6)); // 가늠자(가운데 홈)
-  g.add(box(0.5, 0.55, 0.65, BLACK(), -8.9, 1.85, -0.6));
+  const moving = sub(g); // 슬라이드: 쏠 때마다 뒤로 빠르게 밀렸다 돌아온다
+  moving.add(slab([[-10, -0.9], [8.6, -0.9], [8.6, 1.15], [8.1, 1.6], [-9.6, 1.6], [-10, 1.2]], 2.5, slide, { bevel: 0.2 }));
+  for (let i = 0; i < 6; i++) moving.add(box(0.16, 1.5, 2.62, BLACK(), -9.3 + i * 0.4, 0.45)); // 뒤쪽 미끄럼 방지 홈
+  moving.add(box(3.0, 0.9, 0.06, BLACK(), 1.2, 0.9, 1.27)); // 탄피 배출구
+  moving.add(box(2.6, 0.55, 0.05, twoTone ? STEEL() : BRASS(), 1.2, 0.85, 1.29)); // 배출구 안의 약실(놋쇠빛)
+  moving.add(tube(0.5, 0.5, 8.55, 8.7, BLACK(), { seg: 14 })); // 총구 구멍
+  moving.add(box(0.45, 0.5, 0.35, BLACK(), 7.9, 1.85)); // 가늠쇠
+  moving.add(box(0.5, 0.55, 0.65, BLACK(), -8.9, 1.85, 0.6)); // 가늠자(가운데 홈)
+  moving.add(box(0.5, 0.55, 0.65, BLACK(), -8.9, 1.85, -0.6));
   const frame = [[-10.2, -0.9], [8.2, -0.9], [8.2, -1.9], [4.6, -2.1], [4.4, -3.6], [3.4, -4.4], [0.0, -4.5], [-1.4, -3.0],
     [-2.2, -4.0], [-3.4, -12.6], [-3.9, -13.2], [-9.0, -13.2], [-9.5, -12.6], [-9.8, -3.4], [-10.8, -2.1]];
   const guard = [[3.6, -2.05], [3.5, -3.3], [2.9, -3.8], [0.3, -3.85], [-0.8, -2.9], [-1.0, -2.05]];
@@ -231,7 +233,7 @@ function pistolShape({ twoTone = false } = {}) {
   for (let y = -11.5; y < -4.5; y += 1.1) g.add(box(4.2, 0.12, 0.05, BLACK(), -6.4 + (y + 8) * 0.14, y, 1.42));
   mag.hideOnMod = [mag.obj.children[1]]; // 개조 탄창은 바닥판 자리에 붙는다(손잡이 안 탄창 몸통은 그대로)
   g.userData = {
-    muzzle: [8.8, 0, 0], grip: { x: -6.3, y: -7.4, tilt: 0.2, w: 2.8, d: 5.4 }, mag, pivot: [1.4, -3.0],
+    muzzle: [8.8, 0, 0], slide: moving, grip: { x: -6.3, y: -7.4, tilt: 0.2, w: 2.8, d: 5.4 }, mag, pivot: [1.4, -3.0],
     mods: { size: 0.55, bore: 0.55, scope: [-3.4, 1.6], magFit: { top: [-6.5, -13.6], w: 5.4, len: 3.6, depth: 2.7, curve: 0, pistol: true } },
   };
   return g;
@@ -717,58 +719,6 @@ function energyPistolShape() {
 }
 
 /**
- * 에너지 RPG(전설): 에너지 돌격소총·쌍권총과 같은 디자인. 흰 외장판으로 감싼 굵은 발사관(앞 끝 검은 덮개, 안쪽이 푸르게 빛남),
- * 옆면에 길게 빛나는 푸른 띠, 가운데 검은 육각 받침에 푸른 육각 고리, 위에 흰 조준경, 뒤 검은 나팔관, 검은 손잡이 두 개.
- * 장전돼 있으면 발사관 앞에 푸르게 빛나는 에너지 탄두가 보인다.
- */
-function energyRpgShape() {
-  const g = new THREE.Group();
-  // 발사관: 검은 속관 + 흰 외장(앞뒤 두 토막) + 검은 이음 고리
-  g.add(tube(2.3, 2.3, -40, 36, E_BLACK(), { seg: 22 }));
-  g.add(tube(3.5, 3.5, -22, 8, E_WHITE(), { seg: 22 }));
-  g.add(tube(3.1, 3.1, 10, 31, E_WHITE(), { seg: 22 }));
-  for (const x of [-22.6, 8.2, 31]) g.add(tube(3.7, 3.7, x, x + 1.6, E_BLACK(), { seg: 22 }));
-  // 앞 끝 검은 덮개 · 안쪽 빛
-  g.add(tube(3.9, 3.3, 32.6, 38, E_BLACK(), { seg: 22 }));
-  g.add(tube(2.4, 2.4, 37.6, 37.9, E_BORE(), { seg: 18 }));
-  // 뒤 나팔관(검정, 안쪽 빛)
-  g.add(tube(5.2, 2.3, -54, -40, E_BLACK(), { seg: 22 }));
-  g.add(tube(4.8, 4.8, -54.3, -54, E_BORE(), { seg: 22 }));
-  // 옆면 푸른 빛 띠(양쪽) — 흰 외장 위
-  for (const side of [1, -1]) {
-    g.add(box(18, 1.2, 0.4, E_BLACK(), -6, 0.2, side * 3.55));
-    g.add(box(16.6, 0.7, 0.45, E_GLOW(), -6, 0.2, side * 3.62));
-    g.add(box(17, 1.2, 0.4, E_BLACK(), 20.5, 0.2, side * 3.15));
-    g.add(box(15.6, 0.7, 0.45, E_GLOW(), 20.5, 0.2, side * 3.22));
-  }
-  // 가운데 아래 육각 문양(손잡이 앞)
-  hexEmblem(g, 11.5, -5.6, 2.6, 3.4);
-  g.add(box(4, 2.6, 3, E_BLACK(), 11.5, -3.2));
-  // 손잡이 두 개(검정)와 방아쇠
-  g.add(slab([[1.8, -2.6], [6.0, -2.6], [4.8, -12.2], [0.6, -11.8]], 3.0, E_BLACK(), { bevel: 0.45 }));
-  const trig = box(0.35, 1.6, 0.45, E_DARK(), 7.4, -4.2);
-  trig.rotation.z = 0.25;
-  g.add(trig);
-  g.add(slab([[-20.6, -2.6], [-17.2, -2.6], [-18.2, -10.8], [-21.8, -10.4]], 3.0, E_BLACK(), { bevel: 0.45 }));
-  // 위 흰 조준경(개조 스코프를 달면 숨김): 흰 몸통 + 앞뒤 검은 렌즈 + 푸른 띠
-  const sight = sub(g);
-  sight.add(box(12, 3.2, 2.8, E_WHITE(), 2, 5.6));
-  sight.add(box(1.2, 2.4, 2.9, E_BLACK(), 2, 3.6));
-  sight.add(tube(1.4, 1.4, -5, -4, E_BLACK(), { y: 5.8 }));
-  sight.add(tube(1.4, 1.4, 8, 9, E_BORE(), { y: 5.8 }));
-  for (const side of [1, -1]) sight.add(box(8, 0.5, 0.2, E_GLOW(), 2, 5.6, side * 1.5));
-  // 에너지 탄두: 흰 막대 + 푸르게 빛나는 뾰족한 탄두(장전돼 있을 때)
-  const warhead = new THREE.Group();
-  warhead.add(tube(1.8, 1.8, 36, 43, E_WHITE(), { seg: 16 }));
-  warhead.add(lathe([[43, 1.8], [44, 4.0], [48, 4.6], [52, 4.6], [57, 3.0], [60, 1.2], [61, 0.6]], E_GLOW(), 22));
-  warhead.add(lathe([[61, 0.6], [62.4, 0.3], [63, 0.0]], E_BLACK(), 14));
-  g.add(warhead);
-  g.userData = { muzzle: [38.5, 0, 0], back: [-55, 0, 0], grip: { x: 3.4, y: -7.2, tilt: 0.15, w: 3.0, d: 4.2 }, support: { x: 24, r: 3.5 }, warhead,
-    mods: { size: 1, bore: 2.4, scope: [2, 3.6], sight } };
-  return g;
-}
-
-/**
  * 유탄 발사기(보조무기): 짧고 굵은 총열(앞 고리·홈), 돌아가는 6발 실린더, 접이식 개머리판, 앞 손잡이, 위에 커다란 조준경(스코프).
  */
 function grenadeLauncherShape() {
@@ -1239,6 +1189,176 @@ function machinePistolShape() {
   return g;
 }
 
+/** 우지(보조무기): 네모난 검은 몸통·위 홈 네 줄·앞뒤 가늠쇠 귀·짧고 둥근 총열, 손잡이 아래로 길게 나온 푸른 회색 탄창 */
+function uziShape() {
+  const g = new THREE.Group();
+  const body = role(mat('#23252B', { metal: 0.3, rough: 0.6 }), 'metal');
+  const dark = role(mat('#17181C', { metal: 0.3, rough: 0.65 }), 'furniture');
+  const pin = mat('#5C6076', { metal: 0.6, rough: 0.4 });
+  g.add(slab([[-13, -2.2], [10.5, -2.2], [10.5, 1.0], [9.4, 2.4], [-13, 2.4]], 4.0, body, { bevel: 0.25 }));
+  for (const z of [-1.2, -0.4, 0.4, 1.2]) g.add(tube(0.42, 0.42, -9.5, 6.5, dark, { y: 2.6, z, seg: 8 })); // 위쪽 세로 홈
+  g.add(box(2.0, 1.0, 1.2, STEEL(), -1.0, 3.2)); // 장전 손잡이
+  // 앞뒤 가늠쇠 보호 귀
+  for (const z of [-1.45, 1.45]) {
+    g.add(slab([[7.0, 1.8], [9.8, 1.8], [9.4, 5.0], [8.0, 5.4], [7.2, 4.4]], 0.6, body, { bevel: 0.12, z }));
+    g.add(slab([[-12.6, 1.8], [-9.6, 1.8], [-10.2, 4.3], [-11.2, 4.7], [-12.4, 4.0]], 0.6, body, { bevel: 0.12, z }));
+  }
+  g.add(box(0.4, 1.8, 0.4, BLACK(), 8.6, 3.3), box(0.4, 1.2, 1.0, BLACK(), -11.2, 3.0));
+  g.add(tube(1.55, 1.35, 10.4, 12.6, body, { seg: 14 })); // 총열 고정 너트
+  g.add(tube(0.95, 0.95, 12.6, 18, STEEL(), { seg: 14 }));
+  g.add(tube(0.55, 0.55, 17.9, 18.1, BLACK(), { seg: 12 }));
+  for (const side of [1, -1]) for (const [x, y] of [[8.4, -1.0], [2.6, -1.0], [-9.2, -1.0], [-11.4, 0.9], [-11.4, -1.6]]) {
+    const q = tube(0.45, 0.45, -0.12, 0.12, pin, { seg: 10 });
+    q.rotation.set(Math.PI / 2, 0, 0); q.position.set(x, y, side * 2.02);
+    g.add(q);
+  }
+  g.add(slab([[1.6, -2.2], [-5.2, -2.2], [-6.6, -12.4], [-0.6, -12.4]], 3.4, dark, { bevel: 0.35 })); // 손잡이(탄창집)
+  g.add(box(5.4, 0.4, 1.2, body, 3.8, -5.2), box(0.5, 3.0, 1.2, body, 6.3, -3.7));
+  const trig = box(0.35, 1.6, 0.45, STEEL(), 3.0, -3.6);
+  trig.rotation.z = 0.25;
+  g.add(trig);
+  const steelBlue = role(mat('#4A5162', { metal: 0.35, rough: 0.5 }), 'metal'), pale = role(mat('#5D667A', { metal: 0.35, rough: 0.45 }), 'metal');
+  const mag = magazine(g, [
+    slab([[-0.9, -4.0], [-5.2, -4.0], [-7.6, -20], [-3.2, -20.4]], 2.2, steelBlue, { bevel: 0.15 }),
+    slab([[-2.4, -20.2], [-7.9, -19.6], [-8.2, -21.6], [-2.6, -22.4]], 2.9, pale, { bevel: 0.2 }),
+  ], [-0.15, -1], [-5.4, -21.8]);
+  g.userData = { muzzle: [18.3, 0, 0], grip: { x: -2.9, y: -7.4, tilt: 0.14, w: 2.8, d: 5.4 }, mag, pivot: [2.4, -3.4] };
+  return g;
+}
+
+/** 스프레이(보조무기): 굵고 긴 검은 총열·각진 청회색 윗몸통·검은 손잡이, 앞 아래로 비스듬한 판 손잡이, 뒤 아래 접이식 고리 */
+function sprayShape() {
+  const g = new THREE.Group();
+  const blue = role(mat('#4B5063', { metal: 0.25, rough: 0.5 }), 'metal'), blue2 = role(mat('#5C6277', { metal: 0.25, rough: 0.5 }), 'metal');
+  const black = role(mat('#17181C', { metal: 0.15, rough: 0.6 }), 'furniture');
+  g.add(slab([[-11, -1.4], [6.5, -1.4], [9.5, 0.2], [9.5, 1.9], [7.6, 2.6], [-10.2, 2.6], [-11.6, 1.2]], 3.6, blue, { bevel: 0.45 }));
+  g.add(slab([[2, 2.2], [8.8, 2.2], [8.0, 3.8], [6.4, 4.5], [5.4, 3.4], [2.6, 3.0]], 1.5, blue2, { bevel: 0.25 })); // 가늠쇠 콧등
+  g.add(tube(1.25, 1.25, -3.5, 19, BLACK(), { y: 1.0, seg: 18 })); // 굵은 총열
+  g.add(tube(1.5, 1.5, 17.4, 19.4, black, { y: 1.0, seg: 18 }));
+  g.add(tube(0.75, 0.75, 19.35, 19.5, mat('#050506', { rough: 1 }), { y: 1.0, seg: 14 }));
+  g.add(box(5.2, 1.3, 3.7, BLACK(), -1.2, 1.5)); // 옆으로 보이는 노리쇠 창
+  for (let i = 0; i < 7; i++) for (const side of [1, -1]) g.add(box(0.28, 1.8, 0.14, BLACK(), -9.9 + i * 0.62, 1.1, side * 1.84)); // 뒤 홈
+  for (const z of [-0.9, 0.9]) g.add(box(1.3, 0.9, 0.6, BLACK(), -9.4, 3.0, z)); // 가늠자
+  g.add(slab([[-10.6, -1.2], [6.4, -1.2], [5.2, -3.6], [4.2, -6.0], [0.2, -6.2], [-1.8, -4.4], [-3.2, -5.4], [-4.6, -13.4], [-10.6, -13.0], [-10.2, -4.2]], 3.0, black,
+    { bevel: 0.35, holes: [[[2.8, -2.6], [2.6, -5.0], [0.6, -5.2], [-0.8, -3.6], [-0.9, -2.6]]] }));
+  const trig = box(0.35, 1.6, 0.45, STEEL(), 0.7, -3.6);
+  trig.rotation.z = 0.25;
+  g.add(trig);
+  g.add(slab([[3.2, -4.2], [7.2, -3.6], [13.6, -11.0], [11.0, -13.6], [8.6, -13.0]], 1.5, blue2, { bevel: 0.25 })); // 앞 판 손잡이
+  for (const side of [1, -1]) for (const [x, y] of [[4.8, -4.4], [-9.0, -9.8]]) {
+    const q = tube(0.55, 0.55, -0.15, 0.15, STAINLESS(), { seg: 10 });
+    q.rotation.set(Math.PI / 2, 0, 0); q.position.set(x, y, side * 1.55);
+    g.add(q);
+  }
+  // 접이식 어깨 고리
+  g.add(slab([[-8.6, -9.0], [-18.4, -7.0], [-18.4, -8.2], [-8.6, -10.8]], 0.8, blue2, { bevel: 0.15 }));
+  g.add(slab([[-18.2, -5.4], [-19.6, -5.0], [-20.2, -11.0], [-18.8, -11.4]], 1.3, black, { bevel: 0.2 }));
+  const mag = magazine(g, [
+    slab([[-5.0, -4.6], [-9.2, -4.6], [-10.0, -13.0], [-5.6, -13.4]], 2.2, MAGMAT(), { bevel: 0.1 }),
+    slab([[-4.0, -13.2], [-10.8, -12.8], [-10.8, -14.4], [-9.4, -15.6], [-5.0, -15.8]], 3.2, black, { bevel: 0.25 }),
+  ], [-0.12, -1], [-7.4, -15.4]);
+  g.userData = { muzzle: [19.6, 1.0, 0], grip: { x: -7.2, y: -7.8, tilt: 0.12, w: 2.8, d: 5.4 }, mag, pivot: [0.6, -3.4] };
+  return g;
+}
+
+/** 만년서리(전설 주무기): 얼음빛 흰 판·남색 굵은 총열·얼음 결정이 든 유리통 앞 손잡이·위 운반 관·뒤 냉각 통·뼈대 개머리판 */
+function frostburstShape() {
+  const g = new THREE.Group();
+  const ice = role(mat('#C9DDF2', { metal: 0.1, rough: 0.35 }), 'furniture'), ice2 = role(mat('#A9C2E0', { metal: 0.1, rough: 0.4 }), 'furniture');
+  const navy = role(mat('#33415F', { metal: 0.35, rough: 0.42 }), 'metal'), navy2 = role(mat('#25304A', { metal: 0.3, rough: 0.5 }), 'metal');
+  // 총열: 굵은 소음기 모양 통 두 마디
+  g.add(tube(2.5, 2.8, 17, 22, navy, { seg: 8 }));
+  g.add(lathe([[22, 2.6], [22.6, 3.5], [32.5, 3.6], [35, 3.0], [35, 1.9], [30, 1.7]], navy, 12));
+  g.add(tube(1.8, 1.8, 30.4, 30.6, mat('#0A0F1A', { rough: 1 }), { seg: 14 }));
+  // 앞 흰 덮개(각진 고리)와 그 사이로 보이는 남색 속관
+  g.add(slab([[13.5, -3.4], [18.4, -2.6], [18.4, 3.0], [16.6, 5.0], [13.5, 4.4]], 6.2, ice, { bevel: 0.6 }));
+  g.add(tube(2.4, 2.4, -2, 16, navy2, { y: 1.6, seg: 10 }));
+  g.add(slab([[-2, -4.2], [14, -3.2], [14, 0.8], [-2, 0.8]], 5.4, ice, { bevel: 0.5 }));
+  for (const side of [1, -1]) g.add(tube(0.75, 0.75, 3.4, 12.6, navy, { y: -0.6, z: side * 2.75, seg: 10 })); // 옆 홈
+  // 가운데 몸통: 앞이 솟은 흰 판
+  g.add(slab([[-13, -4.6], [2.6, -4.6], [4.0, -2.4], [4.0, 4.6], [2.4, 5.4], [-13, 3.4]], 6.0, ice, { bevel: 0.6 }));
+  g.add(slab([[-13.4, -4.4], [-8.6, -4.4], [-7.8, 2.0], [-13.4, 2.0]], 6.4, navy, { bevel: 0.3 }));
+  for (let i = 0; i < 3; i++) for (const side of [1, -1]) g.add(box(3.8, 0.7, 0.2, navy2, -10.8, -2.8 + i * 1.6, side * 3.3)); // 방열 홈
+  for (const side of [1, -1]) g.add(tube(1.0, 1.0, -7.5, 0.6, navy, { y: 1.6, z: side * 3.1, seg: 10 }));
+  // 위 운반 관(ㄷ자)과 뒤 둥근 냉각 통
+  for (const x of [-4.2, -10.6]) { const q = tube(0.9, 0.9, -1.7, 1.7, navy, { seg: 10 }); q.rotation.z = 0; q.position.set(x, 5.8, 0); g.add(q); }
+  g.add(tube(1.0, 1.0, -11.4, -3.4, navy, { y: 7.5, seg: 10 }));
+  g.add(lathe([[-16.6, 0.2], [-16.2, 2.0], [-14.4, 3.4], [-11.6, 3.4], [-9.8, 2.2], [-9.4, 0.4]], navy, 14).translateY(3.4));
+  // 뒤 흰 어깨와 뼈대 개머리판
+  g.add(slab([[-21, -3.4], [-13, -4.2], [-13, 2.4], [-18, 2.6], [-21, 0.8]], 4.6, ice2, { bevel: 0.5 }));
+  for (const side of [1, -1]) { const q = tube(1.0, 1.0, -0.2, 0.2, navy2, { seg: 12 }); q.rotation.set(Math.PI / 2, 0, 0); q.position.set(-17.4, -1.4, side * 2.3); g.add(q); }
+  g.add(tube(1.0, 1.0, -30, -20, ice, { y: 1.0, seg: 10 }));
+  g.add(slab([[-21.4, -1.8], [-29, 2.4], [-34, 2.4], [-35.4, -10.6], [-31.4, -11.4]], 2.4, navy, { bevel: 0.35, holes: [[[-24.6, -2.0], [-29.4, 0.8], [-32.2, 0.8], [-33.0, -8.6], [-31.6, -8.8]]] }));
+  // 앞 손잡이: 남색 마개 사이의 유리통, 안에 얼음 결정
+  const can = new THREE.Group();
+  can.position.set(9.0, -4.2, 0);
+  can.rotation.z = -0.18;
+  const ring = (r, y0, y1, m, seg = 10) => { const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, seg), m); q.position.y = (y0 + y1) / 2; can.add(q); return q; };
+  ring(2.5, -0.6, 1.4, navy2); ring(3.1, -3.0, -0.6, navy); ring(3.3, -15.6, -12.6, navy); ring(2.0, -12.6, -3.0, mat('#7FC4F2', { metal: 0.1, rough: 0.15, emissive: '#2E7FC0', intensity: 0.45 }), 14);
+  for (const a of [0.6, 2.7, 4.7]) can.add(box(0.7, 9.8, 1.6, navy2, Math.cos(a) * 1.9, -7.8, Math.sin(a) * 1.9));
+  for (let i = 0; i < 5; i++) {
+    const c = new THREE.Mesh(new THREE.OctahedronGeometry(1.5, 0), mat('#E6F8FF', { metal: 0, rough: 0.1, emissive: '#7FD8FF', intensity: 0.9 }));
+    c.scale.set(0.5, 1.4, 0.5); c.position.set(Math.cos(i * 2.2) * 1.75, -5 - i * 1.6, Math.sin(i * 2.2) * 1.75); c.rotation.set(i, i * 1.3, i * 0.7);
+    can.add(c);
+  }
+  g.add(can);
+  g.add(slab([[-8.0, -4.2], [-4.4, -4.2], [-6.2, -13.2], [-10.0, -12.6]], 3.0, navy2, { bevel: 0.4 })); // 손잡이
+  g.add(box(5.2, 0.4, 1.2, navy2, -1.8, -7.0), box(0.35, 1.6, 0.45, BLACK(), -3.0, -5.6));
+  const mag = magazine(g, [
+    slab([[-19.4, -3.4], [-14.0, -3.8], [-13.4, -10], [-12.0, -15.6], [-19.0, -17.4], [-20.4, -14.6], [-19.0, -10]], 3.4, navy2, { bevel: 0.35 }),
+    slab([[-19.8, -14.8], [-12.2, -13.4], [-11.8, -15.8], [-19.2, -17.8]], 3.8, navy, { bevel: 0.3 }),
+  ], [0.02, -1], [-16, -17]);
+  g.userData = { muzzle: [35.4, 0, 0], grip: { x: -7.4, y: -8.6, tilt: 0.18, w: 3.0, d: 4.0 }, support: { x: 7.0, y: -9.0, r: 2.6 }, mag,
+    mods: { size: 1, bore: 1.7, scope: [-4, 5.4] } };
+  return g;
+}
+
+/** 그래플러(보조무기): 노란 줄감개가 달린 갈고리 발사기. 쏘면 갈고리가 날아가 줄이 당겨진다 */
+function grapplerShape() {
+  const g = new THREE.Group();
+  const orange = role(mat('#E08A1E', { metal: 0.2, rough: 0.5 }), 'furniture');
+  g.add(slab([[-9, -2.0], [8, -2.0], [9.4, -0.6], [9.4, 1.6], [7, 2.6], [-8, 2.6], [-9.6, 1.0]], 3.6, orange, { bevel: 0.4 }));
+  g.add(box(9, 0.7, 3.8, BLUED(), -0.5, 0.4));
+  g.add(tube(1.7, 1.7, 8.6, 15, STEEL(), { y: 0.4, seg: 14 }));
+  g.add(tube(2.1, 2.1, 13.4, 15.2, BLUED(), { y: 0.4, seg: 14 }));
+  // 줄감개
+  const reel = new THREE.Group();
+  reel.position.set(-3.5, 5.0, 0);
+  for (const [r, w, m] of [[3.4, 0.5, STEEL()], [2.6, 2.6, mat('#D9D2BE', { rough: 0.9 })]]) for (const z of w === 0.5 ? [-1.5, 1.5] : [0]) {
+    const q = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), m);
+    q.rotation.x = Math.PI / 2; q.position.z = z;
+    reel.add(q);
+  }
+  reel.add(box(5.6, 0.5, 0.2, BLUED(), 0, 0, 1.85), box(0.5, 5.6, 0.2, BLUED(), 0, 0, 1.85));
+  g.add(reel);
+  g.add(slab([[-7.8, -2.0], [-3.0, -2.0], [-4.8, -12.6], [-9.8, -12.0]], 3.0, POLY(), { bevel: 0.4 }));
+  g.add(box(5.6, 0.4, 1.1, STEEL(), 0, -5.2), box(0.4, 3.0, 1.1, STEEL(), 2.6, -3.7), box(0.35, 1.6, 0.45, BLACK(), -0.8, -3.4));
+  // 갈고리(쏘면 날아간다)
+  const hook = new THREE.Group();
+  hook.position.set(0, 0.4, 0);
+  hook.add(tube(0.7, 0.7, 14, 19, STAINLESS(), { seg: 10 }), lathe([[19, 1.1], [21, 0.9], [24, 0.05]], STAINLESS(), 10));
+  for (let k = 0; k < 3; k++) {
+    const arm = new THREE.Group();
+    arm.rotation.x = (k / 3) * Math.PI * 2;
+    arm.add(slab([[18.6, 0.6], [20.4, 0.6], [19.0, 3.4], [15.4, 4.8], [14.8, 4.2], [17.4, 2.8]], 0.6, STAINLESS(), { bevel: 0.1 }));
+    hook.add(arm);
+  }
+  g.add(hook);
+  g.userData = { muzzle: [15.4, 0.4, 0], grip: { x: -6.4, y: -7.0, tilt: 0.18, w: 2.8, d: 5.0 }, pivot: [-0.6, -3.4], hook, reel, noFlash: true };
+  return g;
+}
+
+/** 리볼버를 장전할 때 손끝에 들린 총알 한 발(하나씩 실린더에 넣는다) */
+function revolverWithRound() {
+  const g = revolverModel();
+  const round = new THREE.Group();
+  round.add(tube(0.5, 0.5, -1.4, 1.0, BRASS(), { seg: 10 }), lathe([[1.0, 0.48], [1.7, 0.4], [2.2, 0.05]], COPPER(), 10));
+  round.visible = false;
+  g.add(round);
+  g.userData.round = round;
+  return g;
+}
+
 /** 총마다 Blender로 다듬은 도형을 끼운 모델(refine.js) */
 const pistolModel = refined('pistol', pistolShape);
 const rifleModel = refined('rifle', rifleShape);
@@ -1252,7 +1372,6 @@ const instakillModel = refined('instakill', instakillShape);
 const laserModel = refined('laser', laserShape);
 const energyRifleModel = refined('energyRifle', energyRifleShape);
 const energyPistolModel = refined('energyPistol', energyPistolShape);
-const energyRpgModel = refined('energyRpg', energyRpgShape);
 const grenadeLauncherModel = refined('grenadeLauncher', grenadeLauncherShape);
 const stunLauncherModel = refined('stunLauncher', stunLauncherShape);
 const flamethrowerModel = refined('flamethrower', flamethrowerShape);
@@ -1279,9 +1398,9 @@ const seomgwangModel = refined('seomgwang', seomgwangShape);
 /** 따로 움직이는 부품(탄창·탄두·화살·총열 묶음 등)만 남기고 총 하나를 재질별로 합쳐 그리기 호출을 줄인다 */
 function fuseGun(model) {
   const u = model.userData;
-  const moving = [u.mag?.obj, u.warhead, u.arrow, u.barrels, u.cylinder, u.crystal, u.dart, ...(u.bandage ? [...u.bandage.wraps, u.bandage.roll] : [])].filter(Boolean);
+  const moving = [u.mag?.obj, u.warhead, u.arrow, u.barrels, u.cylinder, u.crystal, u.dart, u.slide, u.hook, u.reel, u.round, ...(u.bandage ? [...u.bandage.wraps, u.bandage.roll] : [])].filter(Boolean);
   fuse(model, { keep: moving });
-  for (const m of moving) if (m.isGroup) fuse(m);
+  for (const m of moving) if (m.isGroup) { const shown = m.visible; m.visible = true; fuse(m); m.visible = shown; }
   return model;
 }
 
@@ -1384,9 +1503,6 @@ function build(weapon, equipped = {}) {
     case 'flamethrower':
       items.push(set(gun(flamethrowerModel()), { x: 12.5, y: -9, z: -32, yaw: 0.17, pitch: 0.03, roll: -0.05, k: 1.6 }));
       break;
-    case 'energyrpg':
-      items.push(set(gun(mod(energyRpgModel())), { x: 13, y: -7.5, z: -30, yaw: 0.1, pitch: 0.02, k: 1.6 }));
-      break;
     case 'grenadelauncher':
       items.push(set(gun(grenadeLauncherModel()), { x: 12.5, y: -10.5, z: -30, yaw: 0.18, pitch: 0.03, roll: -0.06, k: 1.55 }));
       break;
@@ -1426,8 +1542,21 @@ function build(weapon, equipped = {}) {
     case 'dmr':
       items.push(set(gun(dmrModel()), { x: 12.5, y: -11.5, z: -32, yaw: 0.17, pitch: 0.02, roll: -0.06, k: 1.6 }));
       break;
+    case 'uzi':
+      items.push(set(gun(uziShape(), 'cup'), { x: 7.5, y: -6.8, z: -32, yaw: 0.17, pitch: 0.03, roll: -0.05, k: 1.35 }));
+      break;
+    case 'spray':
+      // 옆으로 눕혀 든다(손잡이가 오른쪽, 총 윗면이 왼쪽)
+      items.push(set(gun(sprayShape(), 'one'), { x: 6.5, y: -5.4, z: -31, yaw: 0.14, pitch: 0.03, roll: -1.4, k: 1.35 }));
+      break;
+    case 'frostburst':
+      items.push(set(gun(mod(frostburstShape())), { x: 12.5, y: -10.5, z: -31, yaw: 0.19, pitch: 0.03, roll: -0.06, k: 1.55 }));
+      break;
+    case 'grappler':
+      items.push(set(gun(grapplerShape(), 'one'), { x: 8, y: -7.0, z: -31, yaw: 0.16, pitch: 0.03, roll: -0.05, k: 1.3 }));
+      break;
     case 'revolver':
-      items.push(set(gun(revolverModel(), 'cup'), { x: 6.5, y: -6.6, z: -31, yaw: 0.16, pitch: 0.03, k: 1.25 }));
+      items.push(set(gun(revolverWithRound(), 'cup'), { x: 6.5, y: -6.6, z: -31, yaw: 0.16, pitch: 0.03, k: 1.25 }));
       break;
     case 'machinepistol':
       items.push(set(gun(machinePistolModel(), 'cup'), { x: 6.5, y: -6.6, z: -31, yaw: 0.16, pitch: 0.03, k: 1.25 }));
@@ -1540,7 +1669,7 @@ export function getSmokeTexture() {
   }
   return smokeTex;
 }
-const FLASH_COLOR = { laser: '#FF3030', instakill: '#FF4FA0', energyrifle: '#5FEFFF', energydual: '#5FEFFF', energyrpg: '#5FEFFF', stunlauncher: '#7FF4FF', flamethrower: '#FF8A2A' };
+const FLASH_COLOR = { laser: '#FF3030', instakill: '#FF4FA0', energyrifle: '#5FEFFF', energydual: '#5FEFFF', stunlauncher: '#7FF4FF', flamethrower: '#FF8A2A', frostburst: '#9FE4FF' };
 function makeFlash() {
   const g = new THREE.Group();
   const front = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
@@ -1598,11 +1727,11 @@ export function environmentMap(renderer) {
 
 /** 작업실 책상에 올려놓을 총(손 없이, 개조 파츠 장착). 쌍권총·석궁은 한 자루. 앞이 +X */
 const SHOWCASE = {
-  energyrifle: () => energyRifleModel(), energydual: () => energyPistolModel(), energyrpg: () => energyRpgModel(), flamethrower: () => flamethrowerModel(),
+  energyrifle: () => energyRifleModel(), energydual: () => energyPistolModel(), flamethrower: () => flamethrowerModel(),
   twinkatana: () => katanaModel(), baekya: () => baekyaModel(), seomgwang: () => seomgwangModel(),
   rifle: () => rifleModel(), smg: () => smgModel(), sniper: () => sniperModel(), shotgun: () => shotgunModel(), pistol: () => pistolModel(), dual: () => pistolModel({ twoTone: true }), rpg: () => rpgModel(), crossbow: () => crossbowModel() };
 export function buildShowcase(weapon, equipped = {}) {
-  const model = applyMods((SHOWCASE[weapon] ?? SHOWCASE.rifle)(), equipped);
+  const model = applyMods((SHOWCASE[weapon] ?? HELD[weapon] ?? SHOWCASE.rifle)(), equipped);
   if (model.userData.warhead) model.userData.warhead.visible = true;
   return model;
 }
@@ -1616,13 +1745,16 @@ const HELD = {
   pistol: () => pistolModel(), dual: () => pistolModel({ twoTone: true }), rpg: () => rpgModel(), dualrpg: () => rpgModel(),
   crossbow: () => crossbowModel(), dagger: () => daggerModel(), instakill: () => instakillModel(),
   energyrifle: () => energyRifleModel(), energydual: () => energyPistolModel(), flamethrower: () => flamethrowerModel(),
-  energyrpg: () => energyRpgModel(), grenadelauncher: () => grenadeLauncherModel(), stunlauncher: () => stunLauncherModel(),
+  grenadelauncher: () => grenadeLauncherModel(), stunlauncher: () => stunLauncherModel(),
+  uzi: () => uziShape(), spray: () => sprayShape(), frostburst: () => frostburstShape(), grappler: () => grapplerShape(),
   ak47: () => ak47Model(), burstrifle: () => burstRifleModel(), gatling: () => gatlingModel(), throwknives: () => throwKnifeModel(), rknife: () => throwKnifeModel(), rdash: () => daggerModel(),
   katana: () => katanaModel(), twinkatana: () => katanaModel(), riotshield: () => riotShieldModel(), firebomb: () => firebombModel(), flaregun: () => flareGunModel(),
   medkit: () => medkitModel(), warpstone: () => warpstoneModel(),
-  bayonet: () => bayonetModel(), pumpshotgun: () => combatShotgunModel(), lmg: () => lmgModel(), dmr: () => dmrModel(), revolver: () => revolverModel(),
+  bayonet: () => bayonetModel(), pumpshotgun: () => combatShotgunModel(), lmg: () => lmgModel(), dmr: () => dmrModel(), revolver: () => revolverWithRound(),
   machinepistol: () => machinePistolModel(), baekya: () => baekyaModel(), seomgwang: () => seomgwangModel(),
 };
+/** 다른 사람이 들었을 때도 옆으로 눕혀 드는 총 */
+const HELD_ROLL = { spray: -1.4 };
 const PAIRED = new Set(['dual', 'dualrpg', 'crossbow', 'energydual', 'throwknives', 'twinkatana', 'baekya']);
 export const hasHeldGun = (weapon) => !!HELD[weapon];
 export function makeHeldGun(weapon, equipped = {}) {
@@ -1650,7 +1782,7 @@ export function makeHeldGun(weapon, equipped = {}) {
   return root;
 }
 /** 3인칭 총의 장전 동작·탄두/화살 보이기. p: 그 플레이어(장전 중이면 p.reload) */
-export function poseHeldGun(root, p) {
+export function poseHeldGun(root, p, parry = 0) {
   const weapon = root.userData.weapon;
   const rl = p.reload && p.reload.weapon === weapon ? clamp01(1 - p.reload.t / p.reload.total) : null;
   const e = rl === null ? 0 : ease(rl / 0.15) * (1 - ease((rl - 0.85) / 0.15));
@@ -1659,7 +1791,10 @@ export function poseHeldGun(root, p) {
     const side = item.userData.side;
     item.position.set(0, anim.y * 0.6, side * (PAIRED.has(weapon) ? 9 : 0));
     item.userData.poseY = anim.y * 0.6;
-    item.rotation.set(anim.roll * side, 0, anim.pitch * 1.4 + (rl !== null && !PAIRED.has(weapon) && weapon !== 'rpg' && weapon !== 'energyrpg' ? -0.35 * e : 0));
+    item.rotation.set(anim.roll * side + (HELD_ROLL[weapon] ?? 0) + (weapon === 'spray' ? 0.8 * e : 0), 0, anim.pitch * 1.4 + (rl !== null && !PAIRED.has(weapon) && weapon !== 'rpg' ? -0.35 * e : 0));
+    // 카타나 반사: 칼을 몸 앞에 세우고, 탄을 튕길 때 좌우로 휙(parry -1~1)
+    if (weapon === 'katana' && p.reflect > 0) { item.rotation.z += 1.1 - Math.abs(parry) * 0.5; item.rotation.x += parry * 1.2; item.rotation.y += parry * 0.9; }
+    if (weapon === 'bayonet' && (p.blade || p.lunge)) item.position.x = p.lunge ? 14 : 5;
     applyReload(item, weapon, rl, p);
     // 장전하는 동안 왼손이 쥘 탄창 자리(figures.js가 팔을 뻗는다)
     const { mag } = item.userData;
@@ -1684,14 +1819,16 @@ function reloadPose(weapon, rl, e) {
   if (rl === null) return out;
   if (weapon === 'dual' || weapon === 'dualrpg' || weapon === 'energydual' || weapon === 'throwknives' || weapon === 'twinkatana' || weapon === 'baekya') {
     out.y = 2.2 * e; out.roll = -0.25 * e; // 쌍권총: 조금 들어 올려 바깥으로 기울이고 돌린다
-  } else if (weapon === 'rpg' || weapon === 'energyrpg') {
+  } else if (weapon === 'rpg') {
     out.y = -2.5 * e; out.pitch = -0.16 * e; out.x = -2 * e;
   } else if (weapon === 'crossbow') {
     out.y = -5 * e; out.pitch = 0.35 * e; out.z = 2 * e;
   } else {
     // 탄창 총: 화면 가운데 쪽으로 들어 올리고 기울여 탄창 구멍이 보이게
-    const pistol = weapon === 'pistol' || weapon === 'revolver' || weapon === 'machinepistol';
+    const pistol = ['pistol', 'revolver', 'machinepistol', 'uzi', 'spray'].includes(weapon);
     out.y = (pistol ? 4.5 : 4.5) * e; out.x = (pistol ? -2 : -3) * e; out.z = (pistol ? -2 : -6) * e; out.roll = 0.6 * e; out.pitch = 0.18 * e;
+    if (weapon === 'spray') out.roll = 1.3 * e; // 눕혀 든 총을 세워 탄창을 간다
+    if (weapon === 'revolver') { out.roll = 0.9 * e; out.pitch = 0.45 * e; } // 실린더 뒤가 보이게 총구를 들고 기울인다
   }
   return out;
 }
@@ -1749,7 +1886,32 @@ function applyReload(item, weapon, rl, p) {
     }
   }
   // 리볼버: 장전하는 동안 실린더가 돈다
-  if (u.cylinder) u.cylinder.rotation.x = rl !== null ? span(rl, 0.2, 0.9) * Math.PI * 4 : 0;
+  if (u.cylinder) {
+    let turn = p.ammo?.revolver ?? 0, out = 0; // 쏠 때마다 한 칸씩 돈다
+    if (rl !== null) {
+      // 실린더가 옆으로 열리고, 총알을 하나씩 넣을 때마다 한 칸 돈 뒤 닫힌다
+      out = span(rl, 0.04, 0.16) * (1 - span(rl, ROUND_END + 0.01, 0.97));
+      const each = (ROUND_END - ROUND_START) / 6, k = (rl - ROUND_START) / each;
+      const n = Math.max(0, Math.min(5.999, k)), step = Math.floor(n), part = n - step;
+      turn = step + ease((part - 0.7) / 0.3);
+      if (u.round) {
+        const on = k >= 0 && k < 6;
+        u.round.visible = on && part < 0.72;
+        const push = 1 - ease(part / 0.62); // 뒤에서 앞으로 밀어 넣는다
+        u.round.position.set(-5.2 - push * 7, 0.7 + 1.15 - push * 3, 3.6);
+        if (u.helper) {
+          const h = u.helper.obj, w = on ? Math.min(1, k * 3) : 0;
+          h.position.x += (-12 - push * 6 - u.helper.home.x) * w * 0.55;
+          h.position.y += push * -5 * w;
+        }
+      }
+    } else if (u.round) u.round.visible = false;
+    u.cylinder.position.z = out * 3.6;
+    u.cylinder.rotation.x = (turn / 6) * Math.PI * 2;
+  }
+  // 그래플러: 갈고리는 쏘고 나면 다시 쓸 수 있을 때까지 비어 있고, 끌려가는 동안 줄감개가 빠르게 돈다
+  if (u.hook) u.hook.visible = !p.grapple && !((p.cooldowns?.grappler ?? 0) > 0.6);
+  if (u.reel) u.reel.rotation.z = p.grapple ? -(p.grapple.t ?? 0) * 40 : 0;
   // 쌍권총: 방아쇠울에 건 손가락으로 권총을 휙휙 돌린다(그동안 탄이 채워짐). 에너지 쌍권총은 더 빠르게 네 바퀴
   if (u.spin) u.spin.rotation.z = rl !== null && spinning ? span(rl, 0.05, 0.95) * Math.PI * 2 * SPIN_TURNS[weapon] : 0;
 }
@@ -1801,11 +1963,14 @@ export function createViewmodel() {
     /** 'fire' 이벤트: 반동과 불꽃 시작. 쌍권총·석궁은 오른손·왼손을 번갈아 쏜다 */
     fire(playerId, weapon) {
       const s = state[playerId] ??= { weapon, swap: 0, kick: [0, 0], flash: [0, 0], shot: 0, roll: [0, 0], smoke: [] };
-      if (weapon === 'grenade' || weapon === 'missile' || weapon === 'overcool') return;
+      if (weapon === 'grenade' || weapon === 'missile' || weapon === 'overcool' || weapon === 'frostbeam') return;
       // 카타나: 가로로 휘두르기, 방패·화염폭탄: 반동·불꽃 없이 살짝 내밀기
       if (weapon === 'katana') { s.slash = 1; return; }
       // 총칼: 칼날로 빠르게 휘둘러 베기(불꽃 없음)
-      if (weapon === 'bayonet') { s.stab = 1; s.stabSide = (s.stabSide ?? 1) * -1; return; }
+      if (weapon === 'bayonet-slash') { s.stab = 1; s.stabSide = (s.stabSide ?? 1) * -1; return; }
+      // 그래플러·얼음광선: 불꽃 없이 짧은 반동
+      if (weapon === 'grappler') { s.kick = [0.6, 0]; return; }
+      s.slide = 1; // 권총 윗부분(슬라이드)이 뒤로 밀린다
       // 쌍 카타나: 오른손·왼손이 번갈아 가로로 베며 검기를 날린다
       if (weapon === 'twinkatana') { s.slashes = s.slashes ?? [0, 0]; s.slashes[s.shot++ % 2] = 1; return; }
       if (weapon === 'riotshield' || weapon === 'firebomb' || weapon === 'medkit' || weapon === 'warpstone') { s.kick = [0.8, 0]; return; }
@@ -1813,15 +1978,17 @@ export function createViewmodel() {
       if (weapon === 'crossbow') { s.kick = [0.8, 0.8]; return; } // 칼·석궁은 불꽃이 없다
       const two = ['dual', 'dualrpg', 'laser', 'energydual', 'throwknives', 'baekya'].includes(weapon);
       const hand = two ? s.shot++ % 2 : 0;
-      s.kick[hand] = Math.min(1.2, s.kick[hand] + (weapon === 'rpg' || weapon === 'energyrpg' || weapon === 'grenadelauncher' || weapon === 'shotgun' || weapon === 'sniper' ? 1
+      s.kick[hand] = Math.min(1.2, s.kick[hand] + (weapon === 'rpg' || weapon === 'grenadelauncher' || weapon === 'shotgun' || weapon === 'sniper' ? 1
         : weapon === 'smg' || weapon === 'energydual' ? 0.35 : weapon === 'flamethrower' ? 0.12 : 0.7));
       if (weapon === 'dagger' || weapon === 'rdash') return;
       if (weapon === 'throwknives' || weapon === 'rknife') { s.thrown = s.thrown ?? [0, 0]; s.thrown[hand] = weapon === 'rknife' ? 0.5 : 0.12; return; } // 칼은 불꽃 없이 던지는 손이 잠깐 빈다
       if (weapon === 'gatling') s.spin = 1;
-      s.flash[hand] = weapon === 'shotgun' || weapon === 'rpg' || weapon === 'energyrpg' ? 0.07 : 0.05;
+      s.flash[hand] = weapon === 'shotgun' || weapon === 'rpg' ? 0.07 : 0.05;
       s.roll[hand] = Math.random() * Math.PI * 2;
       s.smoke.push(hand);
     },
+    /** 카타나로 탄을 튕긴 순간 */
+    parry(playerId) { if (state[playerId]) state[playerId].parry = 1; },
     reset() { for (const id of Object.keys(state)) delete state[id]; },
     /**
      * p의 손·총을 지금 화면 칸에 그린다. 화면 칸 크기·종횡비는 world3d가 renderer에 맞춰 둔다.
@@ -1835,6 +2002,12 @@ export function createViewmodel() {
       if (!paused) {
         s.swap = Math.max(0, s.swap - dt * 3.2);
         s.slash = Math.max(0, (s.slash ?? 0) - dt * 3.2);
+        s.slide = Math.max(0, (s.slide ?? 0) - dt * 9); // 0.11초 만에 뒤로 갔다 돌아온다
+        s.ads = (s.ads ?? 0) + (((p.ads && !p.reload && !s.swap) ? 1 : 0) - (s.ads ?? 0)) * Math.min(1, dt * 16);
+        s.guard = (s.guard ?? 0) + ((p.reflect > 0 ? 1 : 0) - (s.guard ?? 0)) * Math.min(1, dt * 18);
+        s.parry = Math.max(0, (s.parry ?? 0) - dt * 6);
+        s.blade = (s.blade ?? 0) + ((p.blade ? 1 : 0) - (s.blade ?? 0)) * Math.min(1, dt * 12);
+        s.lunge = (s.lunge ?? 0) + ((p.lunge ? 1 : 0) - (s.lunge ?? 0)) * Math.min(1, dt * 20);
         if (s.slashes) for (let i = 0; i < 2; i++) s.slashes[i] = Math.max(0, s.slashes[i] - dt * 4.5);
         if (s.thrown) for (let i = 0; i < 2; i++) s.thrown[i] = Math.max(0, s.thrown[i] - dt);
         s.spin = Math.max(0, (s.spin ?? 0) - dt * 2.5);
@@ -1877,12 +2050,31 @@ export function createViewmodel() {
         item.position.y += anim.y * far;
         item.position.z += anim.z * far;
         item.position.x += anim.x * mirror * far;
+        // 조준(줌인): 총을 눈앞 가운데로 올려 가늠쇠 너머로 본다. 양손 총은 가운데로 조금 모은다
+        const aim = weapon === 'katana' ? 0 : (s.ads ?? 0), hip = weapon === 'spray' ? 1 : 1 - aim;
+        if (aim > 0.001) {
+          const sight = (item.userData.mods?.scope?.[1] ?? 2.6) + 2.6, pair = root.userData.items.length > 1;
+          item.position.x += ((pair ? 6 * mirror * far : 0) - item.position.x) * aim;
+          item.position.y += (-(weapon === 'spray' ? 4.5 : sight) * (pair ? 1.5 : 1) - item.position.y) * aim;
+        }
         item.rotation.set(0, 0, 0);
-        item.rotateY(Math.PI / 2 + (pose.yaw ?? 0)); // 총구(+X)가 화면 앞(-Z)으로
-        item.rotateZ((pose.pitch ?? 0) + k * (weapon === 'rpg' ? 0.05 : 0.12) + s.swap * 0.6 + anim.pitch);
-        item.rotateX((pose.roll ?? 0) + anim.roll * mirror);
+        item.rotateY(Math.PI / 2 + (pose.yaw ?? 0) * (1 - aim)); // 총구(+X)가 화면 앞(-Z)으로
+        item.rotateZ((pose.pitch ?? 0) * (1 - aim) + k * (weapon === 'rpg' ? 0.05 : 0.12) + s.swap * 0.6 + anim.pitch);
+        item.rotateX((pose.roll ?? 0) * hip + anim.roll * mirror);
         item.scale.set(1, 1, mirror);
         applyReload(item, weapon, rl, p);
+        if (item.userData.slide) item.userData.slide.position.x = -3.6 * Math.sin(Math.PI * Math.min(1, (hand === 0 ? s.slide ?? 0 : 0)));
+        // 카타나 반사: 칼을 몸 앞에 세워 막고, 탄을 튕길 때마다 번갈아 휙 친다
+        if (weapon === 'katana' && (s.guard ?? 0) > 0.01) {
+          const q = s.guard, side = p.reflects % 2 ? 1 : -1, hit = Math.sin(Math.PI * (s.parry ?? 0));
+          item.position.x += (-9 + side * hit * 9) * q * far; item.position.y += (5 + hit * 3) * q * far; item.position.z -= 5 * hit * q * far;
+          item.rotateY(0.9 * q); item.rotateZ((0.55 + side * hit * 0.9) * q); item.rotateX(side * hit * 0.8 * q);
+        }
+        // 총칼 칼 모드: 총을 낮춰 칼끝을 앞으로 겨눈다. 돌진 중에는 앞으로 뻗는다
+        if (weapon === 'bayonet') {
+          item.position.y += (s.blade ?? 0) * 2.4 * far; item.position.z -= ((s.blade ?? 0) * 4 + (s.lunge ?? 0) * 12) * far;
+          item.rotateX(-0.5 * (s.blade ?? 0));
+        }
         // 단검 돌진: 앞으로 찌른다
         if ((weapon === 'dagger' || weapon === 'rdash') && p.dash) item.position.z -= 8;
         // 투척용 쌍수단검: 던진 손은 잠깐 앞으로 내뻗고 칼이 손을 떠나 보이지 않는다
@@ -1948,7 +2140,7 @@ export function createViewmodel() {
             f.position.copy(tmpV);
             f.quaternion.copy(item.quaternion);
             f.rotateX(s.roll[h]);
-            const big = (weapon === 'shotgun' || weapon === 'rpg' || weapon === 'energyrpg' ? 1.8 : weapon === 'sniper' ? 1.5 : weapon === 'smg' ? 0.8 : 1) * (item.userData.flashScale ?? 1); // 소음기면 작게
+            const big = (weapon === 'shotgun' || weapon === 'rpg' ? 1.8 : weapon === 'sniper' ? 1.5 : weapon === 'smg' ? 0.8 : 1) * (item.userData.flashScale ?? 1); // 소음기면 작게
             const fl = Math.min(1.4, s.flash[h] / 0.05);
             f.scale.setScalar((6 + 4 * fl) * big);
             const color = FLASH_COLOR[weapon] ?? '#FFFFFF';
@@ -1959,7 +2151,7 @@ export function createViewmodel() {
           }
           muzzles.push({ pos: tmpV.clone(), hand: h });
           // RPG는 뒤 나팔관으로도 후폭풍 불꽃
-          if (flashOn && (weapon === 'rpg' || weapon === 'energyrpg') && item.userData.back) {
+          if (flashOn && weapon === 'rpg' && item.userData.back) {
             const b = item.userData.back;
             const f = flashOf(muzzles.length + 4);
             f.visible = true;

@@ -379,7 +379,7 @@ export function createWorkshop({ show, onClose }) {
     $('#mod-draw10-btn').disabled = !store.canDraw(10);
     $('#mod-coin-hint').textContent = store.coins < DRAW_COST
       ? '코인이 없어요. 스토리 모드에서 스테이지를 깰 때마다 코인 1개를 받아요(중간에 그만둬도 받은 코인은 남아요).'
-      : `뽑기 1번에 ${DRAW_COST}코인. 코인은 스토리 모드 스테이지를 깰 때마다 1개씩 받아요.`;
+      : `뽑기 1번에 ${DRAW_COST}코인. 코인은 스토리 모드 스테이지나 좀비 모드 웨이브를 깰 때마다 1개씩 받아요.`;
   }
   // ── 상점 ──
   function renderTabs() {

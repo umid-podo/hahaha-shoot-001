@@ -1,6 +1,9 @@
 // 배경음악: 파일 없이 Web Audio로 합성한다. 매 화면 프레임 updateMusic(playing, song)을 부르면 조금 앞(LOOKAHEAD)까지 음을 예약한다.
+// 맵마다 다른 곡과 로비·도시·좀비 모드 곡은 songs.js에 있다.
 // 곡(SONGS): 평소 배틀 음악 + 스토리 장면 음악 4곡(보스전·윌슨 요원 보스전·공중전·데스스타 보스전). 모두 이 게임을 위해 새로 지은 곡이다.
 // 곡이 바뀌면 새 곡을 처음부터 튼다.
+
+import { makeSongs } from './songs.js';
 
 const LOOKAHEAD = 0.25;
 const MUSIC_GAIN = 0.55;        // 음악 전체 크기(효과음 기준 GAIN과 곱해지는 상대값)
@@ -351,7 +354,7 @@ const DEATHSTAR_SONG = (() => {
   };
 })();
 
-const SONGS = { battle: BATTLE, boss: BOSS, wilson: WILSON, sky: SKY_SONG, deathstar: DEATHSTAR_SONG };
+const SONGS = { battle: BATTLE, boss: BOSS, wilson: WILSON, sky: SKY_SONG, deathstar: DEATHSTAR_SONG, ...makeSongs({ voice, kick, snare, hat, hiss, tom, crash, playLine, bar, midi, noteNum }) };
 export const SONG_IDS = Object.keys(SONGS);
 
 function targetGain() {

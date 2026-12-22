@@ -91,7 +91,7 @@ export function createRankedMatch(kind, pick = {}, { seed = Date.now(), difficul
   const daggerPick = (p) => ({ ...p, weapon: 'rknife', secondaries: ['rdash'] });
   const make = (id, team, p, ai) => {
     const base = dagger ? daggerPick(p) : p;
-    const player = createPlayer({ id, team, characterId: 'earth-pizza', weapon: 'rifle' }, { ...base, ai },
+    const player = createPlayer({ id, team, characterId: 'earth-pizza', weapon: 'rifle' }, { ...base, ai, endless: ai },
       dagger ? ['rknife'] : undefined);
     if (dagger) {
       // 단검 배틀: 무기는 투척 단검·단검 돌진뿐, 수류탄 없음. 전용 무기 캐릭터(R-10)도 단검으로

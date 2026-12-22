@@ -35,18 +35,20 @@ test('슬라이딩(예전 회피): 누른 순간 움직이던 쪽으로 걸을 �
   assert.ok(moved > P1.speed * EVADE.time * 2, '걷기보다 훨씬 빠름');
 });
 
-test('슬라이딩: 공중(점프 중)에서도 미끄러져 나간다', () => {
+test('슬라이딩: 공중(점프 중)에서는 쓸 수 없고 땅에 내려오면 다시 쓸 수 있다', () => {
   const { match, inputs, P1 } = playing();
   match.highs = [];
   inputs.P1.jump = true;
   run(match, inputs, 0.2);
   assert.ok(P1.z > 50, '공중');
-  const x0 = P1.x;
   inputs.P1.moveAxis = 1;
   inputs.P1.evade = true;
-  const ev = run(match, inputs, EVADE.time);
-  assert.ok(ev.some((e) => e.type === 'evade'), '공중에서도 슬라이딩');
-  assert.ok(P1.x - x0 > EVADE.speed * EVADE.time * 0.9);
+  assert.ok(!run(match, inputs, TICK).some((e) => e.type === 'evade'), '공중에서는 안 됨');
+  assert.equal(P1.evade, null);
+  inputs.P1.moveAxis = 0;
+  for (let i = 0; i < 600 && P1.z > 0; i++) step(match, inputs);
+  inputs.P1.evade = true;
+  assert.ok(run(match, inputs, TICK).some((e) => e.type === 'evade'), '땅에서는 됨');
 });
 
 test('회피: 이동 입력이 없으면 바라보는 쪽(앞)으로 돌진한다', () => {
@@ -57,43 +59,25 @@ test('회피: 이동 입력이 없으면 바라보는 쪽(앞)으로 돌진한�
   assert.ok(y0 - P1.y > EVADE.speed * EVADE.time * 0.9);
 });
 
-test('회피: 2번 연속 돌진할 수 있고, 2번 다 쓰면 쿨타임 0.5초 동안은 못 쓴다', () => {
+test('슬라이딩: 한 번 쓰면 끝나고 1초 동안은 다시 못 쓴다', () => {
   const { match, inputs, P1 } = playing();
+  assert.equal(EVADE.charges, 1);
+  assert.equal(EVADE.cooldown, 1);
   inputs.P1.moveAxis = 1;
   inputs.P1.evade = true;
   run(match, inputs, EVADE.time);
-  assert.equal(P1.evadeCharges, 1);
-  inputs.P1.moveAxis = -1;
-  inputs.P1.evade = true;
-  const second = run(match, inputs, EVADE.time);
-  assert.ok(second.some((e) => e.type === 'evade'), '두 번째도 바로 된다');
   assert.equal(P1.evadeCharges, 0);
-  // 세 번째: 쿨타임 중이라 안 나간다
   inputs.P1.moveAxis = 0;
   inputs.P1.evade = true;
-  const third = run(match, inputs, TICK);
-  assert.ok(!third.some((e) => e.type === 'evade'), '쿨타임 중엔 안 됨');
-  assert.equal(P1.evade, null);
-  // 0.5초가 지나면 다시 2번
+  assert.ok(!run(match, inputs, TICK).some((e) => e.type === 'evade'), '쿨타임 중엔 안 됨');
   run(match, inputs, EVADE.cooldown - TICK * 2);
   assert.equal(P1.evadeCharges, 0, '아직 쿨타임');
   run(match, inputs, TICK * 2);
-  assert.equal(P1.evadeCharges, EVADE.charges, '쿨타임이 끝나면 다시 가득');
+  assert.equal(P1.evadeCharges, EVADE.charges, '쿨타임이 끝나면 다시 참');
   inputs.P1.evade = true;
   assert.ok(run(match, inputs, TICK).some((e) => e.type === 'evade'));
 });
 
-test('회피: 돌진 중 연달아 누르면 바로 새 방향으로 다시 돌진한다', () => {
-  const { match, inputs, P1 } = playing();
-  inputs.P1.moveAxis = 1;
-  inputs.P1.evade = true;
-  run(match, inputs, TICK * 3);
-  inputs.P1.evade = true;
-  inputs.P1.moveAxis = -1;
-  const ev = run(match, inputs, TICK);
-  assert.ok(ev.some((e) => e.type === 'evade'));
-  assert.ok(P1.evade.dx < 0);
-});
 
 test('회피: 돌진하는 동안 받는 피해는 30% 줄고, 끝나면 그대로 받는다', () => {
   const { match, inputs, P1, P2 } = playing();

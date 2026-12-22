@@ -236,6 +236,12 @@ const REAL = {
   gunship: { body: 4200, decay: 0.12, boom: 95, crack: 0.8, wet: 0.4, volume: 0.8 },
   // 강습 건쉽 게틀링: 아주 빠른 연사라 짧고 날카롭게
   gsgatling: { body: 6200, decay: 0.06, boom: 130, crack: 1.1, wet: 0.25, volume: 0.6 },
+  // 우지(짧고 단단하게)·스프레이(가볍고 날카로운 5점사)·만년서리(맑고 차갑게)·총칼(묵직한 한 발)·리볼버(굵고 큰 한 발)
+  uzi: { body: 4900, decay: 0.09, boom: 150, crack: 0.9, wet: 0.3, volume: 0.8, mech: 0.03 },
+  spray: { body: 6100, decay: 0.07, boom: 165, crack: 1, wet: 0.3, volume: 0.75 },
+  frostburst: { body: 7600, decay: 0.1, boom: 170, crack: 1.3, wet: 0.7, volume: 0.8 },
+  bayonet: { body: 6200, decay: 0.24, boom: 95, crack: 1.4, wet: 0.7, volume: 1.2, mech: 0.12 },
+  revolver: { body: 4600, decay: 0.26, boom: 95, crack: 1.1, wet: 0.7, volume: 1.25 },
   turret: { body: 3800, decay: 0.22, boom: 90, crack: 0.9, wet: 0.6, volume: 1 },
 };
 
@@ -323,34 +329,83 @@ function rattle(t, count, volume = 1) {
   }
 }
 
-/** 장전 시작(실제 소리): 탄창 멈치 '딸깍' → 빈 탄창이 탄창 구멍에서 '스윽' 빠짐 → 바닥에 떨어져 '퉁, 자르륵' 한 번 튐 */
+/** 쇠와 쇠가 세게 부딪치는 소리: 굵은 쇠의 공진(비정수배 배음) + 날카로운 충격 + 묵직한 몸통, 그리고 짧게 우는 여운 */
+function clank(t, { pitch = 1, volume = 1, ring = 0.14, wet = 0.3 } = {}) {
+  partHit(t, {
+    modes: [[760 * pitch, 9, 0.8, 0.07], [1430 * pitch, 13, 0.95, 0.08], [2380 * pitch, 16, 0.85, 0.07], [3620 * pitch, 20, 0.6, 0.06], [5480 * pitch, 24, 0.4, 0.04]],
+    click: 2, thump: 1.5, thumpFreq: 330, volume, wet,
+  });
+  metalClick(t + 0.002, { pitch: 0.62 * pitch, volume: 0.9 * volume, ring });
+}
+
+/** 장전 시작: 멈치 '철컥' → 빈 탄창이 쇠 구멍을 긁으며 '촤르륵' 빠짐 → 쇠 탄창이 바닥에 부딪쳐 '챙그랑' 튐 */
 function reloadOut() {
   if (!ctx || muted) return;
   const t = T0;
-  partHit(t, { modes: [[3100, 14, 0.5, 0.02], [5200, 16, 0.3, 0.015]], click: 1.2, volume: 1.3 });      // 멈치 딸깍
-  scrape(t + 0.02, 0.1, { freq: 1500, to: 2200, q: 3, volume: 1.2 });                                    // 스윽
-  partHit(t + 0.12, { modes: [[1900, 10, 0.4, 0.03]], click: 0.5, volume: 0.7 });                        // 빠져나옴
-  partHit(t + 0.5, { modes: [[620, 6, 0.6, 0.06], [1450, 9, 0.5, 0.05], [2700, 12, 0.3, 0.04]], click: 0.8, thump: 1.6, thumpFreq: 260, volume: 1.5, wet: 0.3 }); // 바닥에 퉁
-  rattle(t + 0.5, 6, 0.9);
-  partHit(t + 0.64, { modes: [[700, 6, 0.3, 0.05], [1600, 9, 0.25, 0.04]], click: 0.3, thump: 0.5, thumpFreq: 260, volume: 0.7, wet: 0.3 }); // 한 번 튐
-  rattle(t + 0.64, 3, 0.5);
+  clank(t, { pitch: 1.35, volume: 0.85, ring: 0.06, wet: 0.15 });
+  scrape(t + 0.03, 0.12, { freq: 1900, to: 3400, q: 6, volume: 1.8 });
+  clank(t + 0.15, { pitch: 1.1, volume: 0.7, ring: 0.08, wet: 0.2 });
+  clank(t + 0.5, { pitch: 0.95, volume: 0.85, ring: 0.24, wet: 0.4 });
+  rattle(t + 0.51, 7, 1);
+  clank(t + 0.63, { pitch: 1.2, volume: 0.45, ring: 0.18, wet: 0.4 });
+  rattle(t + 0.64, 4, 0.6);
 }
 
-/**
- * 장전 끝(실제 소리): 새 탄창을 '스윽' 밀어 넣고 손바닥으로 쳐서 '착!' 걸림 → 장전 손잡이를 '촤악' 당겼다
- * 놓으면 노리쇠가 앞으로 '철컥!' 닫힘(가장 큰 소리)
- */
+/** 장전 끝: 새 쇠 탄창을 밀어 넣어 '철컥!' 걸리고, 노리쇠를 당겼다 놓아 쇠와 쇠가 부딪치며 '철커덕!' */
 function reloadIn() {
   if (!ctx || muted) return;
   const t = T0;
-  scrape(t, 0.08, { freq: 1300, to: 2000, q: 3, volume: 1.1 });                                                         // 밀어 넣기
-  partHit(t + 0.08, { modes: [[1250, 8, 0.7, 0.05], [2300, 10, 0.6, 0.04], [3700, 12, 0.4, 0.03]], click: 1.3, thump: 1.4, thumpFreq: 380, volume: 1.2, wet: 0.2 }); // 착!
-  partHit(t + 0.095, { modes: [[4300, 16, 0.4, 0.015]], click: 0.6, volume: 0.9 });                                    // 멈치 걸림
-  scrape(t + 0.36, 0.09, { freq: 1600, to: 3600, q: 4, volume: 1.3 });                                                  // 손잡이 당김(촤악)
-  noiseHit(t + 0.36, [{ type: 'bandpass', freq: 950, q: 22 }], GAIN * 3, 0.03, 0.08);                                    // 노리쇠 스프링 '잉'
-  partHit(t + 0.45, { modes: [[2600, 12, 0.4, 0.02]], click: 0.6, volume: 0.8 });                                       // 뒤 끝에 닿음
-  partHit(t + 0.52, { modes: [[880, 6, 0.9, 0.07], [1700, 9, 0.8, 0.06], [2900, 10, 0.6, 0.05], [4600, 12, 0.35, 0.03]], click: 1.8, thump: 1.6, thumpFreq: 320, volume: 1.4, wet: 0.3 }); // 철컥!
-  partHit(t + 0.535, { modes: [[2050, 14, 0.4, 0.04]], click: 0.4, volume: 0.8 });                                      // 노리쇠 잠김
+  scrape(t, 0.07, { freq: 1700, to: 2900, q: 5, volume: 1.6 });
+  clank(t + 0.075, { pitch: 0.92, volume: 1.25, ring: 0.12, wet: 0.25 });           // 철컥!
+  partHit(t + 0.105, { modes: [[4300, 18, 0.6, 0.02], [6100, 20, 0.35, 0.02]], click: 1.2, volume: 1 });
+  scrape(t + 0.34, 0.08, { freq: 2100, to: 4300, q: 6, volume: 1.9 });              // 노리쇠 당김
+  clank(t + 0.42, { pitch: 1.18, volume: 0.95, ring: 0.09, wet: 0.2 });              // 철!
+  clank(t + 0.5, { pitch: 0.78, volume: 1.5, ring: 0.2, wet: 0.35 });                // 커!
+  clank(t + 0.555, { pitch: 1.05, volume: 1, ring: 0.16, wet: 0.35 });               // 덕!
+}
+
+/** 리볼버: 실린더를 옆으로 젖히는 '철컥' · 총알 한 발을 밀어 넣는 '찰칵' · 실린더를 닫는 '차르륵 철컥' */
+function cylinderOpen() {
+  if (!ctx || muted) return;
+  clank(T0, { pitch: 1.25, volume: 0.8, ring: 0.08 });
+  rattle(T0 + 0.12, 6, 1);
+}
+function roundInsert() {
+  if (!ctx || muted) return;
+  const t = T0;
+  scrape(t, 0.035, { freq: 3000, to: 4200, q: 7, volume: 1 });
+  partHit(t + 0.035, { modes: [[2100, 16, 0.7, 0.03], [3900, 20, 0.6, 0.03], [5900, 22, 0.35, 0.02]], click: 1.3, volume: 1.1 });
+}
+function cylinderClose() {
+  if (!ctx || muted) return;
+  const t = T0;
+  for (let i = 0; i < 7; i++) metalClick(t + i * 0.022, { pitch: 1.3, volume: 0.3, ring: 0.02 });
+  clank(t + 0.17, { pitch: 1, volume: 1.2, ring: 0.14 });
+}
+
+/** 카타나로 총알을 튕기는 '챙!': 맑고 높은 쇳소리가 길게 운다 */
+function katanaParry() {
+  if (!ctx || muted) return;
+  const t = T0;
+  clank(t, { pitch: 1.7, volume: 1, ring: 0.4, wet: 0.5 });
+  metalClick(t, { pitch: 0.95, volume: 1.4, ring: 0.5 });
+  scrape(t + 0.01, 0.08, { freq: 5200, to: 7600, q: 8, volume: 1 });
+}
+
+/** 얼음광선: 얼음이 얼어붙으며 갈라지는 '쩌저적' */
+function iceCrackle() {
+  if (!ctx || muted) return;
+  const t = T0;
+  noiseHit(t, [{ type: 'bandpass', freq: 2600, to: 7200, q: 3, time: 0.25 }], GAIN * 5, 0.02, 0.35, 0.5);
+  for (let i = 0; i < 16; i++) partHit(t + 0.03 + Math.random() * 0.35, { modes: [[4200 + Math.random() * 4000, 26, 0.6, 0.03]], click: 0.8, volume: 0.6 + Math.random() * 0.6, wet: 0.5 });
+}
+
+/** 그래플러: 갈고리 발사 '퉁' + 줄이 풀리는 '치르르륵', 걸리면 '챙' */
+function grappleShot() {
+  if (!ctx || muted) return;
+  const t = T0;
+  partHit(t, { modes: [[420, 5, 0.8, 0.06], [1300, 9, 0.5, 0.04]], click: 1.4, thump: 1.8, thumpFreq: 300, volume: 1.4, wet: 0.2 });
+  for (let i = 0; i < 22; i++) metalClick(t + 0.04 + i * 0.016, { pitch: 1.5 + i * 0.012, volume: 0.22, ring: 0.012 });
 }
 
 /** 무기 교체: 총을 꺼내며 '철컥' */
@@ -500,10 +555,10 @@ function katanaClack() {
 /** 장전 소리 크기(녹음본 재생 배율)와 철컥 소리를 내지 않는 무기(탄창이 없는 것) */
 const RELOAD_VOLUME = 1.8;
 // 쌍권총 종류(쌍권총·에너지 쌍권총·백야)는 탄창을 갈지 않고 돌려서 채우고, 화염방사기는 연료통이라 총 장전 소리를 내지 않는다
-const NO_CLACK = new Set(['rknife', 'throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya']);
+const NO_CLACK = new Set(['rknife', 'throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya', 'revolver', 'firebomb', 'riotshield', 'warpstone']);
 /** 새 주무기는 비슷한 총의 소리를 빌려 쓴다 */
 const SOUND_ALIAS = {
-  pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', revolver: 'pistol', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
+  pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', burstrifle: 'rifle', ak47: 'rifle', gatling: 'smg', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
 };
 
 /** 녹음해 둘 소리: 이름 → [길이(초), 레시피, 변형 수]. 변형마다 높낮이·세기가 조금씩 다르다. */
@@ -513,6 +568,12 @@ const RECIPES = {
   ])),
   'reload-out': [1.4, reloadOut, 2],
   'reload-in': [1.8, reloadIn, 2],
+  'cylinder-open': [1, cylinderOpen, 1],
+  'round-insert': [0.6, roundInsert, 3],
+  'cylinder-close': [1, cylinderClose, 1],
+  parry: [1.4, katanaParry, 3],
+  ice: [1.4, iceCrackle, 2],
+  'grapple-shot': [1, grappleShot, 1],
   swap: [0.9, weaponSwap, 1],
   'knife-swing': [0.9, knifeSwing, 2],
   'knife-slash': [0.9, knifeSlash, 2],
@@ -698,11 +759,14 @@ export function playEvents(events) {
     if (e.type === 'fire' && e.weapon === 'instakill') { /* 소리는 megalaser에서 */ }
     else if (e.type === 'fire' && e.weapon === 'laser') laserZap();
     else if (e.type === 'fire' && e.weapon === 'energyrifle') energyZap(true);
-    else if (e.type === 'fire' && e.weapon === 'energyrpg') { energyZap(true); gunshot({ filter: 600, q: 0.5, decay: 0.45, thump: 80, volume: 1.2 }); slide(240, 1400, 0.4, 'sawtooth', 0.4); } // 에너지 로켓: 위이잉 + 쾅
+    else if (e.type === 'fire' && e.weapon === 'frostbeam') { if (!playRecorded('ice', 1.3)) slide(2400, 900, 0.3, 'triangle', 0.6); slide(1500, 3200, 0.35, 'sine', 0.5); }
+    else if (e.type === 'fire' && e.weapon === 'grappler') { if (!playRecorded('grapple-shot', 1.4)) tone(240, 0.08, 'square'); }
+    else if (e.type === 'fire' && e.weapon === 'katana') { if (!playRecorded('katana-wave', 0.9)) gunshot(SHOT.dagger); }
+    else if (e.type === 'fire' && ['riotshield', 'medkit', 'firebomb', 'warpstone'].includes(e.weapon)) gunshot(SHOT.grenade); // 던지거나 꺼내는 휙
     else if (e.type === 'fire' && e.weapon === 'grenadelauncher') { gunshot({ filter: 500, q: 0.6, decay: 0.22, thump: 140, volume: 1.1 }); tone(140, 0.08, 'square'); } // 유탄: 퉁!
     else if (e.type === 'fire' && e.weapon === 'stunlauncher') { gunshot({ filter: 1400, q: 0.8, decay: 0.18, thump: 60, volume: 0.9 }); slide(1800, 600, 0.25, 'square', 0.35); } // 전기충격기: 퓽
     else if (e.type === 'fire' && e.weapon === 'flamethrower') flameRoar();
-    else if (e.type === 'fire' && (e.weapon === 'dagger' || e.weapon === 'bayonet' || e.weapon === 'rknife' || e.weapon === 'rdash')) { if (!playRecorded('knife-swing', e.weapon === 'bayonet' ? 0.7 : 1)) gunshot(SHOT.dagger); }
+    else if (e.type === 'fire' && (e.weapon === 'dagger' || (e.weapon === 'bayonet' && e.melee) || e.weapon === 'rknife' || e.weapon === 'rdash')) { if (!playRecorded('knife-swing', e.weapon === 'bayonet' ? 0.7 : 1)) gunshot(SHOT.dagger); }
     else if (e.type === 'fire' && e.weapon === 'twinkatana') { if (!playRecorded('katana-wave', 1.3)) { gunshot({ filter: 3000, q: 1, decay: 0.2, thump: 0, volume: 0.9 }); slide(2600, 900, 0.25, 'sawtooth', 0.3); } } // 칼로 베는 '쉬익-촥'
     else if (e.type === 'fire' && REAL[e.weapon] && playRecorded(`shot-${e.weapon}`)) { /* 녹음본 재생 */ }
     else if (e.type === 'fire') gunshot(SHOT[e.weapon] ?? SHOT.pistol);
@@ -718,6 +782,19 @@ export function playEvents(events) {
     // 쌍 카타나: 칼집 쪽으로 '스르릉' … 쇠와 쇠가 끼워지며 부딪치는 '철컥!'
     if (e.type === 'reload' && e.weapon === 'twinkatana' && !playRecorded('katana-sheathe', RELOAD_VOLUME)) tone(2400, 0.08, 'sawtooth');
     if (e.type === 'reloaded' && e.weapon === 'twinkatana' && !playRecorded('katana-clack', RELOAD_VOLUME)) { tone(900, 0.04, 'square'); tone(1800, 0.05, 'square', 0.04); tone(420, 0.08, 'square', 0.05); }
+    // 리볼버: 실린더를 열고 총알을 하나씩 넣고 닫는다
+    if (e.weapon === 'revolver') {
+      if (e.type === 'reload') playRecorded('cylinder-open', RELOAD_VOLUME);
+      if (e.type === 'reload-round' && !playRecorded('round-insert', RELOAD_VOLUME)) tone(1900, 0.03, 'square');
+      if (e.type === 'reloaded') playRecorded('cylinder-close', RELOAD_VOLUME);
+    }
+    if (e.type === 'reflect-start') slide(900, 2600, 0.14, 'triangle', 0.5); // 칼을 세우는 '스릉'
+    if (e.type === 'reflect' && !playRecorded('parry', 1.6)) tone(3100, 0.15, 'triangle');
+    if (e.type === 'lunge') { gunshot({ filter: 1400, q: 0.5, decay: 0.3, thump: 0, volume: 0.9 }); slide(300, 1100, 0.2, 'sawtooth', 0.25); }
+    if (e.type === 'grapple' && !playRecorded('parry', 0.7)) tone(1800, 0.06, 'square');
+    if (e.type === 'grapple-miss') tone(160, 0.08, 'triangle');
+    if (e.type === 'bayonet-mode') [e.blade ? 1200 : 700, e.blade ? 1700 : 500].forEach((f, i) => tone(f, 0.05, 'triangle', i * 0.05));
+    if (e.type === 'dry') [500, 380].forEach((f, i) => tone(f, 0.05, 'square', i * 0.07)); // 총알이 다 떨어짐
     if (e.type === 'overheat') [700, 500, 300].forEach((f, i) => tone(f, 0.08, 'sawtooth', i * 0.07)); // 과열 경고
     // 메모 개선: 개틀링 충전(총열이 도는 위이잉), 빛의 무기 마법진(맑은 차임)·하늘 레이저(내리꽂는 쨍), 헤드샷(딩!), 강습 건쉽 변신
     if (e.type === 'charge') slide(180, 900, 0.9, 'sawtooth', 0.35);
@@ -733,6 +810,19 @@ export function playEvents(events) {
     if (e.type === 'drift') gunshot({ filter: 3000, q: 0.3, decay: 0.35, thump: 0, volume: 0.7 }); // 눈더미: 퍽(눈보라)
     if (e.type === 'splash') { gunshot({ filter: 900, q: 0.3, decay: 0.9, thump: 60, volume: 1.4 }); slide(500, 120, 0.6, 'sine', 0.6); } // 풍덩
     if (e.type === 'evade') { gunshot({ filter: 1800, q: 0.5, decay: 0.4, thump: 0, volume: 0.7 }); slide(700, 300, 0.4, 'triangle', 0.35); } // 슬라이딩: 바닥을 쓸며 '쉬이익'
+    // 좀비·로비·도시
+    if (e.type === 'zombie-claw') { gunshot({ filter: 1100, q: 1.2, decay: 0.16, thump: 90, volume: 0.8 }); slide(190, 70, 0.4, 'sawtooth', 0.5); } // 으르렁 할퀴기
+    if (e.type === 'take') [660, 990].forEach((f, i) => tone(f, 0.05, 'sine', i * 0.06));
+    if (e.type === 'eat') [0, 0.16, 0.32].forEach((d) => gunshot({ filter: 1700, q: 1.4, decay: 0.07, thump: 0, volume: 0.6 }, d)); // 아삭아삭
+    if (e.type === 'drink') [420, 360, 440, 380].forEach((f, i) => tone(f, 0.06, 'sine', i * 0.13)); // 꿀꺽꿀꺽
+    if (e.type === 'click') tone(1200, 0.03, 'square');
+    if (e.type === 'sleep') [523, 440, 349, 262, 523, 659, 784].forEach((f, i) => tone(f, 0.18, 'sine', i * 0.16));
+    if (e.type === 'car-door') { gunshot({ filter: 420, q: 0.7, decay: 0.12, thump: 110, volume: 0.9 }); tone(160, 0.05, 'square', 0.04); }
+    if (e.type === 'car-call') { [880, 880].forEach((f, i) => tone(f, 0.06, 'square', i * 0.12)); slide(120, 320, 0.5, 'sawtooth', 0.35); }
+    if (e.type === 'car-home') slide(700, 1900, 0.35, 'sine', 0.4);
+    if (e.type === 'car-bump') gunshot({ filter: 300, q: 0.5, decay: 0.25, thump: 100, volume: 1.1 });
+    if (e.type === 'honk') { tone(415, 0.32, 'square'); tone(523, 0.32, 'square'); }
+    if (e.type === 'duel-ask') [784, 988, 1175].forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.1));
     if (e.type === 'jump') slide(900, 250, 0.6, 'triangle', 0.6); // 뛰어내림
     if (e.type === 'chute') { gunshot({ filter: 1800, q: 0.6, decay: 0.25, thump: 0, volume: 0.8 }); slide(300, 180, 0.4, 'sine', 0.5); } // 낙하산 펴짐(펄럭)
     if (e.type === 'swap' && !playRecorded('swap')) { tone(1200, 0.03, 'square'); tone(900, 0.04, 'square', 0.05); } // 철컥

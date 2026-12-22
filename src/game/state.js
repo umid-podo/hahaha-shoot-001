@@ -1,6 +1,6 @@
 import {
   RAIL_Y, COUNTDOWN, MAX_HP, BODY_RADIUS, MAX_SPEED, ARENA_WIDTH, CHARACTERS, WEAPONS, PRIMARY_IDS, SECONDARY_IDS, DEFAULT_SECONDARY, normalizeSecondaries, JET, COVERS, COVER,
-  STEEL, STEEL_SPOTS, HIGHS, ARENA_BOUNDS, EVADE, FLIGHT,
+  STEEL, STEEL_SPOTS, HIGHS, ARENA_BOUNDS, EVADE, FLIGHT, MAPS,
 } from './config.js';
 import { applyMap } from './maps.js';
 
@@ -63,6 +63,9 @@ export function createPlayer(slot, pick = {}, weaponPool = PRIMARY_IDS) {
   // 보조무기 최대 3개(secondaries). 예전 선택(secondary 하나)도 받는다. secondary는 첫 번째 보조무기
   const secondaries = character.loadout ? [...character.loadout.secondaries]
     : normalizeSecondaries(pick.secondaries ?? (SECONDARY_IDS.includes(pick.secondary) ? [pick.secondary] : [DEFAULT_SECONDARY]));
+  // 권총·리볼버는 주무기로도 보조무기로도 고를 수 있다. 같은 총을 두 자리에 들지는 않는다
+  if (secondaries.length > 1 && secondaries.includes(weapon)) secondaries.splice(secondaries.indexOf(weapon), 1);
+  else if (secondaries[0] === weapon) secondaries[0] = weapon === DEFAULT_SECONDARY ? 'dagger' : DEFAULT_SECONDARY;
   const secondary = secondaries[0];
   const maxHp = pick.maxHp > 0 ? Math.round(pick.maxHp) : character.maxHp ?? MAX_HP;
   const name = pick.name ?? character.name;
@@ -90,7 +93,10 @@ export function createPlayer(slot, pick = {}, weaponPool = PRIMARY_IDS) {
     aim: initialAim(slot.team),
     hp: maxHp, maxHp, alive: true, hurt: 0,
     // ammo: 무기별 남은 총알(없으면 가득), reload: 장전 중이면 { weapon, t(남은 초), total }
-    ammo: {}, reload: null,
+    // reserve: 무기별 예비 총알(없으면 total만큼 가득), endless: 예비 총알 무제한(주무기 하나만 쓰는 스토리 요원·동료), blade: 총칼이 칼 모드인지
+    ammo: {}, reserve: {}, endless: pick.endless ?? !!pick.primaryOnly, reload: null, blade: false,
+    // ads: 조준키로 줌인 중, reflect: 카타나 반사 남은 초, slowed: 느려진 남은 초(slowFactor배), lunge: 총칼 돌진 중, grapple: 그래플러로 끌려가는 중
+    ads: false, reflect: 0, slowed: 0, lunge: null, grapple: null,
     // z: 발 높이(점프·고지대), vz: 위로 가는 속도
     z: character.flier ? FLIGHT.hoverAlt : 0, vz: 0,
     // shock: 감전 남은 초(움직이지도 쏘지도 못함), freeze: 마비 남은 초(움직이지 못함)
@@ -136,7 +142,7 @@ export function createMatch(loadout = defaultLoadout(), seed = Date.now(), { wid
  * 또는 'cloud'(구름 위 하얀 섬: 하얀 블록 탑·아치·공중 다리·기둥 숲) 또는 'fortress'(고공 요새: 매우 높은 고지대 2개·잇는 다리·오르막길·점프 패드) 둘레에 거대한 빌딩·계단식 탑·높은 다리·오르막길·점프 패드가 더 있다.
  */
 export function widen(match, map = 'wide') {
-  return applyMap(match, ['fortress', 'cloud'].includes(map) ? map : 'wide');
+  return applyMap(match, map in MAPS ? map : 'wide');
 }
 
 /** 원래 크기 경기장으로 되돌린다(테스트·예전 호출용). 스토리 스테이지는 applyMap으로 그 스테이지의 거대한 경기장을 쓴다 */
@@ -193,6 +199,8 @@ export function createInput(player) {
     descendHeld: false, touchDescend: false,
     // itemHeld·touchItem·padItem: 아이템키(버튼)를 누르고 있는지 — 강습 건쉽 게틀링은 누르고 있는 동안 연사
     itemHeld: false, touchItem: false, padItem: false,
+    // ads: 조준키를 누르고 있는지(줌인·무기 능력). keyAds·mouseAds·padAds·touchAds를 합친 값(input/view.js), firePress: 이번 틱에 발사 버튼을 새로 눌렀는지(반자동)
+    ads: false, keyAds: false, mouseAds: false, padAds: false, touchAds: false, firePress: false,
   };
 }
 
@@ -207,5 +215,6 @@ export function cancelInputs(inputs) {
     f.aiming = false; f.swap = false; f.select = null; f.item = false; f.kata = 0; f.jump = false; f.evade = false;
     f.look = 0; f.touchLook = 0; f.jumpHeld = false; f.touchJump = false; f.descendHeld = false; f.touchDescend = false;
     f.itemHeld = false; f.touchItem = false; f.padItem = false;
+    f.ads = false; f.keyAds = false; f.mouseAds = false; f.padAds = false; f.touchAds = false; f.firePress = false;
   }
 }

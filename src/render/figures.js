@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { CitizenFigure, isCitizen } from './citizens.js';
 import { characterModel, prefab, solidMaterial } from './assets3d.js';
 
 /**
@@ -23,7 +24,7 @@ const HOLDS = {
   hipPair: { at: [0.36, -0.5, 0.98], blade: 0 },
 };
 const PISTOLS = new Set(['pistol', 'revolver', 'machinepistol', 'flaregun']);
-const LAUNCHERS = new Set(['rpg', 'energyrpg', 'dualrpg']);
+const LAUNCHERS = new Set(['rpg', 'dualrpg']);
 function holdOf(weapon, items, chibi) {
   if (LAUNCHERS.has(weapon)) return items.length > 1 ? HOLDS.hipPair : chibi ? HOLDS.hip : HOLDS.launcher;
   if (items.length > 1) return HOLDS.pair;
@@ -282,4 +283,4 @@ export class DroneFigure {
   get top() { return this.root.position.y + 135 * this.root.scale.y; }
 }
 
-export const makeFigure = (id, scene) => (id === 'r10' ? new DroneFigure(id, scene) : new Figure(id, scene));
+export const makeFigure = (id, scene) => (isCitizen(id) ? new CitizenFigure(id, scene) : id === 'r10' ? new DroneFigure(id, scene) : new Figure(id, scene));

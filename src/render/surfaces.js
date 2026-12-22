@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { PAINTS, paintTile } from './paint.js';
 
 /**
  * 건물 벽·바닥 무늬(assets/textures, Blender로 구움: tools/blender/textures.py).
@@ -18,6 +19,7 @@ const TILES = {
   deck: { size: [256, 256], cells: [1, 1] },
 };
 const BASE = 'assets/textures/';
+const tileOf = (name) => TILES[name] ?? PAINTS[name];
 const maps = new Map();
 const materials = new Map();
 
@@ -40,6 +42,15 @@ export function loadSurfaces() {
 /** 무늬 재질(무늬·색마다 하나만 만들어 함께 쓴다). 반복은 UV로 정하므로 크기가 다른 물체끼리도 같이 쓴다 */
 export function surface(name, tint = '#FFFFFF', bump = 1) {
   const key = `${name}|${tint}|${bump}`;
+  if (!materials.has(key) && PAINTS[name]) {
+    // 코드로 그리는 무늬(paint.js)는 처음 쓸 때 그린다
+    if (!maps.has(name)) maps.set(name, paintTile(name));
+    const { c, e } = maps.get(name), { rough = 0.9, metal = 0, glow } = PAINTS[name];
+    const m = new THREE.MeshStandardMaterial({ map: c, roughness: rough, metalness: metal, color: tint, ...(e ? { emissive: '#FFFFFF', emissiveMap: e, emissiveIntensity: glow } : {}) });
+    m.userData.shared = true;
+    m.userData.surface = name;
+    materials.set(key, m);
+  }
   if (!materials.has(key)) {
     const { c, n, s, e } = maps.get(name);
     const m = new THREE.MeshStandardMaterial({
@@ -54,7 +65,7 @@ export function surface(name, tint = '#FFFFFF', bump = 1) {
 }
 
 const repeats = (name, length, axis, height) => {
-  const { size, cells, fit } = TILES[name];
+  const { size, cells, fit } = tileOf(name);
   if (fit && axis === 1) return 1;
   const n = cells[axis];
   return Math.max(1, Math.round((length / (fit ? height : size[axis])) * n)) / n;
@@ -67,7 +78,7 @@ const FACES = { all: [0, 1, 2, 3, 4, 5], sides: [0, 1, 4, 5], top: [2], ends: [0
  */
 export function tiledBox(name, w, h, d, { faces = 'all', shift = 0 } = {}) {
   const geo = new THREE.BoxGeometry(w, h, d);
-  const uv = geo.attributes.uv, { cells } = TILES[name];
+  const uv = geo.attributes.uv, { cells } = tileOf(name);
   const du = (shift % cells[0]) / cells[0], dv = (Math.floor(shift / cells[0]) % cells[1]) / cells[1];
   const size = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
   for (let f = 0; f < 6; f++) {
@@ -81,7 +92,7 @@ export function tiledBox(name, w, h, d, { faces = 'all', shift = 0 } = {}) {
 
 /** 바닥에 까는 넓은 판(무늬가 제 크기로 되풀이된다). at: 가운데 위치 */
 export function tiledFloor(name, w, d, [x, y, z], { tint, bump } = {}) {
-  const geo = new THREE.PlaneGeometry(w, d), uv = geo.attributes.uv, { size } = TILES[name];
+  const geo = new THREE.PlaneGeometry(w, d), uv = geo.attributes.uv, { size } = tileOf(name);
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (w / size[0]), uv.getY(i) * (d / size[1]));
   const m = new THREE.Mesh(geo, surface(name, tint, bump));
   m.rotation.x = -Math.PI / 2;

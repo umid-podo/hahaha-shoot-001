@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, TEAM_COLOR, CHARACTERS, JET, TANK, SHIP, TURRETS, WEAPONS, MUZZLE_OFFSET, EVADE, RANKED,
+  ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, TEAM_COLOR, CHARACTERS, JET, TANK, SHIP, TURRETS, WEAPONS, MUZZLE_OFFSET, EVADE, RANKED, ADS_ZOOM, SCOPE_ZOOM,
 } from '../game/config.js';
 const EVADE_TIME = EVADE.time;
 import {
@@ -9,12 +9,18 @@ import {
 import * as M from './models.js';
 import { prefab, fuse, hasCharacter } from './assets3d.js';
 import { makeFigure } from './figures.js';
+import { isCitizen } from './citizens.js';
 import { surface, tiledBox, tiledFloor } from './surfaces.js';
 import { SKIES, paintSky, skyEnvironment } from './sky.js';
 import { createViewmodel, makeBullet, makeArrow, sharedShotGeometries, getFlashTexture, getSmokeTexture, vmFov, makeHeldGun, poseHeldGun, hasHeldGun } from './guns.js';
 import { segmentRectTime } from '../game/collision.js';
 import { structureHit, groundAt } from '../game/terrain.js';
 import { modStore } from '../game/mods.js';
+import { viewRects } from './views.js';
+import { STAGE_BUILDERS, STAGE_SKIES } from './stages.js';
+import { buildCity, buildLobby, HUB_SKIES } from './hubstage.js';
+Object.assign(SKIES, STAGE_SKIES, HUB_SKIES);
+Object.assign(STAGE_BUILDERS, { city: buildCity, lobby: buildLobby });
 
 /**
  * 1인칭 3D 화면(three.js). 게임 상태(경기장 위에서 본 2D 좌표)를 그대로 읽어 3D로 그린다.
@@ -37,15 +43,16 @@ const FOV = 74;
 const evadeKick = new Map();
 /** 화면 칸별 지금 스코프 확대 배율(1이면 그대로) */
 const scopeZoom = new Map();
-/** 이 사람이 지금 스코프로 들여다보는 배율: 확대 무기(저격총)를 들고 공격키를 누르고 있으면 그 무기의 zoom, 아니면 1 */
+/** 이 사람이 지금 들여다보는 배율: 조준키를 누르고 있으면(p.ads) 그 무기의 zoom, 아니면 1 */
 export function scopedZoom(p, cinematic = null) {
   if (!p?.alive || cinematic || p.flier || p.plane || p.reload) return 1;
   const w = WEAPONS[p.weapon];
-  return w?.zoom > 1 && p.wasAiming ? w.zoom : 1;
+  return w && p.ads ? w.zoom ?? ADS_ZOOM : 1;
 }
 const DS_SCALE = 1.6;             // 데스스타 모델 크기(거대 비행선)
 const GUNSHIP_LIFT = 80;          // 강습 건쉽 모델을 발 높이(z)에서 띄우는 높이(캐논이 탄 높이에 오게)
 
+const UP = new THREE.Vector3(0, 1, 0);
 const toV = (x, h, y) => new THREE.Vector3(x, h, y);
 const clamp01 = (k) => Math.max(0, Math.min(1, k));
 const ease = (k) => { const q = clamp01(k); return q * q * (3 - 2 * q); };
@@ -75,7 +82,7 @@ export function createWorld3D(canvas, wrap, assets) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   // 거대한 경기장(가로 1만 5천 넘음) 끝까지 보이게 멀리까지 그린다
-  const cameras = [new THREE.PerspectiveCamera(FOV, 1.6, 4, 40000), new THREE.PerspectiveCamera(FOV, 0.8, 4, 40000)];
+  const cameras = Array.from({ length: 4 }, () => new THREE.PerspectiveCamera(FOV, 1.6, 4, 40000)); // 화면 나누기 최대 4칸
   const cine = new THREE.PerspectiveCamera(58, 1.6, 4, 40000);
   const camState = { pos: new THREE.Vector3(800, 400, 1300), look: new THREE.Vector3(800, 60, 500), ready: false };
   let cssW = 1600, cssH = 1000;
@@ -136,6 +143,13 @@ export function createWorld3D(canvas, wrap, assets) {
     sunDir.fromArray(look.sun.dir).normalize();
     fogColor = look.fog;
   }
+  /** 도시의 밤낮: 해(달)·하늘빛·안개 색을 지금 시각에 맞춘다 */
+  function light(k) {
+    sun.color.set(k.sun); sun.intensity = k.power; sunDir.fromArray(k.dir).normalize();
+    hemi.color.set(k.up); hemi.groundColor.set(k.down); hemi.intensity = k.hemi;
+    scene.environmentIntensity = k.env;
+    fogColor = k.fog; scene.fog?.color.set(k.fog);
+  }
   let fogColor = '#000000';
   function setFog(near, far) { scene.fog = new THREE.Fog(fogColor, near, far); }
   /** 그림자 영역을 카메라 앞쪽으로 옮긴다. 그림자가 떨리지 않게 그림자 맵 한 칸 단위로만 움직인다 */
@@ -165,7 +179,8 @@ export function createWorld3D(canvas, wrap, assets) {
     const builders = { cloud: buildCloud, field: buildField, fortress: buildFortress, arena: buildRooftop, rooftop: buildRooftop, corridor: buildCorridor, sky: buildSky, road: buildRoad, bridge: buildBridge, drive: buildDrive };
     const SKY_OF = { arena: 'rooftop', field: 'rooftop', fortress: 'rooftop' };
     setSky(SKY_OF[key] ?? key);
-    env = { key, group, update: () => {}, ...(builders[key] ?? buildRooftop)(group, match) };
+    const tools = { setFog, makeRain, cloudMaterials, cityBuilding, canvasTexture, put, light };
+    env = { key, group, update: () => {}, ...(STAGE_BUILDERS[key] ?? builders[key] ?? buildRooftop)(group, match, tools) };
     fuse(group, { keep: env.moving ?? [], cell: 2400 });
   }
 
@@ -877,7 +892,7 @@ export function createWorld3D(canvas, wrap, assets) {
 
   /** 캐릭터 하나 놓기. pose는 figures.js의 Figure.update에 넘기는 자세 + characterId */
   function placeFigure(a, pose) {
-    if (!hasCharacter(pose.characterId) && pose.characterId !== 'r10') { hideFigure(a); return; }
+    if (!hasCharacter(pose.characterId) && pose.characterId !== 'r10' && !isCitizen(pose.characterId)) { hideFigure(a); return; }
     if (a.figure?.id !== pose.characterId) {
       a.figure?.dispose(scene);
       a.figure = makeFigure(pose.characterId, scene);
@@ -912,6 +927,7 @@ export function createWorld3D(canvas, wrap, assets) {
       if (p.drone) h += 30 + (reducedMotion ? 0 : Math.sin(time * 5 + p.x * 0.01) * 6);
       if (p.jetpack && p.alive) h += 14 + (reducedMotion ? 0 : Math.sin(time * 4 + p.x * 0.01) * 4);
       if (!aircraft) h += p.z ?? 0; // 점프·고지대 높이
+      if (p.rising > 0) h -= p.rising * 220;
       // 2인 대결 승리 포즈: 이긴 사람이 신나게 깡충깡충 뛰며 총을 하늘로 치켜든다
       const winner = match.victory?.id === p.id && p.alive;
       a.victoryRaise = winner ? Math.min(1, match.victory.t / 0.5) : 0;
@@ -987,6 +1003,8 @@ export function createWorld3D(canvas, wrap, assets) {
         alpha: e?.kind === 'walk' ? Math.min(1, 0.3 + clamp01(e.t / e.duration) * 2) : 1,
         lying: !p.alive, sliding: !!p.evade, victory: a.victoryRaise, held: a.held, kick: a.kick,
         airborne: !!p.jetpack || Math.abs(p.vz ?? 0) > 1 || ['fall', 'chute', 'rope'].includes(e?.kind),
+        // 좀비는 땅에서 일어나 할퀴고, 도시의 AI 플레이어는 앉거나 손을 흔든다
+        swipe: p.swipe > 0 ? Math.sin((p.swipe / 0.32) * Math.PI) : 0, sit: !!p.sit, wave: p.wave > 0, carry: !!p.carry,
         hurt: p.hurt > 0, shocked: stunned && (reducedMotion || Math.floor(time * 14) % 2 === 0),
       });
       if (a.held && !a.figure?.visible) a.held.visible = false;
@@ -1005,7 +1023,7 @@ export function createWorld3D(canvas, wrap, assets) {
    * 사람 플레이어의 총에는 작업실에서 붙인 개조 파츠도 보인다. 쓰러지면 숨긴다.
    */
   function placeHeld(a, p) {
-    const show = p.alive !== false && !p.drone && p.characterId !== 'r10' && hasHeldGun(p.weapon);
+    const show = p.alive !== false && !p.zombie && !p.unarmed && !p.drone && p.characterId !== 'r10' && hasHeldGun(p.weapon);
     const key = show ? `${p.weapon}|${p.ai ? '' : modStore().signature(p.weapon)}` : null;
     if (a.heldKey !== key) {
       if (a.held) { scene.remove(a.held); a.held = null; }
@@ -1014,7 +1032,8 @@ export function createWorld3D(canvas, wrap, assets) {
     }
     if (!a.held) return;
     a.held.visible = true;
-    poseHeldGun(a.held, p);
+    if (a.parry && (a.parry.t -= frameDt) <= 0) a.parry = null;
+    poseHeldGun(a.held, p, a.parry ? a.parry.side * Math.sin((a.parry.t / 0.18) * Math.PI) : 0);
   }
 
   // ── 조준선(빨간 레이저): 내 총구에서 바라보는 방향(위아래 포함)으로, 구조물·엄폐물·사람에 닿는 곳까지. 끝에 빨간 점 ──
@@ -1059,7 +1078,7 @@ export function createWorld3D(canvas, wrap, assets) {
     if (stage !== 'sky' && !match.cutscene && !match.killcam && !match.victory && match.phase !== 'countdown') {
       for (const p of match.players) {
         // AI(요원·동료)의 조준선은 아예 만들지 않는다
-        if (p.ai || !p.alive || p.entering || p.plane || p.scripted || p.dash) continue;
+        if (p.ai || p.unarmed || !p.alive || p.entering || p.plane || p.scripted || p.dash) continue;
         if (p.flier) { placeGunshipLines(match, p, live); continue; }
         const w = WEAPONS[p.weapon];
         if (!w || w.thrown || w.dash) continue;
@@ -1091,6 +1110,50 @@ export function createWorld3D(canvas, wrap, assets) {
       l.live = live.has(id);
       l.line.visible = false; l.dot.visible = false;
       if (l.line2) l.line2.visible = false;
+    }
+  }
+  // ── 그래플러 줄과 갈고리, 얼어붙은 사람을 감싼 얼음 ──
+  const ropeMat = M.mat('#D9D2BE', { rough: 0.9 }), hookMat = M.mat('#C6CBD3', { metal: 0.9, rough: 0.25 });
+  const iceMat = new THREE.MeshPhysicalMaterial({ color: '#BFEAFF', roughness: 0.12, transparent: true, opacity: 0.42, emissive: '#3FA8E0', emissiveIntensity: 0.35, depthWrite: false });
+  iceMat.userData.shared = true;
+  function placeAbilities(match, time) {
+    const road = match.story?.stage === 'road' ? CAR_ROOF : 0;
+    for (const p of match.players) {
+      if (p.grapple && p.alive) {
+        const g = p.grapple, rx = -Math.sin(p.aim), ry = Math.cos(p.aim);
+        const a = toV(p.x + Math.cos(p.aim) * 40 + rx * 16, (p.z ?? 0) + road + GUN_Y + 14, p.y + Math.sin(p.aim) * 40 + ry * 16), b = toV(g.x, g.h + road, g.y);
+        const rope = prop(`rope:${p.id}`, () => new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1, 6), ropeMat));
+        rope.position.copy(a).lerp(b, 0.5);
+        rope.scale.y = Math.max(1, a.distanceTo(b));
+        rope.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+        const hook = prop(`hook:${p.id}`, () => {
+          const h = new THREE.Group();
+          for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.TorusGeometry(9, 2, 6, 10, Math.PI), hookMat); m.rotation.y = (k / 3) * Math.PI * 2; h.add(m); }
+          return h;
+        });
+        hook.position.copy(b);
+      }
+      if (p.alive && (p.freeze ?? 0) > 0 && !p.plane) {
+        const ice = prop(`ice:${p.id}`, () => {
+          const g = new THREE.Group();
+          for (let i = 0; i < 5; i++) {
+            const a = (i / 5) * Math.PI * 2, m = new THREE.Mesh(new THREE.ConeGeometry(20, 110 + (i * 37) % 60, 5), iceMat);
+            m.position.set(Math.cos(a) * 26, 45 + (i * 13) % 20, Math.sin(a) * 26);
+            m.rotation.set(Math.sin(a) * 0.25, a, -Math.cos(a) * 0.25);
+            g.add(m);
+          }
+          return g;
+        });
+        ice.position.set(p.x, (p.z ?? 0) + road, p.y);
+        ice.scale.setScalar(Math.min(1, p.freeze * 4));
+        ice.userData.owner = p.id;
+      }
+      // 느려진 사람: 발밑에 서리
+      if (p.alive && (p.slowed ?? 0) > 0 && !(p.freeze > 0)) {
+        const f = prop(`frost:${p.id}`, () => { const m = new THREE.Mesh(GEO.ring, new THREE.MeshBasicMaterial({ color: '#BFEFFF', transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; });
+        f.position.set(p.x, (p.z ?? 0) + road + 3, p.y);
+        f.scale.setScalar(46);
+      }
     }
   }
   // ── 폭동 진압 방패: 세운 사람 몸 앞에 투명한 큰 방패(내 화면에서는 내 방패를 숨기고 HUD로 보여 준다) ──
@@ -1451,18 +1514,6 @@ export function createWorld3D(canvas, wrap, assets) {
     g.add(flame);
     return g;
   }
-  /** 에너지 RPG 로켓: 흰 속심을 감싼 커다란 푸른 빛 덩어리 + 꼬리 */
-  function makeEnergyRocket() {
-    const g = new THREE.Group();
-    const core = new THREE.Mesh(GEO.unitSphere, BOLT.core);
-    core.scale.setScalar(7);
-    const glow = new THREE.Mesh(GEO.unitSphere, BOLT.glow);
-    glow.scale.set(26, 15, 15);
-    const trail = new THREE.Mesh(GEO.boltTrail, BOLT.trail);
-    trail.scale.set(1.4, 4, 4);
-    g.add(core, glow, trail);
-    return g;
-  }
   /** 날아가는 투척용 단검: 은빛 칼날과 손잡이가 빙글빙글 돈다(userData.spinner) */
   function makeThrownKnife() {
     const g = new THREE.Group();
@@ -1567,7 +1618,6 @@ export function createWorld3D(canvas, wrap, assets) {
     if (b.thrown) {
       return new THREE.Mesh(GEO.grenade, M.mat('#4E6B3A'));
     }
-    if (b.weapon === 'energyrpg') return makeEnergyRocket();
     if (b.weapon === 'grenadelauncher') {
       const m = new THREE.Mesh(GEO.grenade, M.mat('#3E4A2E', { metal: 0.4, rough: 0.5 }));
       m.scale.set(1.2, 0.8, 0.8);
@@ -1656,6 +1706,7 @@ export function createWorld3D(canvas, wrap, assets) {
   function placeHighs(match) {
     const live = new Set();
     for (const g of match.highs ?? []) {
+      if (g.hidden) continue; // 보이지 않는 벽(모습은 무대가 그린다)
       // 같은 id라도 모양이 다르면(다른 맵) 새로 만든다
       const key = `${g.id}|${g.x}|${g.y}|${g.w}|${g.h}|${g.height}`;
       live.add(key);
@@ -1738,12 +1789,13 @@ export function createWorld3D(canvas, wrap, assets) {
   const muzzleLights = Array.from({ length: 3 }, () => { const l = new THREE.PointLight('#FFB050', 0, 320, 1.6); scene.add(l); return l; });
   let muzzleLightNext = 0;
   const viewmodel = createViewmodel();
+  let damageSide = 0; // 피해 숫자가 겹치지 않게 옆으로 비키는 차례
+  const DAMAGE_LABEL_TIME = 0.7;
   const labels = []; // 화면에 띄울 글자(피해 숫자·MISS·퍽!): { text, x, y, h, color, age, life, rise }
   function addEffect(kind, e) {
     const stageH = currentStage === 'sky' ? PLANE_Y : 0;
     if (kind === 'explode') {
       const r = e.radius ?? 120;
-      // 에너지 RPG 폭발은 푸른 전기 폭발(넓게 퍼지는 전기 고리도)
       const ball = new THREE.Mesh(GEO.unitSphere, new THREE.MeshBasicMaterial({ color: e.energy ? '#3FC8FF' : '#FFB040', transparent: true, opacity: 0.9 }));
       const core = new THREE.Mesh(GEO.unitSphere, new THREE.MeshBasicMaterial({ color: e.energy ? '#E8FFFF' : '#FFE070', transparent: true, opacity: 1 }));
       const light = new THREE.PointLight(e.energy ? '#5FEFFF' : '#FF9A40', 4, r * 6, 1.5);
@@ -2057,8 +2109,8 @@ export function createWorld3D(canvas, wrap, assets) {
       effects.push({ obj: m, age: 0, life: 1, update(k) { m.scale.y = 260 * Math.sin(Math.PI * k); m.position.y = -240 + m.scale.y / 2; m.material.opacity = 0.8 * (1 - k); } });
     }
   }
-  function label(text, x, y, h, color, life = 0.7, size = 30) {
-    labels.push({ text, x, y, h, color, age: 0, life, size });
+  function label(text, x, y, h, color, life = 0.7, size = 30, dx = 0) {
+    labels.push({ text, x, y, h, color, age: 0, life, size, dx });
   }
   function updateEffects(dt) {
     effects = effects.filter((fx) => {
@@ -2104,9 +2156,17 @@ export function createWorld3D(canvas, wrap, assets) {
   /** 1인칭 카메라: 플레이어 p의 눈. 쓰러졌으면 몸 위에서 내려다본다. */
   function firstPerson(cam, p, match, time, reducedMotion, dt) {
     if (p.flier) { thirdPerson(cam, p, match); return; }
+    if (p.ride) { // 자동차: 뒤쪽 위에서 따라간다(고개를 돌리면 그쪽을 본다)
+      const c = p.ride, pitch = p.pitch ?? 0, far = 700 + Math.min(260, Math.abs(c.v) * 0.09), x = c.x - Math.cos(p.aim) * far, z = c.y - Math.sin(p.aim) * far;
+      const y = Math.max(60, 300 - pitch * 420);
+      cam.position.set(x, y, z);
+      cam.lookAt(c.x + Math.cos(p.aim) * 260, 120 + pitch * 200, c.y + Math.sin(p.aim) * 260);
+      return;
+    }
     const stage = match.story?.stage;
     let h = p.plane ? PLANE_Y + 26 : EYE;
     if (stage === 'road' && !p.plane) h += CAR_ROOF;
+    if (p.sit) h -= 44; // 의자·침대에 앉음
     h += p.z ?? 0; // 점프·고지대 높이(라이트닝은 공중전 고도)
     if (p.drone || p.jetpack) h += 24;
     const moving = Math.hypot(p.x - p.previousX, p.y - (p.previousY ?? p.y)) > 0.5;
@@ -2364,7 +2424,7 @@ export function createWorld3D(canvas, wrap, assets) {
   }
   let lastMatch = null;
   let lastScene = null;
-  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana', 'bayonet', 'medkit', 'warpstone', 'rknife', 'rdash']);
+  const NO_FLASH = new Set(['grenade', 'dagger', 'crossbow', 'overcool', 'throwknives', 'twinkatana', 'katana', 'grappler', 'riotshield', 'frostbeam', 'medkit', 'warpstone', 'rknife', 'rdash']);
   /** 쏜 사람의 총구(경기장 좌표)에 불꽃·연기. 1인칭으로 보는 내 화면에서는 불꽃을 숨기고(손에 든 총이 따로 번쩍인다) 연기는 보인다 */
   function muzzleFx(match, e) {
     if (!match || NO_FLASH.has(e.weapon) || match.gunkata || match.cutscene) return;
@@ -2389,7 +2449,7 @@ export function createWorld3D(canvas, wrap, assets) {
     }
     const big = ['shotgun', 'pumpshotgun', 'rpg', 'sniper', 'dualrpg', 'jsniper', 'dmr', 'revolver'].includes(e.weapon);
     const color = e.weapon === 'laser' ? '#FF3030' : e.weapon === 'instakill' ? '#FF4FA0'
-      : WEAPONS[e.weapon]?.energy ? '#5FEFFF' : WEAPONS[e.weapon]?.light ? '#FFD21F' : e.weapon === 'flamethrower' ? '#FF8A2A' : null;
+      : WEAPONS[e.weapon]?.frost ? '#BFEFFF' : WEAPONS[e.weapon]?.energy ? '#5FEFFF' : WEAPONS[e.weapon]?.light ? '#FFD21F' : e.weapon === 'flamethrower' ? '#FF8A2A' : null;
     addEffect('muzzle', { x, y, h, owner: p.id, color, size: big ? 70 : 46 });
     if (p.ai) { // 사람 플레이어의 연기는 손에 든 총구 자리에서 띄운다(ownSmoke)
       addEffect('gunsmoke', { x: x + dx * 6, y: y + dz * 6, h: h + 4, size: big ? 16 : 10, vx: dx * 30, vz: dz * 30 });
@@ -2427,8 +2487,8 @@ export function createWorld3D(canvas, wrap, assets) {
           const shooter = actors.get(e.playerId);
           if (shooter) shooter.kick = Math.min(1.2, shooter.kick + 0.8);
           viewKick[e.playerId] = Math.min(1, (viewKick[e.playerId] ?? 0) + 0.35);
-          viewmodel.fire(e.playerId, e.weapon);
-          muzzleFx(lastMatch, e);
+          viewmodel.fire(e.playerId, e.melee ? 'bayonet-slash' : e.weapon);
+          if (!e.melee) muzzleFx(lastMatch, e);
         }
         const h = lastMatch ? heightOf(lastMatch, e.x, e.y) : GUN_Y;
         if (e.type === 'explode') addEffect('explode', { x: e.x, y: e.y, radius: e.radius, energy: e.energy, heavy: HEAVY_SMOKE.has(e.weapon), h: currentStage === 'sky' ? PLANE_Y + (e.z ?? 0) : currentStage === 'road' ? CAR_ROOF : e.z ?? 0 });
@@ -2444,7 +2504,7 @@ export function createWorld3D(canvas, wrap, assets) {
         if (e.type === 'tracer') {
           const base = (currentStage === 'sky' ? PLANE_Y : GUN_Y) + (currentStage === 'road' ? CAR_ROOF : 0);
           const w = WEAPONS[e.weapon];
-          const color = w?.energy ? '#5FEFFF' : w?.light ? '#FFD21F' : e.weapon === 'laser' ? '#FF3030' : e.weapon === 'twinkatana' ? '#E8F4FF' : '#FFE7A0';
+          const color = w?.frost ? '#BFEFFF' : w?.energy ? '#5FEFFF' : w?.light ? '#FFD21F' : e.weapon === 'laser' ? '#FF3030' : e.weapon === 'twinkatana' ? '#E8F4FF' : '#FFE7A0';
           addEffect('beam', { x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2, h1: base + e.z1, h2: base + e.z2,
             width: e.weapon === 'twinkatana' ? 6 : ['sniper', 'jsniper', 'dmr', 'revolver'].includes(e.weapon) ? 3 : 2, color, life: 0.09 });
         }
@@ -2480,7 +2540,24 @@ export function createWorld3D(canvas, wrap, assets) {
           label(e.kind === 'shock' ? '⚡ 감전!' : '⚡ 마비!', e.x, e.y, (p?.z ?? 0) + 230, '#7FF4FF', 1.1, 34);
         }
         if (e.type === 'pad') addEffect('ring', { x: e.x, y: e.y, color: '#5FEFFF', h: e.h ?? 0 });
-        if (e.type === 'hit') { addEffect('spark', { x: e.x, y: e.y, h }); label(`-${e.damage}`, e.x, e.y, h + 80, '#FF5A4A'); }
+        // 피해 숫자: 맞은 사람 머리 위에 0.7초(보통 하얀색, 헤드샷 빨간색). 연달아 맞으면 옆으로 조금씩 비켜 뜬다
+        if (e.type === 'hit') {
+          const v = lastMatch?.players.find((q) => q.id === e.victimId);
+          const foot = (v?.z ?? 0) + (currentStage === 'road' ? CAR_ROOF : 0), top = v?.plane ? PLANE_Y + 90 + (v.z ?? 0) : v?.flier ? foot + 260 : foot + 205 * (v?.tall ?? 1);
+          addEffect('spark', { x: e.x, y: e.y, h: v && !v.plane ? foot + (e.headshot ? 150 : 90) : h, color: e.headshot ? '#FF6A5A' : undefined });
+          damageSide = (damageSide + 1) % 5;
+          label(`${e.damage}`, v?.x ?? e.x, v?.y ?? e.y, top, e.headshot ? '#FF3B30' : '#FFFFFF', DAMAGE_LABEL_TIME, e.headshot ? 42 : 34, (damageSide - 2) * 16);
+        }
+        // 카타나 반사: 칼에 부딪힌 자리에 불꽃
+        if (e.type === 'reflect') {
+          viewmodel.parry(e.playerId);
+          const a = actors.get(e.playerId); if (a) a.parry = { t: 0.18, side: e.side };
+          for (let i = 0; i < 3; i++) addEffect('spark', { x: e.x + (Math.random() - 0.5) * 30, y: e.y + (Math.random() - 0.5) * 30, h: e.h + (Math.random() - 0.5) * 40, size: 46, color: '#FFE9A8' });
+          addEffect('ring', { x: e.x, y: e.y, h: e.h, color: '#FFE9A8', size: 0.35 });
+        }
+        if (e.type === 'frozen') label('❄ 얼어붙음!', e.x, e.y, (lastMatch?.players.find((q) => q.id === e.playerId)?.z ?? 0) + 240, '#9FE4FF', 1.1, 32);
+        if (e.type === 'grapple') { addEffect('spark', { x: e.x, y: e.y, h: e.h, size: 60, color: '#FFD27A' }); }
+        if (e.type === 'lunge') { const q = lastMatch?.players.find((v) => v.id === e.playerId); addEffect('ring', { x: e.x, y: e.y, h: q?.z ?? 0, color: '#DDE6F2' }); }
         // 막힌 탄: 구조물·바닥·천장에 닿은 높이에서 불꽃(높이가 없으면 총 높이)
         const road = currentStage === 'road' ? CAR_ROOF : 0;
         if (e.type === 'block') addEffect('spark', { x: e.x, y: e.y, h: e.h !== undefined ? e.h + road : h, size: 34 });
@@ -2520,7 +2597,7 @@ export function createWorld3D(canvas, wrap, assets) {
       const cut = match.cutscene;
       currentStage = match.story?.stage ?? null;
       // 옥상 연출을 쓰는 맵(연속 플레이 옥상류)은 맵 모양대로: 고공 요새·넓은 옥상·구름 위 하얀 섬
-      const roofEnv = match.map === 'fortress' ? 'fortress' : match.map === 'cloud' ? 'cloud' : match.map === 'wide' ? 'field' : null;
+      const roofEnv = match.map === 'fortress' ? 'fortress' : match.map === 'cloud' ? 'cloud' : match.map === 'wide' ? 'field' : match.map in STAGE_BUILDERS ? match.map : null;
       const key = !match.story ? (roofEnv ?? (match.wide ? 'field' : 'arena'))
         : cut?.kind === 'drive' && !cut.switched ? 'drive'
         : cut?.kind === 'lightning' && !cut.switched ? (cut.scene === 'roof' ? 'rooftop' : 'corridor')
@@ -2556,7 +2633,8 @@ export function createWorld3D(canvas, wrap, assets) {
           views = [{ id: null, target: victoryShot(match, time, reducedMotion), rect: { x: 0, y: 0, w: 1600, h: 1000 } }];
         } else {
           const ids = viewIds.length ? viewIds : [match.players[0]?.id];
-          views = ids.map((id, i) => ({ id, rect: ids.length > 1 ? { x: i * 800, y: 0, w: 800, h: 1000 } : { x: 0, y: 0, w: 1600, h: 1000 } }));
+          const rects = viewRects(ids.length);
+          views = ids.map((id, i) => ({ id, rect: rects[i] }));
         }
         // 존슨 요원의 빨간 조준선
         const lines = match.story?.sniper?.lines;
@@ -2574,6 +2652,7 @@ export function createWorld3D(canvas, wrap, assets) {
       else for (const [id, m] of shots) { scene.remove(m); shots.delete(id); }
       placeAimLines(match);
       placeShields(match);
+      if (!cut) placeAbilities(match, time);
       placeCovers(cut?.kind === 'drive' && !cut.switched ? { covers: [] } : match, time);
       placeHighs(cut?.kind === 'drive' && !cut.switched ? { highs: [] } : match);
       placePads(cut?.kind === 'drive' && !cut.switched ? { pads: [] } : match, time, reducedMotion);
@@ -2597,12 +2676,13 @@ export function createWorld3D(canvas, wrap, assets) {
         }
         camState.center = { x: cam.position.x, z: cam.position.z };
         const px = (v.rect.x / 1600) * cssW, pw = (v.rect.w / 1600) * cssW, ph = (v.rect.h / 1000) * cssH;
+        const py = cssH - (v.rect.y / 1000) * cssH - ph; // WebGL은 아래가 0
         cam.aspect = pw / ph;
         // 회피(돌진) 중에는 시야를 살짝 넓혀 빠르게 튀어 나가는 느낌(동작 줄이기면 생략)
         const kickTo = viewer?.evade && !reducedMotion ? 1 : 0;
         const kick = (evadeKick.get(v.id) ?? 0) + (kickTo - (evadeKick.get(v.id) ?? 0)) * Math.min(1, dt * 20);
         evadeKick.set(v.id, kick);
-        // 저격총 스코프: 공격키를 꾹 누르고 있는 동안 zoom배로 확대(시야각을 좁힘), 손에 든 총은 숨긴다
+        // 줌인: 조준키를 누르고 있는 동안 zoom배로 확대(시야각을 좁힘). 저격총 스코프처럼 크게 확대하면 손에 든 총은 숨긴다
         const zoomTo = scopedZoom(viewer, v.target);
         const zoom = (scopeZoom.get(v.id) ?? 1) + (zoomTo - (scopeZoom.get(v.id) ?? 1)) * Math.min(1, dt * (reducedMotion ? 60 : 14));
         scopeZoom.set(v.id, zoom);
@@ -2610,7 +2690,7 @@ export function createWorld3D(canvas, wrap, assets) {
         cam.updateProjectionMatrix();
         // 내 몸(판·비행기)은 내 화면에서 숨긴다(쓰러지면 내려다보는 내 몸은 보인다)
         // 3인칭(강습 건쉽)이면 내 건쉽은 보인다
-        const own = viewer?.alive && !viewer.flier && actors.get(viewer.id);
+        const own = viewer?.alive && !viewer.flier && !viewer.ride && actors.get(viewer.id);
         const ownVisible = own ? [own.figure?.visible, own.model?.visible, own.held?.visible] : null;
         if (own) { hideFigure(own); if (own.model) own.model.visible = false; }
         // 카메라 바로 앞의 캐릭터(옆에 붙어 선 동료 등)는 화면을 가리지 않게 흐리게
@@ -2620,6 +2700,12 @@ export function createWorld3D(canvas, wrap, assets) {
           const { root, material } = a.figure;
           const d = Math.hypot(root.position.x - cam.position.x, root.position.z - cam.position.z);
           if (d > 120 || Math.abs(cam.position.y - root.position.y - 100) > 260) continue;
+          if (a.figure.kind) { // 좀비·AI 플레이어: 눈앞에 붙으면 몸속이 비치지 않게 통째로 숨긴다
+            if (d > 66) continue;
+            faded.push([a, material.opacity, material.transparent, a.held?.visible]);
+            material.transparent = true; material.opacity = 0;
+            continue;
+          }
           faded.push([a, material.opacity, material.transparent, a.held?.visible]);
           material.transparent = true;
           material.opacity *= Math.max(0.1, (d - 50) / 70);
@@ -2629,17 +2715,20 @@ export function createWorld3D(canvas, wrap, assets) {
         const ownFx = viewer ? effects.filter((fx) => fx.owner === viewer.id && fx.obj.visible) : [];
         for (const fx of ownFx) fx.obj.visible = false;
         followShadow(cam);
-        renderer.setViewport(px, 0, pw, ph);
-        renderer.setScissor(px, 0, pw, ph);
+        renderer.setViewport(px, py, pw, ph);
+        renderer.setScissor(px, py, pw, ph);
         showAimLinesFor(v.target ? null : viewer?.id ?? null);
         const ownShield = viewer && !v.target ? shieldMeshes.get(viewer.id) : null;
         const ownShieldOn = ownShield?.visible;
         if (ownShield) ownShield.visible = false;
+        const ownIce = viewer && !v.target ? props.get(`ice:${viewer.id}`) : null, ownIceOn = ownIce?.visible;
+        if (ownIce) ownIce.visible = false;
         renderer.render(scene, cam);
+        if (ownIce) ownIce.visible = ownIceOn;
         if (ownShield) ownShield.visible = ownShieldOn;
         for (const fx of ownFx) fx.obj.visible = true;
         // 손에 든 총(3D): 장착한 무기 모양 그대로, 쌍권총·석궁은 양손에 하나씩
-        if (viewer?.alive && !viewer.plane && !viewer.flier && !v.target && zoom < 1.3) {
+        if (viewer?.alive && !viewer.plane && !viewer.flier && !viewer.ride && !viewer.unarmed && !v.target && zoom < SCOPE_ZOOM - 0.6) {
           const smoke = viewmodel.render(renderer, viewer, pw / ph, {
             time, dt, reducedMotion, paused: match.phase === 'paused',
             moving: Math.hypot(viewer.x - viewer.previousX, viewer.y - (viewer.previousY ?? viewer.y)) > 0.5,
@@ -2654,6 +2743,7 @@ export function createWorld3D(canvas, wrap, assets) {
         if (!cut) {
           for (const p of match.players) {
             if (viewer && p.id === viewer.id) continue;
+            if (p.zombie && (!p.alive || p.rising > 0)) continue;
             if (p.entering && p.entering.t < 0) continue;
             const a = actors.get(p.id);
             if (!a || !(a.figure?.visible || a.model?.visible)) continue;
@@ -2667,7 +2757,7 @@ export function createWorld3D(canvas, wrap, assets) {
         const words = [];
         for (const l of labels) {
           const s = project(cam, v.rect, l.x, l.h + (reducedMotion ? 0 : l.age * 60), l.y);
-          if (s) words.push({ ...l, sx: s.x, sy: s.y });
+          if (s) words.push({ ...l, sx: s.x + l.dx, sy: s.y });
         }
         // 처치 컷씬의 말풍선(무전·도발): 쓰러진 요원 머리 위
         let bubble = null;

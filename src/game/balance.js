@@ -40,8 +40,9 @@ const gun = (id, extra = []) => [
   // 장전: 탄창에 든 총알 수(0이면 무제한)와 탄창을 갈아 끼우는 시간
   ...(WEAPONS[id].mag !== undefined ? [
     param(WEAPONS[id].name, '장탄 수(0이면 무제한)', ['weapons', id, 'mag'], { max: 999, step: 1 }),
-    param(WEAPONS[id].name, '장전 시간', ['weapons', id, 'reload'], { min: 0.1, max: 30, step: 0.1, unit: SEC }),
+    ...(WEAPONS[id].reload !== undefined ? [param(WEAPONS[id].name, '장전 시간', ['weapons', id, 'reload'], { min: 0.1, max: 30, step: 0.1, unit: SEC })] : []),
   ] : []),
+  ...(WEAPONS[id].total !== undefined ? [param(WEAPONS[id].name, '한 판 총알 수', ['weapons', id, 'total'], { min: 1, max: 9999, step: 1 })] : []),
   ...extra.map(([label, key, opts]) => param(WEAPONS[id].name, label, ['weapons', id, ...key], opts)),
 ];
 
@@ -67,7 +68,8 @@ export const SECTIONS = [
         ['불꽃이 날아가는 시간(사거리)', ['flame', 'life'], { min: 0.05, max: 3, step: 0.05, unit: SEC }],
         ['흩어지는 각도(도)', ['flame', 'spread'], { max: 90, step: 1 }],
       ]),
-      ...gun('burstrifle', [['점사 수', ['burst'], { min: 1, max: 10 }], ['점사 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }]]),
+      ...gun('burstrifle', [['점사 수', ['burst'], { min: 1, max: 10 }], ['점사 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }],
+        ['가까울 때 피해 배율', ['falloff', 'min'], { max: 5, step: 0.05 }], ['멀 때 피해 배율', ['falloff', 'max'], { max: 10, step: 0.05 }]]),
       ...gun('gatling', [
         ['가득 충전까지(꾹 누르는 시간)', ['charge', 'max'], { min: 0.1, max: 10, step: 0.05, unit: SEC }],
         ['가득 충전하면 쏟아내는 발 수', ['charge', 'rounds'], { min: 1, max: 500 }],
@@ -78,8 +80,11 @@ export const SECTIONS = [
         ['단검 사이 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }],
         ['날아가는 시간(사거리)', ['life'], { min: 0.1, max: 5, step: 0.05, unit: SEC }],
       ]),
-      param('총칼', '한 번 휘두를 때 피해', ['weapons', 'bayonet', 'damage'], { max: 1000 }),
-      param('총칼', '휘두르는 간격', ['weapons', 'bayonet', 'interval'], { min: 0.03, max: 5, step: 0.01, unit: SEC }),
+      ...gun('bayonet', [
+        ['칼 휘두르는 간격', ['slash', 'interval'], { min: 0.03, max: 5, step: 0.01, unit: SEC }],
+        ['돌진 속도(초당)', ['lunge', 'speed'], { min: 200, max: 8000, step: 50 }],
+        ['돌진 쿨타임', ['lunge', 'cooldown'], { min: 0.1, max: 30, step: 0.1, unit: SEC }],
+      ]),
       param('총칼', '베는 거리', ['weapons', 'bayonet', 'slash', 'range'], { min: 30, max: 1000, step: 5 }),
       param('총칼', '베는 부채꼴 각도(도)', ['weapons', 'bayonet', 'slash', 'arc'], { min: 10, max: 360, step: 5 }),
       ...gun('pumpshotgun', [
@@ -92,11 +97,12 @@ export const SECTIONS = [
       ...gun('machinepistol'),
       ...gun('energyrifle', [['튕기는 횟수', ['bounces'], { max: 20, step: 1 }]]),
       ...gun('energydual'),
-      ...gun('energyrpg', [
-        ['폭발 피해', ['splash', 'damage'], { max: 1000 }],
-        ['폭발 반경', ['splash', 'radius'], { max: 1200, step: 5 }],
-        ['감전 시간(못 움직이고 못 쏨)', ['shock'], { max: 30, step: 0.5, unit: SEC }],
-        ['유도(초당 꺾는 각도, 라디안)', ['homing', 'turnRate'], { max: 10, step: 0.05 }],
+      ...gun('frostburst', [
+        ['점사 수', ['burst'], { min: 1, max: 10 }],
+        ['느려지는 배율', ['slow', 'factor'], { min: 0, max: 1, step: 0.05 }],
+        ['느려지는 시간', ['slow', 'time'], { max: 10, step: 0.1, unit: SEC }],
+        ['얼음광선에 못 움직이는 시간', ['beam', 'freeze'], { max: 10, step: 0.1, unit: SEC }],
+        ['얼음광선 쿨타임', ['beam', 'cooldown'], { min: 0.5, max: 60, step: 0.5, unit: SEC }],
       ]),
       ...gun('twinkatana', [
         ['검기 폭(명중 반지름)', ['wave', 'radius'], { min: 5, max: 300, step: 1 }],
@@ -124,6 +130,11 @@ export const SECTIONS = [
         ['한 발마다 위로 튀는 반동(라디안)', ['recoil', 'kick'], { max: 0.2, step: 0.001 }],
         ['최대 반동(라디안)', ['recoil', 'max'], { max: 1.2, step: 0.01 }],
       ]),
+      ...gun('uzi'),
+      ...gun('spray', [['점사 수', ['burst'], { min: 1, max: 10 }], ['점사 간격', ['burstGap'], { min: 0.02, max: 1, step: 0.01, unit: SEC }]]),
+      param('그래플러', '쿨타임', ['weapons', 'grappler', 'interval'], { min: 0.1, max: 60, step: 0.1, unit: SEC }),
+      param('그래플러', '줄 길이', ['weapons', 'grappler', 'grapple', 'range'], { min: 200, max: 8000, step: 50 }),
+      param('그래플러', '끌려가는 속도(초당)', ['weapons', 'grappler', 'grapple', 'speed'], { min: 500, max: 9000, step: 50 }),
       ...gun('dagger', [['돌진 속도(초당)', ['dash', 'speed'], { min: 200, max: 8000, step: 50 }]]),
       ...gun('shotgun', [
         ['총알 개수', ['pellets'], { min: 1, max: 30 }],
@@ -146,16 +157,18 @@ export const SECTIONS = [
       ...gun('katana', [
         ['베는 거리', ['slash', 'range'], { min: 30, max: 1000, step: 5 }],
         ['베는 부채꼴 각도(도)', ['slash', 'arc'], { min: 10, max: 360, step: 5 }],
+        ['반사 시간', ['reflect', 'time'], { min: 0.1, max: 10, step: 0.1, unit: SEC }],
+        ['반사 쿨타임', ['reflect', 'cooldown'], { min: 0.1, max: 60, step: 0.1, unit: SEC }],
       ]),
-      param('폭동 진압 방패', '쿨타임', ['weapons', 'riotshield', 'interval'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
+      param('폭동 진압 방패', '다시 쓰기까지', ['weapons', 'riotshield', 'interval'], { min: 0.05, max: 120, step: 0.5, unit: SEC }),
       param('폭동 진압 방패', '막는 피해', ['weapons', 'riotshield', 'shield', 'hp'], { min: 1, max: 10000, step: 10 }),
       param('폭동 진압 방패', '세워 두는 시간', ['weapons', 'riotshield', 'shield', 'time'], { min: 0.5, max: 60, step: 0.5, unit: SEC }),
       param('폭동 진압 방패', '막는 앞쪽 각도(도)', ['weapons', 'riotshield', 'shield', 'arc'], { min: 10, max: 360, step: 5 }),
-      param('섬광탄 권총', '쿨타임', ['weapons', 'flaregun', 'interval'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
+      param('섬광탄 권총', '다시 쓰기까지', ['weapons', 'flaregun', 'interval'], { min: 0.05, max: 120, step: 0.5, unit: SEC }),
       param('섬광탄 권총', '날아가는 거리', ['weapons', 'flaregun', 'range'], { min: 50, max: 3000, step: 10 }),
       param('섬광탄 권총', '섬광 반경', ['weapons', 'flaregun', 'flash', 'radius'], { min: 10, max: 2000, step: 5 }),
       param('섬광탄 권총', '최대 눈이 머는 시간', ['weapons', 'flaregun', 'flash', 'blind'], { max: 30, step: 0.1, unit: SEC }),
-      param('전기충격기 발사기', '쿨타임', ['weapons', 'stunlauncher', 'interval'], { min: 0.5, max: 120, step: 0.5, unit: SEC }),
+      param('전기충격기 발사기', '다시 쓰기까지', ['weapons', 'stunlauncher', 'interval'], { min: 0.05, max: 120, step: 0.5, unit: SEC }),
       param('전기충격기 발사기', '날아가는 거리', ['weapons', 'stunlauncher', 'range'], { min: 50, max: 3000, step: 10 }),
       param('전기충격기 발사기', '전기가 퍼지는 반경', ['weapons', 'stunlauncher', 'field', 'radius'], { min: 10, max: 3000, step: 5 }),
       param('전기충격기 발사기', '못 움직이는 시간', ['weapons', 'stunlauncher', 'field', 'freeze'], { max: 30, step: 0.5, unit: SEC }),

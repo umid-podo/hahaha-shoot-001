@@ -100,7 +100,9 @@ test('조준하면 바로 발사, 유지하는 동안 총기 간격마다 자동
   assert.equal(shots(first, 'P2'), 1);
   const rest = run(match, inputs, 1 - TICK);
   assert.equal(shots(rest, 'P1'), 4, '돌격소총 0.2초 간격: 1초에 5발');
-  assert.equal(shots(rest, 'P2'), 2, '권총 0.33초 간격(연사력 1.5배): 1초에 3발');
+  assert.equal(shots(rest, 'P2'), 0, '권총은 반자동: 누르고 있어도 한 발');
+  inputs.P2.aiming = false; step(match, inputs); inputs.P2.aiming = true;
+  assert.equal(shots(step(match, inputs), 'P2'), 1, '다시 누르면 또 한 발');
   inputs.P1.aiming = false;
   assert.equal(shots(run(match, inputs, 1), 'P1'), 0, '조준을 풀면 발사 없음');
 });
@@ -514,25 +516,15 @@ test('레일에 닿기 전에 경기장을 벗어나거나 수명이 다한 RPG�
   assert.ok(step(match, inputs).some((e) => e.type === 'explode'), '수명 끝');
 });
 
-test('RPG는 조준 중에는 쏘지 않고 손을 뗄 때 한 발, 이후 1초 쿨타임', () => {
-  const { match, inputs } = playing({ P1: { weapon: 'rpg' } });
-  inputs.P1.aiming = true;
-  assert.equal(shots(run(match, inputs, 2), 'P1'), 0, '누르고 있는 동안은 발사 없음');
-  inputs.P1.aiming = false;
-  assert.equal(shots(step(match, inputs), 'P1'), 1, '손을 떼면 발사');
-  assert.equal(shots(run(match, inputs, 1), 'P1'), 0, '다시 누르지 않으면 없음');
-
-  // 쿨타임 중에 조준·해제하면 발사 없음
-  inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
-  const quick = playing({ P1: { weapon: 'rpg' } });
-  quick.inputs.P1.aiming = true; step(quick.match, quick.inputs);
-  quick.inputs.P1.aiming = false; step(quick.match, quick.inputs); // 1발
-  quick.inputs.P1.aiming = true; run(quick.match, quick.inputs, 0.5);
-  quick.inputs.P1.aiming = false;
-  assert.equal(shots(step(quick.match, quick.inputs), 'P1'), 0, '0.5초 만에 뗀 건 쿨타임이라 무시');
-  quick.inputs.P1.aiming = true; run(quick.match, quick.inputs, 0.6);
-  quick.inputs.P1.aiming = false;
-  assert.equal(shots(step(quick.match, quick.inputs), 'P1'), 1, '1초가 지난 뒤 떼면 발사');
+test('RPG는 발사 버튼을 누를 때마다 한 발, 이후 1초 쿨타임', () => {
+  const o = playing({ P1: { weapon: 'rpg' } });
+  o.inputs.P1.aiming = true;
+  assert.equal(shots(run(o.match, o.inputs, 3), 'P1'), 1, '누르고 있어도 한 발만');
+  o.inputs.P1.aiming = false; step(o.match, o.inputs);
+  o.inputs.P1.aiming = true;
+  assert.equal(shots(step(o.match, o.inputs), 'P1'), 1, '다시 누르면 한 발');
+  o.inputs.P1.aiming = false; run(o.match, o.inputs, 0.4); o.inputs.P1.aiming = true;
+  assert.equal(shots(run(o.match, o.inputs, 0.3), 'P1'), 0, '1초가 지나기 전엔 무시');
 });
 
 test('일시정지로 조준이 풀린 것은 발사로 치지 않음', () => {
@@ -545,7 +537,7 @@ test('일시정지로 조준이 풀린 것은 발사로 치지 않음', () => {
   assert.equal(shots(events, 'P1'), 0);
 });
 
-test('저격총: 한 발 피해 60, 조준 후 떼면 발사, 발사 뒤 1초 쿨타임', () => {
+test('저격총: 한 발 피해 60, 발사 버튼을 누를 때마다 한 발, 이후 1초 쿨타임', () => {
   assert.ok(WEAPONS.sniper.damage > WEAPONS.rpg.damage);
   const { match, inputs, P1, P2 } = playing({ P1: { weapon: 'sniper' } });
   bulletNear(match, P1, P2, UP);
@@ -554,13 +546,12 @@ test('저격총: 한 발 피해 60, 조준 후 떼면 발사, 발사 뒤 1초 �
 
   const o = playing({ P1: { weapon: 'sniper' } });
   o.inputs.P1.aiming = true;
-  assert.equal(shots(run(o.match, o.inputs, 2), 'P1'), 0, '누르고 있는 동안은 안 쏨');
-  o.inputs.P1.aiming = false;
-  assert.equal(shots(step(o.match, o.inputs), 'P1'), 1, '떼면 발사');
-  o.inputs.P1.aiming = true; run(o.match, o.inputs, 0.5); o.inputs.P1.aiming = false;
-  assert.equal(shots(step(o.match, o.inputs), 'P1'), 0, '0.5초 만엔 쿨타임');
-  o.inputs.P1.aiming = true; run(o.match, o.inputs, 0.6); o.inputs.P1.aiming = false;
-  assert.equal(shots(step(o.match, o.inputs), 'P1'), 1, '1초 뒤엔 발사');
+  assert.equal(shots(run(o.match, o.inputs, 3), 'P1'), 1, '누르고 있어도 한 발만');
+  o.inputs.P1.aiming = false; step(o.match, o.inputs);
+  o.inputs.P1.aiming = true;
+  assert.equal(shots(step(o.match, o.inputs), 'P1'), 1, '다시 누르면 한 발');
+  o.inputs.P1.aiming = false; run(o.match, o.inputs, 0.4); o.inputs.P1.aiming = true;
+  assert.equal(shots(run(o.match, o.inputs, 0.3), 'P1'), 0, '1초가 지나기 전엔 무시');
 });
 
 test('저격총을 고른 플레이어마다 그 팀 진영에 강철 엄폐물: 부서지지 않고 양 팀 총알을 모두 막음', () => {
@@ -639,10 +630,11 @@ test('기관단총: 한 발 4, 0.02초 간격으로 과열(쿨타임) 없이 계
   assert.equal(P2.hp, MAX_HP - 4);
 
   const g = playing();
+  g.P1.endless = true;
   g.P1.slot = 'secondary'; g.P1.weapon = 'smg';
   g.inputs.P1.aiming = true;
-  const ev = run(g.match, g.inputs, 3);
-  assert.ok(Math.abs(shots(ev, 'P1') - 3 / WEAPONS.smg.interval) <= 2, `3초 내내 연사 ${shots(ev, 'P1')}`);
+  const ev = run(g.match, g.inputs, WEAPONS.smg.mag * WEAPONS.smg.interval - TICK);
+  assert.ok(Math.abs(shots(ev, 'P1') - WEAPONS.smg.mag) <= 2, `탄창을 다 쏠 때까지 연사 ${shots(ev, 'P1')}`);
   assert.ok(!ev.some((e) => e.type === 'overheat'), '과열되지 않음');
   assert.ok(Math.abs(g.P1.recoil - WEAPONS.smg.recoil.max) < 1e-9, '반동이 최대까지 쌓임');
   g.inputs.P1.aiming = false;
@@ -837,7 +829,7 @@ test('보조무기 선택: 기관단총(기본) 또는 단검, 경기 중 보조
   assert.equal(P1.weapon, 'rifle', '다시 주무기');
 });
 
-test('단검: 조준 후 떼면 매우 빠르게 돌진, 상대에 닿으면 100 피해, 돌아온 뒤 10초 쿨타임(주무기는 바로 사용)', () => {
+test('단검: 조준 후 떼면 매우 빠르게 돌진, 상대에 닿으면 100 피해, 쿨타임 없이 바로 다시 쓸 수 있다', () => {
   const { match, inputs, P1, P2 } = playing({ P1: { weapon: 'pistol', secondary: 'dagger' } });
   P1.x = P1.previousX = 300; P2.x = P2.previousX = 300; // 엄폐물 없는 줄
   P1.slot = 'secondary'; P1.weapon = 'dagger';
@@ -858,19 +850,15 @@ test('단검: 조준 후 떼면 매우 빠르게 돌진, 상대에 닿으면 100
   assert.deepEqual(match.stats.P1.weapons.dagger, { shots: 1, hits: 1, damage: 100, coverDamage: 0 });
   inputs.P1.moveAxis = 0;
 
-  // 쿨타임 동안 단검은 못 쓰지만 주무기는 바로 쏜다
-  inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
-  assert.ok(!step(match, inputs).some((e) => e.type === 'dash'), '단검 쿨타임');
   inputs.P1.select = 'primary';
   run(match, inputs, 0.5);
   inputs.P1.aiming = true;
   assert.ok(shots(run(match, inputs, 0.2), 'P1') >= 1, '주무기는 쿨타임과 상관없음');
   inputs.P1.aiming = false;
-  run(match, inputs, 10);
   inputs.P1.select = 'secondary';
   run(match, inputs, 0.5);
   inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
-  assert.ok(step(match, inputs).some((e) => e.type === 'dash'), '10초 뒤 다시 돌진');
+  assert.ok(step(match, inputs).some((e) => e.type === 'dash'), '바로 다시 돌진');
 });
 
 test('단검 돌진은 엄폐물에 막혀 돌아오고, 빗나가면 경기장 끝(또는 최대 거리)에서 출발한 자리로 돌아옴', () => {
@@ -897,7 +885,7 @@ test('단검 돌진은 엄폐물에 막혀 돌아오고, 빗나가면 경기장 
   assert.equal(o.P2.hp, MAX_HP);
 });
 
-test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 10초 쿨타임, 명중은 방아쇠 한 번당 1', () => {
+test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 2발 쏘고 장전, 명중은 방아쇠 한 번당 1', () => {
   const { match, inputs, P1, P2 } = playing({ P1: { secondary: 'shotgun' } });
   P1.x = P1.previousX = 300; P2.x = P2.previousX = 300;
   P1.slot = 'secondary'; P1.weapon = 'shotgun';
@@ -916,8 +904,11 @@ test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 10�
   assert.equal(match.stats.P1.weapons.shotgun.hits, 1);
 
   inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
-  assert.equal(shots(step(match, inputs), 'P1'), 0, '10초 쿨타임');
-  run(match, inputs, 10);
+  assert.equal(shots(step(match, inputs), 'P1'), 1, '쿨타임 없이 두 번째 총열');
+  run(match, inputs, 1);
+  inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
+  assert.equal(shots(step(match, inputs), 'P1'), 0, '장전 중');
+  run(match, inputs, 1);
   inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
   assert.equal(shots(step(match, inputs), 'P1'), 1);
 
@@ -1165,20 +1156,21 @@ test('1인칭 3D: 조준(바라보는 방향)은 360도 어디든(뒤로 돌아�
 });
 
 test('장전: 탄창(장탄 수)을 다 쏘면 장전 시간 동안 못 쏘고, 장전이 끝나면 가득 참', () => {
-  const { match, inputs, P1 } = playing({ P1: { weapon: 'pistol' } });
-  const w = WEAPONS.pistol;
-  assert.equal(w.mag, 12);
+  const { match, inputs, P1 } = playing({ P1: { weapon: 'rifle' } });
+  const w = WEAPONS.rifle;
+  assert.equal(w.mag, 30);
   inputs.P1.aiming = true;
   const first = run(match, inputs, w.mag * w.interval - 0.01);
   assert.equal(shots(first, 'P1'), w.mag, '탄창 하나');
-  assert.ok(first.some((e) => e.type === 'reload' && e.playerId === 'P1' && e.weapon === 'pistol'), '다 쏘면 바로 장전 시작');
-  const reload = run(match, inputs, w.reload - 0.6);
+  assert.ok(first.some((e) => e.type === 'reload' && e.playerId === 'P1' && e.weapon === 'rifle'), '다 쏘면 바로 장전 시작');
+  const reload = run(match, inputs, w.reload - 0.3);
   assert.equal(shots(reload, 'P1'), 0, '장전 중엔 못 쏨');
   assert.ok(P1.reload);
   const after = run(match, inputs, 0.35);
   assert.ok(after.some((e) => e.type === 'reloaded'));
-  assert.equal(shots(after, 'P1'), 1, '장전 뒤 다시 발사');
-  assert.equal(P1.ammo.pistol, w.mag - 1);
+  assert.ok(shots(after, 'P1') >= 1, '장전 뒤 다시 발사');
+  assert.ok(P1.ammo.rifle < w.mag);
+  assert.equal(P1.reserve.rifle, w.total - w.mag * 2, '예비 총알에서 채움');
 });
 
 test('장전: 쌍권총은 한 발마다 1씩, 장탄 수 0이면 무제한, 무기를 바꾸면 장전이 끊김', () => {

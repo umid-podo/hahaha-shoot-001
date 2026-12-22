@@ -9,8 +9,8 @@ import { KATA_PAD } from './kata.js';
  * 1인칭: 왼쪽 스틱 앞뒤·옆걸음, 오른쪽 스틱 좌우로 고개 돌리기, 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기.
  */
 // 표준 배치 버튼 번호: 0 A(×) · 1 B(○) · 2 X(□) · 3 Y(△) · 4 LB · 5 RB · 6 LT · 7 RT · 9 Start · 10·11 왼쪽·오른쪽 스틱 누르기 · 12~15 십자키
-export const PAD_BUTTONS = { fire: [7, 0], swap: [5, 2], item: [4, 1], jump: [3, 10], evade: [6, 11], pause: [9], up: [12], down: [13], left: [14], right: [15] };
-export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB/X 무기 전환 · LB/B 수류탄 · LT/오른쪽 스틱 누르기 슬라이딩 · Start 일시정지';
+export const PAD_BUTTONS = { fire: [7, 0], swap: [5, 2], item: [4], jump: [3, 10], evade: [1], ads: [6, 11], pause: [9], select: [8], up: [12], down: [13], left: [14], right: [15] };
+export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB/X 무기 전환 · LB 수류탄 · LT/오른쪽 스틱 누르기 조준(줌인·무기 능력) · B 슬라이딩 · Start 일시정지';
 
 const pressed = (pad, list) => list.some((i) => pad.buttons[i]?.pressed);
 const clamp1 = (v) => Math.min(1, Math.max(-1, v));
@@ -31,7 +31,9 @@ export function readPad(pad) {
     item: pressed(pad, PAD_BUTTONS.item),
     jump: pressed(pad, PAD_BUTTONS.jump),
     evade: pressed(pad, PAD_BUTTONS.evade),
+    ads: pressed(pad, PAD_BUTTONS.ads),
     pause: pressed(pad, PAD_BUTTONS.pause),
+    select: pressed(pad, PAD_BUTTONS.select),
     // 건 카타 버튼: A·B·X·Y → 1·2·3·4 (누르지 않았으면 0)
     kata: KATA_PAD[Object.keys(KATA_PAD).find((i) => pad.buttons[i]?.pressed)] ?? 0,
   };
@@ -46,6 +48,7 @@ export function turnFromStick(rx) {
 const connectedPads = () => [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected);
 
 let states = [];
+let offset = 0; // 첫 번째 컨트롤러가 맡는 사람 자리
 let previous = [];
 
 /** 일시정지·경기 시작 때 호출. 지금 눌린 버튼은 한 번 뗐다가 다시 눌러야 반응한다(키보드 clearKeys와 같다). */
@@ -58,13 +61,16 @@ export function clearGamepads() {
  * 매 화면 프레임에 한 번 호출. 버튼을 새로 누르거나 뗀 순간을 입력 프레임에 넣는다.
  * inputs가 null이면(경기 입력을 받지 않는 중) Start만 본다.
  */
-export function pollGamepads(players, inputs, onPause) {
+export function pollGamepads(players, inputs, onPause, onSelect = () => {}) {
   const pads = connectedPads();
   states = pads.map(readPad);
+  // 셋 이상이면 키보드 자리가 없는 P3·P4부터 컨트롤러를 나눠 준다
+  offset = players.length > 2 ? Math.max(0, players.length - pads.length) : 0;
   states.forEach((s, i) => {
     const before = previous[i] ?? {};
     if (s.pause && !before.pause) onPause();
-    const p = players[i];
+    if (s.select && !before.select) onSelect();
+    const p = players[i + offset];
     const frame = p && inputs?.[p.id];
     if (!frame) return;
     if (s.swap && !before.swap) frame.swap = true;
@@ -73,6 +79,8 @@ export function pollGamepads(players, inputs, onPause) {
     if (s.jump && !before.jump) frame.jump = true;
     if (s.evade && !before.evade) frame.evade = true;
     if (s.fire !== !!before.fire) frame.aiming = s.fire;
+    if (s.fire && !before.fire) frame.firePress = true;
+    frame.padAds = !!s.ads;
     if (s.kata && s.kata !== before.kata) frame.kata = s.kata; // 건 카타 1~4(A·B·X·Y)
   });
   previous = states;
@@ -81,7 +89,7 @@ export function pollGamepads(players, inputs, onPause) {
 /** 매 틱 호출(applyKeyboard 다음). 앞뒤·옆걸음·고개 돌리기를 더한다(입력 프레임의 fwd·side·turn). */
 export function applyGamepads(inputs, players) {
   players.forEach((p, i) => {
-    const s = states[i];
+    const s = states[i - offset];
     const frame = inputs[p.id];
     if (!s || !frame) return;
     frame.fwd = clamp1(frame.fwd + s.fwd);
@@ -89,6 +97,6 @@ export function applyGamepads(inputs, players) {
     frame.turn = clamp1(frame.turn + s.turn);
     frame.look = clamp1((frame.look ?? 0) + (s.look ?? 0));
     if (s.jump) frame.jumpHeld = true;
-    if (s.evade) frame.descendHeld = true; // 강습 건쉽: LT로 고도 내리기
+    if (s.evade) frame.descendHeld = true; // 강습 건쉽: B로 고도 내리기
   });
 }

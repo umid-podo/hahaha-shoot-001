@@ -24,8 +24,9 @@ export function highAt(g, x, y) {
     return k <= HILL_TOP ? g.height : g.height * Math.max(0, (1 - k) / (1 - HILL_TOP));
   }
   if (!g.ramp) return g.height;
+  const base = g.base ?? 0; // 위층의 계단은 그 층 바닥(base)에서 시작한다
   const along = g.ramp.axis === 'x' ? (x - g.x) / g.w : (y - g.y) / g.h; // -0.5 ~ 0.5
-  return g.height * Math.max(0, Math.min(1, 0.5 + along * g.ramp.dir));
+  return base + (g.height - base) * Math.max(0, Math.min(1, 0.5 + along * g.ramp.dir));
 }
 
 /**
@@ -37,7 +38,9 @@ export function groundAt(match, x, y, z = Infinity) {
   for (const g of match.highs ?? []) {
     if (!(Math.abs(x - g.x) < g.w / 2 - 0.01 && Math.abs(y - g.y) < g.h / 2 - 0.01)) continue;
     const top = highAt(g, x, y);
+    // 다리와 위층에 떠 있는 벽·계단(base)은 아래에 있으면 바닥이 아니다
     if (g.bridge && z < top - JUMP.step - 1) continue;
+    if (g.base && z < g.base - JUMP.step - 1) continue;
     if (top > h) h = top;
   }
   return h;
@@ -65,7 +68,7 @@ export function segmentBoxTime(x0, y0, h0, x1, y1, h1, cx, cy, hw, hd, lo, hi) {
 }
 
 /** 구조물 g가 막는 높이 구간 [lo, hi]: 보통은 바닥부터 꼭대기까지, 다리는 상판만 */
-const solidSpan = (g, top) => (g.bridge ? [top - BRIDGE_THICK, top] : [-1e6, top]);
+const solidSpan = (g, top) => (g.bridge ? [top - BRIDGE_THICK, top] : [g.base ?? -1e6, top]);
 
 /**
  * 탄(실제 높이 h)이 이번 틱 선분에서 처음 닿는 구조물·바닥·천장. { t, axis, kind, high } 또는 null.
@@ -84,7 +87,7 @@ export function structureHit(match, x0, y0, h0, x1, y1, h1, { floor = true } = {
         const t = i / n;
         const x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, h = h0 + (h1 - h0) * t;
         if (Math.abs(x - g.x) > hw || Math.abs(y - g.y) > hd) continue;
-        if (h < highAt(g, x, y)) {
+        if (h < highAt(g, x, y) && h > (g.base ?? -1e6) - BRIDGE_THICK) {
           if (!best || t < best.t) best = { t, axis: 'h', kind: 'wall', high: g };
           break;
         }
@@ -110,4 +113,15 @@ export function structureHit(match, x0, y0, h0, x1, y1, h1, { floor = true } = {
 /** 두 점 사이 시선(사격선)이 구조물에 막히는지(AI가 트인 자리를 찾을 때) */
 export function lineBlocked(match, x0, y0, h0, x1, y1, h1) {
   return !!structureHit(match, x0, y0, h0, x1, y1, h1, { floor: false });
+}
+
+/** 단단한 천장(집·건물의 위층 바닥, solid): 머리 위 가장 가까운 것의 아랫면 높이. 없으면 Infinity */
+export function ceilingAt(match, x, y, z) {
+  let h = Infinity;
+  if (!match.solidCeilings) return h;
+  for (const g of match.highs ?? []) {
+    if (!g.solid || g.height <= z + 1 || Math.abs(x - g.x) > g.w / 2 || Math.abs(y - g.y) > g.h / 2) continue;
+    h = Math.min(h, g.height - BRIDGE_THICK);
+  }
+  return h;
 }

@@ -6,47 +6,57 @@ import { UNLOCK_PRICE } from '../game/config.js';
 const sec = (v) => +Number(v).toFixed(2);
 
 export function weaponInfo(w) {
-  if (w.battery) return `${sec(w.interval)}초마다 ${w.burst}점사 레이저 탄 · 한 발 ${w.damage} · 배터리 ${w.battery.shots}발, 쉬면 ${w.battery.recharge}초 뒤 완충`;
-  if (w.heat) return `${sec(w.interval)}초마다 ${w.damage} · ${w.heat.max}초 연사하면 과열 ${w.heat.cooldown}초`;
+  const text = weaponText(w);
+  if (w.battery || w.instakill || w.heal) return text;
+  // 총알 수: 다 쓰면 그 판에는 못 쓴다
+  return w.mag > 0 && w.total > 0 ? `${text} · 총알 ${w.mag === w.total ? `한 판에 ${w.total}개` : `${w.mag}발(한 판 ${w.total}발)`}` : text;
+}
+
+function weaponText(w) {
+  const every = `${sec(w.interval)}초마다`;
+  if (w.battery) return `${every} ${w.burst}점사 레이저 탄 · 한 발 ${w.damage} · 배터리 ${w.battery.shots}발, 쉬면 ${w.battery.recharge}초 뒤 완충`;
+  if (w.heat) return `${every} ${w.damage} · ${w.heat.max}초 연사하면 과열 ${w.heat.cooldown}초`;
   if (w.heal) return `전설 · 경기마다 ${w.uses}번 · 팔에 붕대를 감아(${w.heal.time}초) 체력 ${w.heal.amount} 회복`;
-  if (w.warp) return `전설 · 조준 후 떼면 포물선으로 던져 떨어진 자리로 순간이동 · 쿨타임 ${sec(w.interval)}초`;
-  if (w.field) return `조준 후 떼면 전기충격기를 포물선으로 발사 · 떨어진 곳에 반경 ${w.field.radius} 전기가 퍼짐 · 닿으면 ${w.field.freeze}초 못 움직임 · 쿨타임 ${sec(w.interval)}초`;
-  if (w.shock) return `조준 후 떼면 약하게 유도되는 에너지 로켓 · 직격 ${w.damage} · 폭발 반경 ${w.splash.radius}(피해 ${w.splash.damage}) · 맞으면 ${w.shock}초 감전(못 움직이고 못 쏨)`;
-  if (w.scoped && w.burst > 1) return `스코프 달림 · 조준 후 떼면 유탄 ${w.burst}발 · 한 발 ${w.damage}(주변 폭발 ${w.splash.damage}) · 쿨타임 ${sec(w.interval)}초`;
-  if (w.fire) return `조준 후 떼면 포물선으로 던짐 · 터지면 바닥에 반경 ${w.fire.radius} 불길이 ${w.fire.life}초 남아 초당 ${w.fire.dps} 피해 · 쿨타임 ${sec(w.interval)}초`;
-  if (w.flash) return `조준 후 떼면 섬광탄이 곡선으로 날아가 터짐 · 반경 ${w.flash.radius} 안에서 보면 최대 ${w.flash.blind}초 눈이 멂 · 쿨타임 ${sec(w.interval)}초`;
+  if (w.warp) return '전설 · 누른 뒤 떼면 포물선으로 던져 떨어진 자리로 순간이동';
+  if (w.field) return `누른 뒤 떼면 전기충격기를 포물선으로 발사 · 떨어진 곳에 반경 ${w.field.radius} 전기가 퍼짐 · 닿으면 ${w.field.freeze}초 못 움직임`;
+  if (w.scoped && w.burst > 1) return `누른 뒤 떼면 유탄 ${w.burst}발 · 한 발 ${w.damage}(주변 폭발 ${w.splash.damage}) · 쿨타임 ${sec(w.interval)}초`;
+  if (w.fire) return `누른 뒤 떼면 포물선으로 던짐 · 터지면 바닥에 반경 ${w.fire.radius} 불길이 ${w.fire.life}초 남아 초당 ${w.fire.dps} 피해`;
+  if (w.flash) return `누른 뒤 떼면 섬광탄이 곡선으로 날아가 터짐 · 반경 ${w.flash.radius} 안에서 보면 최대 ${w.flash.blind}초 눈이 멂`;
   if (w.thrown) return `아이템 버튼으로 던짐 · 반경 ${w.splash.radius} 폭발 ${w.splash.damage} · 쿨타임 ${sec(w.interval)}초`;
   if (w.instakill) {
     const aim = w.homing >= 180 ? '반드시 맞아' : `최대 ${w.homing}도 휘어 맞으면`;
     const hurt = w.damage >= 9999 ? '즉사' : `${w.damage} 피해`;
     return `전투 시작 ${w.readyAfter}초 뒤부터 · 쏘면 거대한 레이저가 ${aim} ${hurt} · 쿨타임 ${sec(w.interval)}초`;
   }
+  if (w.grapple) return `줄 달린 갈고리를 쏘아 맞은 자리로 빠르게 날아감 · 쿨타임 ${sec(w.interval)}초`;
+  if (w.bayonet) return `총 모드는 흔들림 없는 한 발 ${w.damage}, 맞히면 칼 모드(베기 ${w.damage}), 칼이 맞으면 다시 총 모드 · 조준키로 돌진(공중에서도, 쿨타임 ${w.lunge.cooldown}초)`;
+  if (w.beam) return `전설 · 빠른 ${w.burst}점사 한 발 ${w.damage} · 맞으면 ${w.slow.time}초 동안 이동 속도 ${Math.round((1 - w.slow.factor) * 100)}% 감소 · 조준키로 얼음광선(${w.beam.freeze}초 못 움직임, 쿨타임 ${w.beam.cooldown}초)`;
   if (w.lightStrike) {
-    const base = w.burst > 1 ? `${sec(w.interval)}초마다 ${w.burst}점사` : `${sec(w.interval)}초마다`;
+    const base = w.burst > 1 ? `${every} ${w.burst}점사` : every;
     return `빛의 무기 · ${base} 한 발 ${w.damage} · 닿은 자리에 노란 마법진 → ${w.lightStrike.delay}초 뒤 하늘에서 레이저 ${w.lightStrike.damage}`;
   }
-  if (w.melee) return `꾹 누르고 있으면 칼날을 빠르게 휘두름 · ${sec(w.interval)}초마다 앞 ${w.slash.arc}도·거리 ${w.slash.range} 안의 적 모두 ${w.damage}`;
-  if (w.charge) return `꾹 누르면 총열을 돌려 충전, 떼면 모은 만큼(최대 ${w.charge.rounds}발) 쏟아냄 · 한 발 ${w.damage} · ${w.mag}발`;
-  if (w.zoom) return `꾹 누르면 스코프로 ${w.zoom}배 확대, 떼면 발사 · 한 발 ${w.damage} · 헤드샷이면 즉사 · ${w.note}`;
-  if (w.recoil) return `쿨타임 없이 계속 연사 · ${sec(w.interval)}초마다 ${w.damage} · 탄퍼짐·반동이 심함`;
-  if (w.pellets && w.trigger !== 'release') return `누르고 있으면 ${sec(w.interval)}초마다 펌프질하며 ${w.pellets}발 산탄 · 한 발 ${w.damage} · ${w.mag}발`;
-  if (w.flame) return `불꽃을 넓게 뿜음(중간 사거리) · ${sec(w.interval)}초마다 ${w.damage} · 연료 ${w.mag}`;
-  if (w.wave) return `초승달 검기 ${w.burst}개를 번갈아 날림 · 한 발 ${w.damage} · 범위가 넓고 적을 꿰뚫음 · ${w.mag}번 휘두르면 ${w.reload}초 장전`;
-  if (w.energy && w.alternate) return `푸른 에너지 볼트를 엄청난 연사로 · 한 발 ${w.damage} · ${w.mag > 0 ? `${w.mag}발` : '탄약 무한'} · 탄속 매우 빠름`;
-  if (w.energy) return `푸른 에너지 볼트 · ${sec(w.interval)}초마다 ${w.damage} · 탄속 매우 빠름 · 엄폐물·벽에 ${w.bounces}번 튕김`;
-  if (w.slash && !w.melee) return `조준 후 떼면 앞을 가로로 크게 벰 · ${w.slash.arc}도 부채꼴, 거리 ${w.slash.range} 안의 적 모두 ${w.damage} · 쿨타임 ${sec(w.interval)}초`;
-  if (w.shield) return `누르면 앞에 방패를 세움 · ${w.shield.time}초 동안 앞에서 오는 공격 피해 ${w.shield.hp}까지 막음 · 쿨타임 ${sec(w.interval)}초`;
-  if (w.dash) return `조준 후 떼면 매우 빠르게 돌진 · 닿으면 ${w.damage} · 쿨타임 ${sec(w.interval)}초`;
-  if (w.pellets) return `조준 후 떼면 부채꼴로 ${w.pellets}발${w.homing ? '(적 쪽으로 유도)' : ''} · 한 발 ${w.damage} · 쿨타임 ${sec(w.interval)}초`;
-  if (w.trigger === 'release') {
-    const splash = w.splash ? ` · 폭발 범위 ${w.splash.damage}` : '';
-    const note = w.note ? ` · ${w.note}` : '';
-    return `조준 후 떼면 발사 · 쿨타임 ${sec(w.interval)}초 · 한 발 ${w.damage}${splash}${note}`;
-  }
-  const shots = w.burst > 1 ? `${w.burst}점사 ` : '';
-  const splash = w.splash ? ` · 폭발 범위 ${w.splash.damage}` : '';
-  const arrows = w.arrows ? `화살 ${w.arrows}개 나란히 ` : '';
-  return `${sec(w.interval)}초마다 ${shots}${arrows}· 한 발 ${w.damage}${splash}`;
+  if (w.charge) return `꾹 누르면 총열을 돌려 충전, 떼면 모은 만큼(최대 ${w.charge.rounds}발) 쏟아냄 · 한 발 ${w.damage}`;
+  if (w.headshotKill) return `누를 때마다 한 발 ${w.damage} · 조준키로 ${w.zoom}배 스코프 · 헤드샷이면 즉사 · ${w.note}`;
+  if (w.fan) return `누를 때마다 한 발 ${w.damage} · 조준한 채 누르고 있으면 남은 총알을 빠르게 연사 · 총알을 하나씩 장전`;
+  if (w.falloff) return `누를 때마다 ${w.burst}점사 · 한 발 ${w.damage}, 가까우면 ${w.falloff.min}배, 멀면 ${w.falloff.max}배`;
+  if (w.semi) return `누를 때마다 한 발 ${w.damage}${w.splash ? ` · 폭발 범위 ${w.splash.damage}` : ''}${w.interval >= 1 ? ` · 다음 발까지 ${sec(w.interval)}초` : ''}`;
+  if (w.guardBreak) return `옆으로 눕혀 쏘는 ${w.burst}점사 · 한 발 ${w.damage} · 방패의 방어와 카타나의 반사를 무시`;
+  if (w.recoil) return `누르고 있으면 계속 연사 · ${every} ${w.damage} · 탄퍼짐·반동이 심함`;
+  if (w.id === 'uzi') return `누르고 있으면 연사 · ${every} ${w.damage} · 기관단총보다 느리지만 정확함`;
+  if (w.pellets && w.trigger !== 'release') return `누르고 있으면 ${every} 펌프질하며 ${w.pellets}발 산탄 · 한 발 ${w.damage}`;
+  if (w.flame) return `불꽃을 넓게 뿜음(중간 사거리) · ${every} ${w.damage}`;
+  if (w.wave) return `초승달 검기 ${w.burst}개를 번갈아 날림 · 한 발 ${w.damage} · 범위가 넓고 적을 꿰뚫음`;
+  if (w.energy && w.alternate) return `푸른 에너지 볼트를 엄청난 연사로 · 한 발 ${w.damage} · 탄속 매우 빠름`;
+  if (w.energy) return `푸른 에너지 볼트 · ${every} ${w.damage} · 탄속 매우 빠름 · 엄폐물·벽에 ${w.bounces}번 튕김`;
+  if (w.slash) return `누른 뒤 떼면 앞을 가로로 크게 벰 · ${w.slash.arc}도 부채꼴, 거리 ${w.slash.range} 안의 적 모두 ${w.damage}`
+    + (w.reflect ? ` · 조준키로 ${w.reflect.time}초 동안 총알 반사(쿨타임 ${w.reflect.cooldown}초)` : '');
+  if (w.shield) return `누르면 앞에 방패를 세움 · ${w.shield.time}초 동안 앞에서 오는 공격 피해 ${w.shield.hp}까지 막음`;
+  if (w.dash) return `누른 뒤 떼면 매우 빠르게 돌진 · 닿으면 ${w.damage}`;
+  if (w.pellets) return `누른 뒤 떼면 부채꼴로 ${w.pellets}발 · 한 발 ${w.damage}`;
+  const splash = w.splash ? ` · 폭발 범위 ${w.splash.damage}` : '', note = w.note ? ` · ${w.note}` : '';
+  if (w.trigger === 'release') return `누른 뒤 떼면 발사 · 쿨타임 ${sec(w.interval)}초 · 한 발 ${w.damage}${splash}${note}`;
+  const shots = w.burst > 1 ? `${w.burst}점사 ` : '', arrows = w.arrows ? `화살 ${w.arrows}개 나란히 ` : '';
+  return `${every} ${shots}${arrows}· 한 발 ${w.damage}${splash}`;
 }
 
 /** 그림이 있는 무기 */
@@ -55,7 +65,10 @@ const WEAPON_ICON = {
   // 전설 무기: 사용자가 준 디자인 그림
   energyrifle: 'assets/weapons/energy-rifle.jpg',
   energydual: 'assets/weapons/energy-dual.jpg',
-  energyrpg: 'assets/weapons/energy-rpg.svg',
+  frostburst: 'assets/weapons/frostburst.webp',
+  uzi: 'assets/weapons/uzi.webp',
+  spray: 'assets/weapons/spray.webp',
+  grappler: 'assets/weapons/grappler.webp',
   twinkatana: 'assets/weapons/twin-katana.svg',
   grenadelauncher: 'assets/weapons/grenade-launcher.svg',
   stunlauncher: 'assets/weapons/stun-launcher.svg',
@@ -111,7 +124,7 @@ export function secretChoiceButton(base, secrets, currentId, label, onPick) {
 /**
  * ids 중 보이는 무기마다 숨겨진 무기가 딸린 선택 버튼. 전설 무기(상점 구매·뽑기)는 얻은 뒤에만 고를 수 있고,
  * 아직 없으면 자물쇠 버튼(누를 수 없음, 상점 가격·뽑기 안내)으로 보인다.
- * 해금 무기(돌격소총·권총·점사소총 말고 일반 주무기)는 처음엔 자물쇠 버튼이고, 누른 뒤 한 번 더 누르면 10코인을 내고 해금해 바로 고른다.
+ * 해금 무기(전설이 아닌 모든 주무기)는 처음엔 자물쇠 버튼이고, 누른 뒤 한 번 더 누르면 10코인을 내고 해금해 바로 고른다.
  */
 export function weaponButtons(WEAPONS, ids, currentId, onPick) {
   const store = modStore();

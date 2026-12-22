@@ -34,61 +34,19 @@ function tap(match, inputs, id) {
   return [...events, ...step(match, inputs)];
 }
 
-test('새 무기 목록: 에너지 RPG는 전설 주무기, 유탄 발사기·전기충격기 발사기는 보조무기', () => {
-  assert.ok(PRIMARY_IDS.includes('energyrpg') && WEAPONS.energyrpg.legendary);
+test('무기 목록: 에너지 RPG는 없어졌고, 유탄 발사기만 쿨타임이 있는 보조무기다', () => {
+  assert.equal(WEAPONS.energyrpg, undefined);
+  assert.ok(!PRIMARY_IDS.includes('energyrpg'));
   assert.ok(SECONDARY_IDS.includes('grenadelauncher') && SECONDARY_IDS.includes('stunlauncher'));
-  // 일반 RPG보다 폭발 범위는 훨씬 크고 피해는 낮다
-  assert.ok(WEAPONS.energyrpg.splash.radius >= WEAPONS.rpg.splash.radius * 2);
-  assert.ok(WEAPONS.energyrpg.damage < WEAPONS.rpg.damage && WEAPONS.energyrpg.splash.damage < WEAPONS.rpg.splash.damage);
-  assert.equal(WEAPONS.energyrpg.shock, 4);
   assert.equal(WEAPONS.grenadelauncher.damage, 25);
   assert.equal(WEAPONS.grenadelauncher.burst, 3);
   assert.equal(WEAPONS.grenadelauncher.interval, 15);
-  assert.equal(WEAPONS.stunlauncher.interval, 10);
   assert.equal(WEAPONS.stunlauncher.field.freeze, 2);
+  // 그래플러(4초)는 메모에 적힌 값. 나머지 보조무기는 쏘는 간격만 있다
+  for (const id of SECONDARY_IDS) if (!['grenadelauncher', 'grappler'].includes(id)) assert.ok(WEAPONS[id].interval <= 1, id);
 });
 
-test('에너지 RPG: 약하게 유도되어 휘어 날아가고, 폭발에 맞은 적은 4초 동안 움직이지도 쏘지도 못한다', () => {
-  const { match, inputs, P1, P2 } = playing('energyrpg');
-  P1.x = 800; P1.y = 900; P2.x = 900; P2.y = 300;
-  inputs.P1.aim = -Math.PI / 2; // 똑바로 위(상대는 오른쪽으로 조금 비켜 있음)
-  tap(match, inputs, 'P1');
-  const rocket = match.projectiles.find((b) => b.weapon === 'energyrpg');
-  assert.ok(rocket, '로켓 발사');
-  for (let i = 0; i < 20; i++) step(match, inputs);
-  assert.ok(rocket.vx > 1, '상대 쪽(오른쪽)으로 휘었다');
-  const events = [];
-  for (let i = 0; i < 120 && !events.some((e) => e.type === 'stun'); i++) events.push(...step(match, inputs));
-  assert.ok(events.some((e) => e.type === 'explode' && e.energy));
-  assert.ok(P2.hp < P2.maxHp && P2.maxHp - P2.hp <= WEAPONS.energyrpg.damage + WEAPONS.energyrpg.splash.damage);
-  assert.ok(P2.shock > 3, '감전');
-  assert.ok(events.some((e) => e.type === 'stun' && e.playerId === 'P2' && e.kind === 'shock'));
-  // 감전 중: 움직이지도 쏘지도 못한다
-  const x = P2.x, y = P2.y;
-  inputs.P2.moveAxis = 1; inputs.P2.aiming = true; inputs.P2.aim = Math.PI / 2;
-  const during = run(match, inputs, 1);
-  assert.equal(P2.x, x); assert.equal(P2.y, y);
-  assert.ok(!during.some((e) => e.type === 'fire' && e.playerId === 'P2'), '쏘지 못함');
-  run(match, inputs, 3.2);
-  assert.equal(P2.shock, 0);
-  const after = run(match, inputs, 0.5);
-  assert.ok(P2.x > x, '감전이 풀리면 다시 움직인다');
-  assert.ok(after.some((e) => e.type === 'fire' && e.playerId === 'P2'), '다시 쏜다');
-});
 
-test('에너지 RPG: 폭발 범위가 RPG보다 훨씬 커서 멀리 있는 적도 감전된다', () => {
-  const { match, inputs, P1, P2 } = playing('energyrpg');
-  P1.x = 800; P1.y = 900; P2.x = 800 + 260; P2.y = 400; // 로켓 길에서 260 떨어짐(RPG 폭발 범위 밖)
-  match.covers = [{ id: 'wall', x: 800, y: 420, w: 120, h: 40, hp: 9999 }];
-  inputs.P1.aim = -Math.PI / 2;
-  WEAPONS.energyrpg.homing.turnRate = 0; // 이 시험에서는 유도 없이
-  try {
-    tap(match, inputs, 'P1');
-    run(match, inputs, 1);
-  } finally { WEAPONS.energyrpg.homing.turnRate = 0.75; }
-  assert.equal(P2.maxHp - P2.hp, WEAPONS.energyrpg.splash.damage, '폭발 피해만');
-  assert.ok(P2.shock > 0);
-});
 
 test('유탄 발사기: 떼면 유탄 3발을 연달아 쏘고, 한 발 25 피해, 쿨타임 15초', () => {
   const { match, inputs, P1, P2 } = playing('rifle', { secondary: 'grenadelauncher' });
@@ -124,7 +82,7 @@ test('전기충격기 발사기: 포물선으로 날아가 떨어진 곳에 전�
   assert.ok(during.some((e) => e.type === 'fire' && e.playerId === 'P2'), '쏘기는 된다');
   run(match, inputs, 2);
   assert.ok(P2.x > x, '2초 뒤 다시 움직임');
-  assert.ok(P1.cooldowns.stunlauncher > 5, '쿨타임 10초');
+  assert.equal(P1.reserve.stunlauncher, WEAPONS.stunlauncher.total - 2, '한 발 쓰고 다시 장전');
 });
 
 test('전기충격기 발사기: 전기가 퍼질 때 높이 뛰어 있으면 닿지 않는다', () => {
@@ -141,7 +99,7 @@ test('전기충격기 발사기: 전기가 퍼질 때 높이 뛰어 있으면 �
 });
 
 test('고공 요새: 넓은 맵 크기에 매우 높은 고지대 2개·잇는 다리·오르막길·점프 패드 3개·조금 낮은 긴 다리', () => {
-  assert.deepEqual(Object.keys(MAPS), ['wide', 'fortress', 'cloud']);
+  assert.deepEqual(Object.keys(MAPS), ['wide', 'fortress', 'cloud', 'rampart', 'icegrave', 'battlefield', 'icebreaker', 'mall', 'sands', 'maze']);
   const { match } = playing('rifle', { map: 'fortress' });
   assert.equal(match.map, 'fortress');
   // 원래 넓은 맵(FIELD)을 가운데 두고 넓이 15배로 넓혔다
@@ -233,11 +191,13 @@ test('위아래 시선: 고개를 들어 고지대 위 상대를 겨누면 탄�
   assert.ok(flat.some((e) => e.type === 'block'));
   // 고개를 들어 상대 몸을 겨눈다
   inputs.P1.pitch = Math.atan2(P2.z + 90 - SHOT_HEIGHT, P1.y - P2.y);
+  inputs.P1.firePress = true;
   run(match, inputs, 1.5);
   assert.ok(P2.hp < P2.maxHp, '고지대 위 상대도 맞는다');
   // 아래를 보고 쏘면 바닥에 맞아 사라진다
   P2.hp = P2.maxHp;
   inputs.P1.pitch = -0.6;
+  inputs.P1.firePress = true;
   const down = run(match, inputs, 1);
   assert.ok(down.some((e) => e.type === 'block' && e.h <= 1), '바닥에 막힘');
 });
@@ -290,15 +250,15 @@ test('계정: 계정마다 코인·배낭이 따로(산 총은 모든 계정이 
   store.useAccount(2);
   assert.equal(store.coins, 50, '새 계정은 기본 코인 50');
   store.addCoins(100);
-  assert.ok(store.buy('legend-energyrpg').length === 0 && store.ownsWeapon('energyrpg'));
+  assert.ok(store.buy('legend-energydual').length === 0 && store.ownsWeapon('energydual'));
   store.useAccount(1);
   assert.equal(store.coins, 77, '계정 1은 그대로');
-  assert.equal(store.ownsWeapon('energyrpg'), true, '다른 계정에서 산 총도 함께 쓴다');
-  assert.equal(store.owns('legend-energyrpg'), false, '산 기록은 그 계정에만');
-  assert.equal(store.canBuy('legend-energyrpg'), false, '이미 쓸 수 있으니 다시 사지 않음');
+  assert.equal(store.ownsWeapon('energydual'), true, '다른 계정에서 산 총도 함께 쓴다');
+  assert.equal(store.owns('legend-energydual'), false, '산 기록은 그 계정에만');
+  assert.equal(store.canBuy('legend-energydual'), false, '이미 쓸 수 있으니 다시 사지 않음');
   store.useAccount(2);
   assert.equal(store.coins, 0);
-  assert.ok(store.ownsWeapon('energyrpg'));
+  assert.ok(store.ownsWeapon('energydual'));
   assert.equal(accountKey('haha2.rank.v1', 1), 'haha2.rank.v1');
   assert.equal(accountKey('haha2.rank.v1', 3), 'haha2.rank.v1.a3');
 });

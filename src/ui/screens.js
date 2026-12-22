@@ -1,6 +1,6 @@
 import { createWorkshop } from './workshop.js';
 import { SKY_GUNSHIP } from '../game/state.js';
-import { modStore } from '../game/mods.js';
+import { modStore, legendFor } from '../game/mods.js';
 import {
   TEAM_NAME, TEAM_COLOR, CHARACTERS, WEAPONS, PRIMARY_IDS, SECONDARY_IDS, DEFAULT_SECONDARY, MAX_SECONDARIES, normalizeSecondaries, TICK, MAPS,
 } from '../game/config.js';
@@ -14,6 +14,8 @@ import { createSingleSetup } from './single.js';
 import { createStorySetup } from './story.js';
 import { DEATHSTAR_NAME, COOP_SLOT, waveLabel, ENDLESS } from '../game/story.js';
 import { weaponInfo, secretChoiceButton, weaponButtons, weaponLabel, choiceButton } from './widgets.js';
+import { zombieSummary } from '../game/zombie.js';
+import { createHubPanels, createZombieSetup } from './hub.js';
 import { RANKED_MODES, rankedSummary } from '../game/ranked.js';
 import { DIFFICULTY } from '../game/ai.js';
 
@@ -28,6 +30,8 @@ function el(tag, className, text) {
   return node;
 }
 
+/** 결과 화면의 얼굴 그림. 로비에서 만난 AI 플레이어는 그림이 없어 배지로 */
+const portraitOf = (id) => (id.startsWith('citizen:') ? 'assets/ui/isb-badge.svg' : CHARACTERS.find((c) => c.id === id)?.image ?? `assets/characters/${id}.png`);
 const percent = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '-');
 function formatTime(seconds) {
   const s = Math.max(0, Math.round(seconds));
@@ -36,7 +40,7 @@ function formatTime(seconds) {
 const OTHER_SOURCES = { jet: '전투기', turret: '포탑', tank: '탱크', ship: '배' };
 const sourceName = (players, id) => OTHER_SOURCES[id] ?? players.find((p) => p.id === id)?.name ?? id;
 /** 쓰러뜨린 무기 이름. 전투기·포탑은 무기표에 없다. */
-const killWeaponName = (killedBy) => WEAPONS[killedBy.weapon]?.name ?? (killedBy.weapon === 'turret' || killedBy.weapon === 'tank' ? '포탄' : killedBy.weapon === 'ship' ? '대포' : '미사일');
+const killWeaponName = (killedBy) => WEAPONS[killedBy.weapon]?.name ?? (killedBy.weapon === 'turret' || killedBy.weapon === 'tank' ? '포탄' : killedBy.weapon === 'ship' ? '대포' : killedBy.weapon === 'zombie' ? '할퀴기' : '미사일');
 
 /** 한 플레이어의 무기별 통계 합계 */
 function totals(stats) {
@@ -126,7 +130,7 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
         const name = document.createElement('span');
         name.textContent = `🔒 ${WEAPONS[id].name}`;
         const info = document.createElement('small');
-        info.textContent = '전설 보조무기 · 총기 개조 → 상점에서 150코인';
+        info.textContent = `전설 보조무기 · 총기 개조 → 상점에서 ${legendFor(id)?.price ?? 150}코인`;
         btn.append(name, info);
         return { id, btn, order: document.createElement('b') };
       }
@@ -188,9 +192,9 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
   syncWeapons();
 
   const keys = document.createElement('small');
-  keys.textContent = `키보드: ${KEY_LABELS[s.id]}`;
+  keys.textContent = KEY_LABELS[s.id] ? `키보드: ${KEY_LABELS[s.id]}` : `${s.id}는 컨트롤러로 조작해요`;
   const pad = document.createElement('small');
-  pad.textContent = `${s.id === 'P1' ? '첫 번째' : '두 번째'} ${PAD_LABEL}`;
+  pad.textContent = KEY_LABELS[s.id] ? `${s.id === 'P1' ? '첫 번째' : '두 번째'} ${PAD_LABEL}` : PAD_LABEL;
   li.append(title, chars, weapons, droneNote, ...(sky ? [skyCraftRow(s, loadout, onPick)] : []), keys, pad);
   return li;
 }
@@ -242,7 +246,7 @@ export function createScreens(handlers) {
   const screens = {
     menu: $('#screen-menu'), ready: $('#screen-ready'), pause: $('#screen-pause'), result: $('#screen-result'),
     balance: $('#screen-balance'), summary: $('#screen-summary'), single: $('#screen-single'), mod: $('#screen-mod'),
-    account: $('#screen-account'), ranked: $('#screen-ranked'),
+    account: $('#screen-account'), ranked: $('#screen-ranked'), hub: $('#screen-hub'), zombie: $('#screen-zombie'),
   };
 
   /** 메인 메뉴 '총기 개조' 버튼의 가진 코인 표시 */
@@ -251,7 +255,7 @@ export function createScreens(handlers) {
   syncMenuCoins();
   function show(name) {
     if (name === 'menu') syncMenuCoins();
-    game.hidden = !['game', 'pause', 'result'].includes(name);
+    game.hidden = !['game', 'pause', 'result', 'hub'].includes(name);
     for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
     // 버튼 대신 제목에 포커스: 눌린 채 넘어온 Enter(P2 발사키) 반복이 버튼을 누르지 않게 한다.
     screens[name]?.querySelector('[tabindex="-1"]').focus();
@@ -260,6 +264,8 @@ export function createScreens(handlers) {
   $('#setup-btn').addEventListener('click', handlers.onVersus);
   $('#single-btn').addEventListener('click', handlers.onSingle);
   $('#training-btn').addEventListener('click', handlers.onTraining);
+  $('#zombie-btn').addEventListener('click', handlers.onZombie);
+  $('#lobby-btn').addEventListener('click', handlers.onLobby);
   $('#ranked-btn').addEventListener('click', handlers.onRanked);
   $('#ranked-start-btn').addEventListener('click', handlers.onRankedStart);
   $('#ranked-back-btn').addEventListener('click', handlers.onMenu);
@@ -295,8 +301,16 @@ export function createScreens(handlers) {
   for (const btn of document.querySelectorAll('.mute-toggle')) btn.addEventListener('click', handlers.onToggleMute);
   $('#motion-toggle').addEventListener('click', handlers.onToggleMotion);
 
+  const hubPanels = createHubPanels({ show, slotItem, handlers: handlers.hub });
+  const openZombie = createZombieSetup({ show, slotItem, onStart: handlers.onStart });
+  /** 자유 대전에서 싸울 맵(2인 대결과 함께 쓴다) */
+  const mapButtons = (box, map) => box.replaceChildren(...Object.values(MAPS).map((m) => choiceButton([el('span', '', m.name), el('small', '', m.info)], m.id === map, () => handlers.onMap(m.id))));
+
   return {
     show,
+    hub: hubPanels,
+    openWorkshop: workshop.open,
+    showZombie: openZombie,
     setLoading() {
       $('#load-status').hidden = false;
       $('#load-status').textContent = '에셋을 불러오는 중…';
@@ -310,6 +324,8 @@ export function createScreens(handlers) {
       $('#load-status').hidden = true;
       $('#setup-btn').disabled = false;
       $('#ranked-btn').disabled = false;
+      $('#zombie-btn').disabled = false;
+      $('#lobby-btn').disabled = false;
       $('#single-btn').disabled = false;
       $('#training-btn').disabled = false;
     },
@@ -397,17 +413,7 @@ export function createScreens(handlers) {
     },
     /** 2인 대결: 경기장과 자리마다 캐릭터(5명 중 자유)·주무기를 고른다. 고를 때마다 handlers.onPick(slotId, key, value) */
     showReady(slots, loadout, map = 'wide') {
-      $('#map-choices').replaceChildren(...Object.values(MAPS).map((m) => {
-        const btn = el('button', 'choice');
-        btn.type = 'button';
-        btn.setAttribute('aria-pressed', String(m.id === map));
-        btn.append(el('span', '', m.name), el('small', '', m.info));
-        btn.addEventListener('click', () => {
-          for (const b of btn.parentElement.children) b.setAttribute('aria-pressed', String(b === btn));
-          handlers.onMap(m.id);
-        });
-        return btn;
-      }));
+      mapButtons($('#map-choices'), map);
       $('#slot-list').replaceChildren(...slots.map((s) => slotItem(s, loadout, handlers.onPick)));
       $('#narrow-warning').hidden = window.innerWidth / slots.length >= MIN_PANEL_WIDTH;
       show('ready');
@@ -416,7 +422,8 @@ export function createScreens(handlers) {
      * 싱글 플레이 설정: 플레이어(P1) 캐릭터·주무기와 AI 설정(자유 대전) 또는 웨이브별 요원 밸런스(스토리 모드).
      * coopLoadout은 스토리 모드 2인 협동 P2의 선택({ P2 }). 2인 협동을 고르면 P2 칸이 보인다.
      */
-    showSingle(slot, loadout, single, story, coopLoadout) {
+    showSingle(slot, loadout, single, story, coopLoadout, map = 'wide') {
+      mapButtons($('#free-maps'), map);
       const partner = slotItem(COOP_SLOT, coopLoadout, handlers.onCoopPick, `P2 · 2인 협동 · ${TEAM_NAME[COOP_SLOT.team]}`, { sky: true });
       partner.id = 'single-p2';
       $('#single-player').replaceChildren(slotItem(slot, loadout, handlers.onPick, `플레이어 · ${TEAM_NAME[slot.team]}`, { sky: true }), partner);
@@ -437,18 +444,18 @@ export function createScreens(handlers) {
       $('#result-victory').hidden = !champ;
       if (champ) {
         const img = el('img', 'victory-pose');
-        img.src = CHARACTERS.find((c) => c.id === champ.characterId)?.image ?? `assets/characters/${champ.characterId}.png`;
+        img.src = portraitOf(champ.characterId);
         img.alt = `${champ.name} 승리 포즈`;
         const card = el('div', `victory-card team-${champ.team}`);
         card.append(el('span', 'victory-confetti', '🎉'), img, el('b', '', `WINNER · ${champ.id} ${champ.name}`), el('span', 'victory-confetti right', '🏆'));
         $('#result-victory').replaceChildren(card);
       }
       // 스토리 모드는 경기장에서 치운 요원까지 나온 요원 전원을 보여 준다
-      const players = story ? [...match.players.filter((p) => p.team === 'earth'), ...story.roster] : match.players;
+      const players = story ? [...match.players.filter((p) => p.team === 'earth'), ...story.roster] : match.players.filter((p) => !p.zombie);
       const time = match.tick * TICK;
-      $('#result-time').textContent = `경기 시간 ${formatTime(time)}` + (story?.endless ? ' · 스토리 연속 플레이 모드' : story ? ` · 스토리 모드 ${waveLabel(story.wave)}` : '');
+      $('#result-time').textContent = `경기 시간 ${formatTime(time)}` + (match.zombie ? ` · 좀비 모드 ${match.zombie.wave}웨이브 · 좀비 ${match.zombie.kills}마리 처치` : story?.endless ? ' · 스토리 연속 플레이 모드' : story ? ` · 스토리 모드 ${waveLabel(story.wave)}` : '');
       const winnerPlayer = players.find((p) => p.team === winner);
-      $('#result-title').textContent = winner === 'draw' ? '무승부'
+      $('#result-title').textContent = match.zombie ? zombieSummary(match) : winner === 'draw' ? '무승부'
         : match.ranked ? `${winner === 'earth' ? '우리 팀 승리!' : '우리 팀 패배…'} ${rankedSummary(match)}`
         : story?.endless ? `연속 플레이 끝! ${story.endless.cleared}웨이브 돌파 · 레벨 +${story.endless.cleared} · 코인 +${story.endless.rewards}`
         : story ? (winner === 'earth' ? `스토리 클리어! ${DEATHSTAR_NAME}을 격추했다!` : `${waveLabel(story.wave)}에서 패배…`)
@@ -463,7 +470,7 @@ export function createScreens(handlers) {
         const outcome = winner === 'draw' ? '무승부' : winner === p.team ? '승리' : '패배';
         const head = el('div', 'result-head');
         const img = el('img');
-        img.src = CHARACTERS.find((c) => c.id === p.characterId)?.image ?? `assets/characters/${p.characterId}.png`;
+        img.src = portraitOf(p.characterId);
         img.alt = '';
         const who = el('div');
         who.append(el('b', '', `${p.id} ${p.name}`), el('small', '', `${TEAM_NAME[p.team]} · ${WEAPONS[p.primary].name}`));

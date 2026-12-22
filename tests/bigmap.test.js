@@ -1,4 +1,5 @@
 // 거대한 경기장(모든 스테이지 넓이 10배)·꾹 누르는 점프·위아래 시선·구조물 관통 금지·탄속 3배·이동 속도(원래의 4/1.5배)
+import { ARENAS } from '../src/game/arenas.js';
 import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,6 +99,7 @@ test('모든 스테이지 넓이 15배(5배의 3배): 2인 대결(넓은 옥상�
 
 test('거대한 고지대·건축물·점프 패드·고저차가 스테이지마다(점대칭, 늘 같은 배치)', () => {
   for (const id of MAP_IDS) {
+    if (id in ARENAS) continue; // 손으로 꾸민 맵은 arenas.test.js에서
     const e = buildExtras(id);
     assert.equal(buildExtras(id), e, '같은 배치');
     if (id === 'sky') { assert.ok(e.covers.length > 0 && e.highs.length === 0, '하늘은 방공 기구만'); continue; }
@@ -132,6 +134,7 @@ test('탄은 어떤 구조물도 뚫지 못한다: 건물 벽·다리 상판·�
   assert.ok(ev.some((e) => e.type === 'block' && Math.abs(e.x - -100) < 10), '벽에서 막힘');
   // 건물보다 높은 곳(지붕 위)에서는 넘어간다
   P1.z = 600; P2.z = 600;
+  inputs.P1.firePress = true; // 권총은 쏠 때마다 다시 누른다
   P1.vz = P2.vz = 0;
   match.highs = [wall, { id: 'a', x: -400, y: 0, w: 120, h: 120, height: 600 }, { id: 'b', x: 400, y: 0, w: 120, h: 120, height: 600 }];
   for (let i = 0; i < 60; i++) step(match, inputs);

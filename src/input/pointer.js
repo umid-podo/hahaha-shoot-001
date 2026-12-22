@@ -85,7 +85,7 @@ function actionButton(className, onPress) {
  * sideOf(p)는 패널을 놓을 쪽('earth' 왼쪽·'isb' 오른쪽). 기본은 팀 쪽이고, 스토리 모드 2인 협동의 P2는 지구방위팀이어도 오른쪽.
  * wide(스토리 모드 1인): 패널 하나가 화면 너비를 다 쓰고, 이동키는 왼쪽 끝·발사키는 오른쪽 끝, 무기·아이템 버튼은 발사키 바로 옆.
  */
-export function createControls(groups, players, inputs, sideOf = (p) => p.team, { wide = false } = {}) {
+export function createControls(groups, players, inputs, sideOf = (p) => p.team, { wide = false, hub = null } = {}) {
   const cancels = [];
   const buttons = {};
   for (const side of ['earth', 'isb']) {
@@ -120,11 +120,11 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       const item = actionButton('item-btn', () => { frame.item = true; frame.touchItem = true; });
       // 강습 건쉽 게틀링: 누르고 있는 동안 연사(손을 떼면 멈춤)
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) item.addEventListener(type, () => { frame.touchItem = false; });
-      item.innerHTML = '<small>아이템</small><span></span>';
-      item.setAttribute('aria-label', `${p.id} 수류탄 던지기`);
+      item.innerHTML = `<small>${hub ? 'Q' : '아이템'}</small><span></span>`;
+      item.setAttribute('aria-label', `${p.id} ${hub ? '상호작용' : '수류탄 던지기'}`);
       // 전용 무기 캐릭터는 주무기 하나뿐이고 아이템도 없다
       for (const b of seconds) b.disabled = p.primaryOnly;
-      item.disabled = p.primaryOnly || p.noItem;
+      item.disabled = !hub && (p.primaryOnly || p.noItem);
       const jump = actionButton('jump-btn', () => { frame.jump = true; frame.touchJump = true; });
       // 꾹 누르고 있는 동안 더 높이 뛴다(손을 떼면 그만 모은다)
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) jump.addEventListener(type, () => { frame.touchJump = false; });
@@ -135,9 +135,15 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       // 강습 건쉽: 회피 버튼을 누르고 있는 동안 고도를 내린다(점프 버튼은 올림)
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) evade.addEventListener(type, () => { frame.touchDescend = false; });
       evade.innerHTML = p.flier ? '<small>내려가기</small><span>▼</span>' : '<small>슬라이딩</small><span></span>';
-      evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 공중에서도, 2번 연속)`);
+      evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 땅에서만)`);
       evade.disabled = false;
-      actions.append(primary, ...seconds, item, jump, evade);
+      // 조준: 누르고 있는 동안 줌인(카타나 반사·총칼 돌진·얼음광선은 누르는 순간)
+      const ads = actionButton('ads-btn', () => { frame.touchAds = true; });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) ads.addEventListener(type, () => { frame.touchAds = false; });
+      ads.innerHTML = hub === 'city' ? '<small>차 부르기</small><span>🚗</span>' : '<small>조준</small><span>⊕</span>';
+      ads.setAttribute('aria-label', `${p.id} 조준(줌인)`);
+      actions.append(primary, ...seconds, item, ads, jump, evade);
+      if (hub === 'city') { primary.innerHTML = '<small>가방</small><span>다음 칸</span>'; for (const b of seconds) b.remove(); primary.addEventListener('pointerdown', () => { frame.select = null; frame.swap = true; }); }
       buttons[p.id] = { primary, secondary, seconds, item, jump, evade, slot: null, itemText: null, evadeText: null, secondTexts: [] };
 
       const middle = document.createElement('div');
@@ -166,6 +172,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           const r = lookFromDrag(dx, dy, radius);
           frame.touchTurn = r.turn;
           frame.touchLook = r.look;
+          if (r.armed && !frame.aiming) frame.firePress = true;
           frame.aiming = r.armed;
           placeKnob(knob, dx, dy, radius);
         },
@@ -180,6 +187,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       for (const p of list) {
         const b = buttons[p.id];
         if (!b) continue;
+        if (hub) { b.item.lastChild.textContent = '사용'; b.item.disabled = false; if (hub === 'city') continue; }
         if (b.slot !== p.slot) {
           b.slot = p.slot;
           b.primary.setAttribute('aria-pressed', String(p.slot === 'primary'));
@@ -200,7 +208,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           const btn = b.seconds[i];
           if (!btn) return;
           const w = WEAPONS[id];
-          const left = w?.ownCooldown ? p.cooldowns[id] ?? 0 : 0;
+          const left = w?.ownCooldown && w.interval >= 1 ? p.cooldowns[id] ?? 0 : 0;
           const text = p.primaryOnly ? '없음' : w?.boost && p.boost > 0 ? `${w.name} ON`
             : w?.shield && p.shield ? `방패 ${Math.ceil(p.shield.hp)}` : left > 0 ? `${Math.ceil(left)}초` : w?.name ?? '';
           if (b.secondTexts[i] !== text) {
@@ -221,6 +229,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           b.evade.classList.toggle('cooling', !p.flier && !p.plane && charges <= 0);
         }
         b.evade.disabled = false; // 공중전 라이트닝은 회피 버튼으로 고도를 내린다
+        if (hub) continue;
         b.item.disabled = !!(p.primaryOnly || p.noItem);
         const ready = p.alive && (p.grenadeCooldown <= 0 || !!WEAPONS[p.item]?.hold); // 연사 아이템(게틀링)은 늘 이름으로
         const text = p.primaryOnly ? '없음' : ready ? WEAPONS[p.item ?? 'grenade'].name : `${Math.ceil(p.grenadeCooldown)}초`;
