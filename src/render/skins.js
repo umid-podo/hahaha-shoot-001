@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { mat } from './models.js';
 import { fuse } from './assets3d.js';
 import { surface, tiledBox, tiledFloor } from './surfaces.js';
+import { makeVehicle } from './vehicles.js';
 
 /**
  * 손으로 꾸민 경기장(game/arenas.js)의 고지대·엄폐물 모양. 고지대의 skin, 엄폐물의 kind로 고른다.
@@ -27,6 +28,7 @@ const LOOKS = {
   mud: { side: 'mud', top: 'mud', topTint: '#D8CDB8', ramp: '#5B4A37' },
   ruin: { side: 'ruin', top: 'concrete', topTint: '#9C9286', rail: '#6E655A', ramp: '#7E7466' },
   bunker: { side: 'concrete', tint: '#A9A48F', top: 'concrete', topTint: '#A9A48F', rail: '#6E6A5C', ramp: '#8A8574' },
+  concrete: { side: 'concrete', top: 'concrete' },
   hull: { side: 'concrete', tint: '#B5382E', top: 'deck', topTint: '#6F8C7C' },
   cabin: { side: 'siding', top: 'deck' },
   funnel: { side: 'siding', tint: '#F0B13A', top: 'deck' },
@@ -237,6 +239,12 @@ const SPECIAL = {
     out.add(at(box(g.w, 46, g.h * 0.62, hull), 0, 54, 0), at(box(g.w * 0.8, 30, g.h * 0.8, burnt), 0, H - 20, 0));
     for (const s of [-1, 1]) { out.add(at(box(g.w * 0.96, 44, g.h * 0.18, burnt), 0, 24, s * g.h * 0.4)); for (let i = 0; i < 5; i++) out.add(at(cyl(20, 20, g.h * 0.2, rust, 12), -g.w * 0.38 + i * g.w * 0.19, 22, s * g.h * 0.41, { rx: Math.PI / 2 })); }
     out.add(at(cyl(46, 58, 40, hull, 10), -18, H + 6, 6, { rz: 0.16 }), at(cyl(7, 9, 170, burnt, 8), 88, H - 6, 14, { rz: Math.PI / 2 + 0.22 }), at(box(50, 6, 40, rust), -70, H + 3, -34, { rx: 0.5 }));
+    return true;
+  },
+  car(g, out) { // 버려진 자동차(고속도로)
+    const c = makeVehicle(g.car, g.color, { wreck: true });
+    c.rotation.y = g.turn ? Math.PI / 2 : 0;
+    out.add(c);
     return true;
   },
   dome(g, out) {

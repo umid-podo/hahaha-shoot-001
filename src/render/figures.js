@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { CitizenFigure, isCitizen } from './citizens.js';
 import { characterModel, prefab, solidMaterial } from './assets3d.js';
 
 /**
@@ -282,4 +283,4 @@ export class DroneFigure {
   get top() { return this.root.position.y + 135 * this.root.scale.y; }
 }
 
-export const makeFigure = (id, scene) => (id === 'r10' ? new DroneFigure(id, scene) : new Figure(id, scene));
+export const makeFigure = (id, scene) => (isCitizen(id) ? new CitizenFigure(id, scene) : id === 'r10' ? new DroneFigure(id, scene) : new Figure(id, scene));

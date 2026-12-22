@@ -2,6 +2,7 @@ import {
   ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, MIN_X, MAX_X, SPRITE_SIZE, TEAM_COLOR, TEAM_NAME,
   MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, RANKED, SCOPE_ZOOM,
 } from '../game/config.js';
+import { drawZombieHud, drawHubHud } from './modehud.js';
 import {
   WAVES, ELEVATOR, CRACK_TIME, ROOF_STAIRS, CORRIDOR_STAIRS, currentWave, stageProgress, waveLabel, endlessLabel, ENDLESS,
   DRIVE_ROAD, DRIVE_Y, DRIVE_CAR,
@@ -3162,6 +3163,14 @@ export function createRenderer(canvas, wrap, assets) {
   /** 이름표: 이름·체력바(멀수록 작게). 보스는 붉게 */
   function drawTag(t) {
     const p = t.player;
+    if (p.zombie) { // 좀비는 가까울 때 체력 막대만
+      if (t.dist > 1500 || p.hp >= p.maxHp) return;
+      const k = Math.min(1, 500 / Math.max(160, t.dist)) * Math.min(uiScale, 1.3);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(t.x - 32 * k, t.y - 8 * k, 64 * k, 9 * k);
+      ctx.fillStyle = '#7ED957'; ctx.fillRect(t.x - 30 * k, t.y - 6 * k, 60 * k * (p.hp / p.maxHp), 5 * k);
+      return;
+    }
+    if (p.npc) { drawNpcTag(p, t); return; }
     const s = Math.min(1.4, Math.max(0.55, Math.min(1, 700 / Math.max(200, t.dist))) * Math.min(uiScale, 1.4));
     ctx.save();
     ctx.translate(t.x, t.y);
@@ -3180,6 +3189,27 @@ export function createRenderer(canvas, wrap, assets) {
     if (p.alive) drawHpBar(ctx, -HP_BAR.w / 2, -8, HP_BAR.w, HP_BAR.h, p.hp, p.maxHp);
     ctx.restore();
     ctx.globalAlpha = 1;
+  }
+
+  /** 도시·로비의 AI 플레이어: 가까이 가면 이름, 대결을 신청했으면 느낌표 */
+  function drawNpcTag(p, t) {
+    if (t.dist > 1100) return;
+    const k = Math.min(1, 520 / Math.max(260, t.dist)) * Math.min(uiScale, 1.3);
+    ctx.save();
+    ctx.translate(t.x, t.y); ctx.scale(k, k);
+    ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(p.name).width + 18;
+    ctx.fillStyle = p.wantsDuel ? '#D9443A' : 'rgba(16,22,34,0.72)';
+    ctx.beginPath(); ctx.roundRect(-w / 2, -24, w, 22, 11); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.fillText(p.name, 0, -12.5);
+    if (p.say) {
+      ctx.font = 'bold 17px system-ui, sans-serif';
+      const sw = ctx.measureText(p.say).width + 26;
+      ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.beginPath(); ctx.roundRect(-sw / 2, -64, sw, 32, 14); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-7, -33); ctx.lineTo(7, -33); ctx.lineTo(0, -25); ctx.fill();
+      ctx.fillStyle = '#1B2230'; ctx.fillText(p.say, 0, -47);
+    }
+    ctx.restore();
   }
 
   /** 화면 테두리 붉은 빛(안쪽으로 번지는 빛 띠). k: 0~1 세기 */
@@ -3397,6 +3427,8 @@ export function createRenderer(canvas, wrap, assets) {
     drawBlind(p, rect);
     drawNoteHud(p, rect);
     if (match.ranked) drawRankedHud(match, p, rect);
+    if (match.zombie) drawZombieHud(ctx, match, p, rect);
+    if (match.hub) drawHubHud(ctx, match, p, rect);
     ctx.restore();
   }
 
@@ -3677,7 +3709,7 @@ export function createRenderer(canvas, wrap, assets) {
       if (cut.kind === 'drive' && !cut.switched) drawDriveHud(cut);
       drawLetterbox(cut);
     } else {
-      if (views.length === 1) {
+      if (views.length === 1 && !match.zombie && !match.hub) {
         scaled(ARENA_WIDTH - 20, 20, Math.min(uiScale, 1.3), () => {
           drawTeamBox('isb', match.players, ARENA_WIDTH - 20 - TEAM_BOX.w, 20);
           drawTeamBox('earth', match.players, ARENA_WIDTH - 20 - TEAM_BOX.w, 20 + 52 + match.players.filter((p) => p.team === 'isb').length * 30);

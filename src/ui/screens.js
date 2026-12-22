@@ -36,7 +36,7 @@ function formatTime(seconds) {
 const OTHER_SOURCES = { jet: '전투기', turret: '포탑', tank: '탱크', ship: '배' };
 const sourceName = (players, id) => OTHER_SOURCES[id] ?? players.find((p) => p.id === id)?.name ?? id;
 /** 쓰러뜨린 무기 이름. 전투기·포탑은 무기표에 없다. */
-const killWeaponName = (killedBy) => WEAPONS[killedBy.weapon]?.name ?? (killedBy.weapon === 'turret' || killedBy.weapon === 'tank' ? '포탄' : killedBy.weapon === 'ship' ? '대포' : '미사일');
+const killWeaponName = (killedBy) => WEAPONS[killedBy.weapon]?.name ?? (killedBy.weapon === 'turret' || killedBy.weapon === 'tank' ? '포탄' : killedBy.weapon === 'ship' ? '대포' : killedBy.weapon === 'zombie' ? '할퀴기' : '미사일');
 
 /** 한 플레이어의 무기별 통계 합계 */
 function totals(stats) {

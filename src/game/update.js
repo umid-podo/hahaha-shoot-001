@@ -15,6 +15,8 @@ import { updateRanked, rankedDamage, rankedDown, tankShield } from './ranked.js'
 import {
   updateStory, holdsResult, startsCutscene, startCutscene, updateCutscene, updateKillcam, startKillcam,
 } from './story.js';
+import { updateZombies, stepZombie, zombieOver } from './zombie.js';
+import { updateHub } from './hub.js';
 import { needsGunKata, startGunKata, updateGunKata, kataOn } from './gunkata.js';
 
 const OUT_MARGIN = 40;
@@ -434,6 +436,7 @@ function damage(match, victim, amount, shot, events, from = null, head = false) 
   const dealt = Math.min(victim.hp, amount);
   victim.hp = Math.max(0, victim.hp - amount);
   victim.hurt = HURT_TIME;
+  victim.meter?.hits.push({ t: match.tick * TICK, amount, weapon: shot.weapon, head, from: from ? Math.atan2(victim.y - from.y, victim.x - from.x) : 0 });
   events.push({ type: 'hit', x: victim.x, y: victim.y, team: shot.team, damage: amount, victimId: victim.id, ownerId: shot.ownerId, weapon: shot.weapon, ...(head ? { headshot: true } : {}) });
   if (match.ranked) rankedDamage(match, attacker, victim, dealt, events);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
@@ -1446,6 +1449,8 @@ export function step(match, inputs, dt = TICK) {
     updateRanked(match, dt, events);
     if (match.phase !== 'playing') return events;
   }
+  if (match.zombie) updateZombies(match, dt, events);
+  if (match.hub) updateHub(match, inputs, dt, events);
 
   for (const p of match.players) {
     p.previousX = p.x;
@@ -1453,6 +1458,11 @@ export function step(match, inputs, dt = TICK) {
     p.hurt = Math.max(0, p.hurt - dt);
     if (!p.alive && p.flier && p.z > 0) updateFlight(match, p, 0, dt); // 격추된 건쉽은 바닥으로 떨어진다
     if (!p.alive || p.entering) continue;
+    if (p.zombie) {
+      stepZombie(match, p, dt, events, (victim, amount, z) => { if (!invulnerable(victim)) damage(match, victim, amount, { ownerId: z.id, weapon: 'zombie', team: z.team }, events, z); });
+      continue;
+    }
+    if (p.npc || p.ride || p.seated) continue; // 도시·로비의 AI 플레이어(hub.js가 움직인다)
     const input = inputs[p.id];
     updateHeal(p, dt, events);
     // 반자동 무기용: 발사 버튼을 새로 누른 순간(TRIGGER_BUFFER초 동안 기억). 조준키도 새로 누른 순간을 본다
@@ -1729,7 +1739,7 @@ export function step(match, inputs, dt = TICK) {
   // 같은 틱의 피해를 모두 반영한 뒤 쓰러짐을 판정한다.
   const downed = [];
   for (const p of match.players) {
-    if (p.alive && p.hp <= 0) {
+    if (p.alive && p.hp <= 0 && !p.dummy) {
       downed.push(p);
       p.alive = false;
       // 돌진 중에 쓰러지면 출발한 자리에 쓰러진다
@@ -1749,7 +1759,15 @@ export function step(match, inputs, dt = TICK) {
   // 팀 전원이 쓰러지면 패배. 같은 틱에 양 팀이 모두 쓰러지면 무승부.
   // 스토리 모드는 사람 주인공이 모두 쓰러지면 AI 동료가 남아 있어도 진다
   // 랭크전(탱크 쟁탈전·모함 점령전)은 쓰러져도 다시 살아나므로 전멸로 끝나지 않는다(목표로만 승패)
-  if (match.ranked?.respawn) return events;
+  if (match.ranked?.respawn || match.hub) return events;
+  if (match.zombie) {
+    match.zombie.kills += downed.filter((p) => p.zombie).length;
+    if (zombieOver(match)) {
+      match.winner = 'isb'; match.phase = 'result'; match.projectiles = [];
+      events.push({ type: 'result', winner: 'isb' });
+    }
+    return events;
+  }
   const earthUp = match.players.some((p) => p.team === 'earth' && p.alive && !(match.story && p.ai));
   const isbUp = match.players.some((p) => p.team === 'isb' && p.alive);
   // 스토리 모드는 남은 웨이브가 있으면 ISB팀이 전멸해도 끝나지 않는다(다음 웨이브는 story.js가 불러온다).

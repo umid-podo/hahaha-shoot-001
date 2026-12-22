@@ -9,6 +9,7 @@ import {
 import * as M from './models.js';
 import { prefab, fuse, hasCharacter } from './assets3d.js';
 import { makeFigure } from './figures.js';
+import { isCitizen } from './citizens.js';
 import { surface, tiledBox, tiledFloor } from './surfaces.js';
 import { SKIES, paintSky, skyEnvironment } from './sky.js';
 import { createViewmodel, makeBullet, makeArrow, sharedShotGeometries, getFlashTexture, getSmokeTexture, vmFov, makeHeldGun, poseHeldGun, hasHeldGun } from './guns.js';
@@ -17,7 +18,9 @@ import { structureHit, groundAt } from '../game/terrain.js';
 import { modStore } from '../game/mods.js';
 import { viewRects } from './views.js';
 import { STAGE_BUILDERS, STAGE_SKIES } from './stages.js';
-Object.assign(SKIES, STAGE_SKIES);
+import { buildCity, buildLobby, HUB_SKIES } from './hubstage.js';
+Object.assign(SKIES, STAGE_SKIES, HUB_SKIES);
+Object.assign(STAGE_BUILDERS, { city: buildCity, lobby: buildLobby });
 
 /**
  * 1인칭 3D 화면(three.js). 게임 상태(경기장 위에서 본 2D 좌표)를 그대로 읽어 3D로 그린다.
@@ -140,6 +143,13 @@ export function createWorld3D(canvas, wrap, assets) {
     sunDir.fromArray(look.sun.dir).normalize();
     fogColor = look.fog;
   }
+  /** 도시의 밤낮: 해(달)·하늘빛·안개 색을 지금 시각에 맞춘다 */
+  function light(k) {
+    sun.color.set(k.sun); sun.intensity = k.power; sunDir.fromArray(k.dir).normalize();
+    hemi.color.set(k.up); hemi.groundColor.set(k.down); hemi.intensity = k.hemi;
+    scene.environmentIntensity = k.env;
+    fogColor = k.fog; scene.fog?.color.set(k.fog);
+  }
   let fogColor = '#000000';
   function setFog(near, far) { scene.fog = new THREE.Fog(fogColor, near, far); }
   /** 그림자 영역을 카메라 앞쪽으로 옮긴다. 그림자가 떨리지 않게 그림자 맵 한 칸 단위로만 움직인다 */
@@ -169,7 +179,7 @@ export function createWorld3D(canvas, wrap, assets) {
     const builders = { cloud: buildCloud, field: buildField, fortress: buildFortress, arena: buildRooftop, rooftop: buildRooftop, corridor: buildCorridor, sky: buildSky, road: buildRoad, bridge: buildBridge, drive: buildDrive };
     const SKY_OF = { arena: 'rooftop', field: 'rooftop', fortress: 'rooftop' };
     setSky(SKY_OF[key] ?? key);
-    const tools = { setFog, makeRain, cloudMaterials, cityBuilding, canvasTexture, put };
+    const tools = { setFog, makeRain, cloudMaterials, cityBuilding, canvasTexture, put, light };
     env = { key, group, update: () => {}, ...(STAGE_BUILDERS[key] ?? builders[key] ?? buildRooftop)(group, match, tools) };
     fuse(group, { keep: env.moving ?? [], cell: 2400 });
   }
@@ -882,7 +892,7 @@ export function createWorld3D(canvas, wrap, assets) {
 
   /** 캐릭터 하나 놓기. pose는 figures.js의 Figure.update에 넘기는 자세 + characterId */
   function placeFigure(a, pose) {
-    if (!hasCharacter(pose.characterId) && pose.characterId !== 'r10') { hideFigure(a); return; }
+    if (!hasCharacter(pose.characterId) && pose.characterId !== 'r10' && !isCitizen(pose.characterId)) { hideFigure(a); return; }
     if (a.figure?.id !== pose.characterId) {
       a.figure?.dispose(scene);
       a.figure = makeFigure(pose.characterId, scene);
@@ -917,6 +927,7 @@ export function createWorld3D(canvas, wrap, assets) {
       if (p.drone) h += 30 + (reducedMotion ? 0 : Math.sin(time * 5 + p.x * 0.01) * 6);
       if (p.jetpack && p.alive) h += 14 + (reducedMotion ? 0 : Math.sin(time * 4 + p.x * 0.01) * 4);
       if (!aircraft) h += p.z ?? 0; // 점프·고지대 높이
+      if (p.rising > 0) h -= p.rising * 220;
       // 2인 대결 승리 포즈: 이긴 사람이 신나게 깡충깡충 뛰며 총을 하늘로 치켜든다
       const winner = match.victory?.id === p.id && p.alive;
       a.victoryRaise = winner ? Math.min(1, match.victory.t / 0.5) : 0;
@@ -992,6 +1003,8 @@ export function createWorld3D(canvas, wrap, assets) {
         alpha: e?.kind === 'walk' ? Math.min(1, 0.3 + clamp01(e.t / e.duration) * 2) : 1,
         lying: !p.alive, sliding: !!p.evade, victory: a.victoryRaise, held: a.held, kick: a.kick,
         airborne: !!p.jetpack || Math.abs(p.vz ?? 0) > 1 || ['fall', 'chute', 'rope'].includes(e?.kind),
+        // 좀비는 땅에서 일어나 할퀴고, 도시의 AI 플레이어는 앉거나 손을 흔든다
+        swipe: p.swipe > 0 ? Math.sin((p.swipe / 0.32) * Math.PI) : 0, sit: !!p.sit, wave: p.wave > 0, carry: !!p.carry,
         hurt: p.hurt > 0, shocked: stunned && (reducedMotion || Math.floor(time * 14) % 2 === 0),
       });
       if (a.held && !a.figure?.visible) a.held.visible = false;
@@ -1010,7 +1023,7 @@ export function createWorld3D(canvas, wrap, assets) {
    * 사람 플레이어의 총에는 작업실에서 붙인 개조 파츠도 보인다. 쓰러지면 숨긴다.
    */
   function placeHeld(a, p) {
-    const show = p.alive !== false && !p.drone && p.characterId !== 'r10' && hasHeldGun(p.weapon);
+    const show = p.alive !== false && !p.zombie && !p.unarmed && !p.drone && p.characterId !== 'r10' && hasHeldGun(p.weapon);
     const key = show ? `${p.weapon}|${p.ai ? '' : modStore().signature(p.weapon)}` : null;
     if (a.heldKey !== key) {
       if (a.held) { scene.remove(a.held); a.held = null; }
@@ -1065,7 +1078,7 @@ export function createWorld3D(canvas, wrap, assets) {
     if (stage !== 'sky' && !match.cutscene && !match.killcam && !match.victory && match.phase !== 'countdown') {
       for (const p of match.players) {
         // AI(요원·동료)의 조준선은 아예 만들지 않는다
-        if (p.ai || !p.alive || p.entering || p.plane || p.scripted || p.dash) continue;
+        if (p.ai || p.unarmed || !p.alive || p.entering || p.plane || p.scripted || p.dash) continue;
         if (p.flier) { placeGunshipLines(match, p, live); continue; }
         const w = WEAPONS[p.weapon];
         if (!w || w.thrown || w.dash) continue;
@@ -1693,6 +1706,7 @@ export function createWorld3D(canvas, wrap, assets) {
   function placeHighs(match) {
     const live = new Set();
     for (const g of match.highs ?? []) {
+      if (g.hidden) continue; // 보이지 않는 벽(모습은 무대가 그린다)
       // 같은 id라도 모양이 다르면(다른 맵) 새로 만든다
       const key = `${g.id}|${g.x}|${g.y}|${g.w}|${g.h}|${g.height}`;
       live.add(key);
@@ -2142,9 +2156,17 @@ export function createWorld3D(canvas, wrap, assets) {
   /** 1인칭 카메라: 플레이어 p의 눈. 쓰러졌으면 몸 위에서 내려다본다. */
   function firstPerson(cam, p, match, time, reducedMotion, dt) {
     if (p.flier) { thirdPerson(cam, p, match); return; }
+    if (p.ride) { // 자동차: 뒤쪽 위에서 따라간다(고개를 돌리면 그쪽을 본다)
+      const c = p.ride, pitch = p.pitch ?? 0, far = 700 + Math.min(260, Math.abs(c.v) * 0.09), x = c.x - Math.cos(p.aim) * far, z = c.y - Math.sin(p.aim) * far;
+      const y = Math.max(60, 300 - pitch * 420);
+      cam.position.set(x, y, z);
+      cam.lookAt(c.x + Math.cos(p.aim) * 260, 120 + pitch * 200, c.y + Math.sin(p.aim) * 260);
+      return;
+    }
     const stage = match.story?.stage;
     let h = p.plane ? PLANE_Y + 26 : EYE;
     if (stage === 'road' && !p.plane) h += CAR_ROOF;
+    if (p.sit) h -= 44; // 의자·침대에 앉음
     h += p.z ?? 0; // 점프·고지대 높이(라이트닝은 공중전 고도)
     if (p.drone || p.jetpack) h += 24;
     const moving = Math.hypot(p.x - p.previousX, p.y - (p.previousY ?? p.y)) > 0.5;
@@ -2668,7 +2690,7 @@ export function createWorld3D(canvas, wrap, assets) {
         cam.updateProjectionMatrix();
         // 내 몸(판·비행기)은 내 화면에서 숨긴다(쓰러지면 내려다보는 내 몸은 보인다)
         // 3인칭(강습 건쉽)이면 내 건쉽은 보인다
-        const own = viewer?.alive && !viewer.flier && actors.get(viewer.id);
+        const own = viewer?.alive && !viewer.flier && !viewer.ride && actors.get(viewer.id);
         const ownVisible = own ? [own.figure?.visible, own.model?.visible, own.held?.visible] : null;
         if (own) { hideFigure(own); if (own.model) own.model.visible = false; }
         // 카메라 바로 앞의 캐릭터(옆에 붙어 선 동료 등)는 화면을 가리지 않게 흐리게
@@ -2678,6 +2700,12 @@ export function createWorld3D(canvas, wrap, assets) {
           const { root, material } = a.figure;
           const d = Math.hypot(root.position.x - cam.position.x, root.position.z - cam.position.z);
           if (d > 120 || Math.abs(cam.position.y - root.position.y - 100) > 260) continue;
+          if (a.figure.kind) { // 좀비·AI 플레이어: 눈앞에 붙으면 몸속이 비치지 않게 통째로 숨긴다
+            if (d > 66) continue;
+            faded.push([a, material.opacity, material.transparent, a.held?.visible]);
+            material.transparent = true; material.opacity = 0;
+            continue;
+          }
           faded.push([a, material.opacity, material.transparent, a.held?.visible]);
           material.transparent = true;
           material.opacity *= Math.max(0.1, (d - 50) / 70);
@@ -2700,7 +2728,7 @@ export function createWorld3D(canvas, wrap, assets) {
         if (ownShield) ownShield.visible = ownShieldOn;
         for (const fx of ownFx) fx.obj.visible = true;
         // 손에 든 총(3D): 장착한 무기 모양 그대로, 쌍권총·석궁은 양손에 하나씩
-        if (viewer?.alive && !viewer.plane && !viewer.flier && !v.target && zoom < SCOPE_ZOOM - 0.6) {
+        if (viewer?.alive && !viewer.plane && !viewer.flier && !viewer.ride && !viewer.unarmed && !v.target && zoom < SCOPE_ZOOM - 0.6) {
           const smoke = viewmodel.render(renderer, viewer, pw / ph, {
             time, dt, reducedMotion, paused: match.phase === 'paused',
             moving: Math.hypot(viewer.x - viewer.previousX, viewer.y - (viewer.previousY ?? viewer.y)) > 0.5,
@@ -2715,6 +2743,7 @@ export function createWorld3D(canvas, wrap, assets) {
         if (!cut) {
           for (const p of match.players) {
             if (viewer && p.id === viewer.id) continue;
+            if (p.zombie && (!p.alive || p.rising > 0)) continue;
             if (p.entering && p.entering.t < 0) continue;
             const a = actors.get(p.id);
             if (!a || !(a.figure?.visible || a.model?.visible)) continue;
