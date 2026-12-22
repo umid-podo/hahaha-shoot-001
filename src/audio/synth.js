@@ -817,6 +817,7 @@ export function playEvents(events) {
     if (e.type === 'drink') [420, 360, 440, 380].forEach((f, i) => tone(f, 0.06, 'sine', i * 0.13)); // 꿀꺽꿀꺽
     if (e.type === 'click') tone(1200, 0.03, 'square');
     if (e.type === 'sleep') [523, 440, 349, 262, 523, 659, 784].forEach((f, i) => tone(f, 0.18, 'sine', i * 0.16));
+    if (e.type === 'lift') { tone(880, 0.16, 'sine', 0); tone(660, 0.3, 'sine', 0.16); }
     if (e.type === 'car-door') { gunshot({ filter: 420, q: 0.7, decay: 0.12, thump: 110, volume: 0.9 }); tone(160, 0.05, 'square', 0.04); }
     if (e.type === 'car-call') { [880, 880].forEach((f, i) => tone(f, 0.06, 'square', i * 0.12)); slide(120, 320, 0.5, 'sawtooth', 0.35); }
     if (e.type === 'car-home') slide(700, 1900, 0.35, 'sine', 0.4);

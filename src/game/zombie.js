@@ -14,7 +14,7 @@ import { VEHICLES, CAR_COLORS } from './vehicles.js';
 export const ZOMBIE = {
   hp: 50, perWave: 3, crowd: 26, // crowd: 한꺼번에 서 있는 좀비 수(나머지는 쓰러지는 만큼 들어온다)
   radius: 30, reach: 118, rise: 170, damage: 14, swing: 0.32, rest: 0.95, // 할퀴기: 닿는 거리·높이 차, 피해, 휘두르는 시간, 다음까지
-  speed: [330, 520], faster: 12, topSpeed: 760, // 걷는 속도(무작위)와 웨이브마다 빨라지는 정도
+  speed: [280, 440], faster: 10, topSpeed: 645, // 걷는 속도(무작위)와 웨이브마다 빨라지는 정도
   breather: 5, corpse: 2.2, spawnGap: 0.32,
 };
 export const MAX_PARTY = 4;

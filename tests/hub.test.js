@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHub, hubSave, hourOf, isNight, answerDuel, refit, DAY, HUB } from '../src/game/hub.js';
-import { lobbyPlan, ARMORIES, RACK_WEAPONS, POSTERS } from '../src/game/lobby.js';
-import { cityPlan } from '../src/game/city.js';
+import { createHub, hubSave, heldItem, hourOf, isNight, answerDuel, refit, DAY, HUB } from '../src/game/hub.js';
+import { lobbyPlan, ARMORIES, ARMORY_SLOTS, RACK_WEAPONS, RACKS, ALL_WEAPONS, POSTERS } from '../src/game/lobby.js';
+import { cityPlan, onRoad, SHORE, COLS, ROWS } from '../src/game/city.js';
 import { createInputs } from '../src/game/state.js';
 import { step } from '../src/game/update.js';
-import { TICK, WEAPONS } from '../src/game/config.js';
+import { TICK, WEAPONS, PRIMARY_IDS, SECONDARY_IDS } from '../src/game/config.js';
 
 const start = (kind, opts) => { const m = createHub(kind, [{}], { seed: 4, duels: false, ...opts }); return { m, me: m.players[0], inputs: createInputs(m.players) }; };
 const run = (g, seconds, each = () => {}) => { const out = []; for (let i = 0; i < Math.round(seconds / TICK); i++) { each(g); out.push(...step(g.m, g.inputs, TICK)); } return out; };
@@ -19,6 +19,12 @@ test('로비에는 무기고 네 개, 벽에 걸린 무기 열 가지, 모드마
   assert.ok(RACK_WEAPONS.every((id) => WEAPONS[id]));
   assert.deepEqual(p.signs.map((s) => s.poster).sort(), POSTERS.map((q) => q.mode).sort());
   for (const kind of ['statue', 'door', 'workshop', 'menu']) assert.ok(p.spots.some((s) => s.kind === kind));
+});
+
+test('무기고 네 벽을 합치면 게임의 모든 무기가 걸려 있고, 보관함에도 모두 전시할 수 있다', () => {
+  assert.deepEqual([...new Set(RACKS.flat())].sort(), [...new Set([...PRIMARY_IDS, ...SECONDARY_IDS])].sort());
+  assert.ok(RACKS.every((r) => r.length === 10 && new Set(r).size === 10));
+  assert.ok(ARMORY_SLOTS * ARMORIES.length >= ALL_WEAPONS.length);
 });
 
 test('샌드백은 한 발 피해와 초당 피해를 잰다', () => {
@@ -53,38 +59,75 @@ test('도시의 하루는 10분이고 밤과 낮이 있다', () => {
   assert.ok(g.m.hub.clock < 1);
 });
 
-test('도시에는 집·쇼핑몰·소방서·경찰서·공항·호텔이 있고, 로비는 가장자리 구역에 있다', () => {
+test('도시는 300칸(예전 30칸의 10배)이고 집·쇼핑몰·항구·수목원·대형 카페·학교·대형 빌딩이 있으며 로비는 외곽에 있다', () => {
   const p = cityPlan();
-  for (const id of ['home', 'mall', 'fire', 'police', 'airport', 'hotel', 'lobby']) assert.ok(p.landmarks[id], id);
+  assert.equal(COLS * ROWS, 300);
+  assert.equal(p.lots.reduce((n, l) => n + l.span, 0), 300);
+  for (const id of ['home', 'mall', 'fire', 'police', 'airport', 'hotel', 'hospital', 'lobby', 'harbor', 'arboretum', 'grandcafe', 'school', 'skytower']) assert.ok(p.landmarks[id], id);
   assert.equal(p.spots.filter((s) => s.kind === 'bed').length, 4);
-  assert.ok(p.pool && p.carHome && p.props.some((q) => q.kind === 'tv' && q.home));
-  assert.ok(p.landmarks.lobby.x < 5000 && p.landmarks.lobby.y > 15000);
-  assert.ok(p.signs.some((s) => s.poster));
+  assert.ok(p.pool && p.carHome && p.tv && p.runway);
+  assert.ok(p.landmarks.lobby.x < 5000, '서쪽 끝');
+  assert.ok(p.landmarks.harbor.y > SHORE, '바닷가');
+  assert.equal(new Set(p.spots.map((s) => s.id)).size, p.spots.length, '자리 번호는 겹치지 않는다');
 });
 
-test('도시에서는 총을 쏠 수 없고, 가져간 음식은 다시 생기며 먹으면 배고픔이 찬다', () => {
+test('도시에서는 점프할 수 없고, 로비에서는 할 수 있다', () => {
+  for (const [kind, jumps] of [['city', false], ['lobby', true]]) {
+    const g = start(kind); let top = 0;
+    run(g, 1, () => { g.inputs.P1.jump = g.inputs.P1.jumpHeld = g.inputs.P1.touchJump = true; top = Math.max(top, g.me.z ?? 0); });
+    assert.equal(top > 50, jumps, `${kind} ${top}`);
+  }
+});
+
+test('대형 빌딩 엘리베이터로 옥상 전망대까지 올라가고, 여객선 갑판에는 걸어서 오른다', () => {
+  const g = start('city'), lift = (to) => { const s = g.m.hub.plan.spots.find((q) => q.kind === 'lift' && q.label.endsWith(to)); put(g, s.x, s.y + 40, -Math.PI / 2, s.z); run(g, 0.05); g.inputs.P1.item = true; run(g, 0.3); };
+  lift('하늘 사무실'); assert.equal(g.me.z, 2600);
+  lift('옥상 전망대'); assert.equal(g.me.z, 5400);
+  const h = g.m.hub.plan.landmarks.harbor;
+  const ramp = g.m.hub.plan.highs.find((q) => q.ramp && q.height === 150 && Math.abs(q.x - h.x) < 2500);
+  put(g, ramp.x + 190, ramp.y, Math.PI);
+  run(g, 0.5, () => { g.inputs.P1.moveAxis = -1; });
+  assert.equal(g.me.z, 150);
+});
+
+test('도시에서는 총을 쏠 수 없고, 발사 키를 한 번 누르면 물건을 들고 한 번 더 누르면 먹는다. 가져간 물건은 다시 생긴다', () => {
   const g = start('city'), s = g.m.hub.plan.spots.find((q) => q.kind === 'item' && q.item === 'burger');
   g.me.needs.hunger = 30;
-  put(g, s.x + 80, s.y, Math.PI, Math.max(0, s.z - 112));
-  run(g, 0.1);
-  // 놓인 자리에 따라 옆 물건이 더 가까울 수 있어 바로 그 물건을 겨눈다
+  // 놓인 자리에 따라 옆 물건이 더 가까울 수 있어 바로 그 물건만 남긴다
   g.m.hub.plan.spots.filter((q) => q.kind === 'item' && q !== s && Math.hypot(q.x - s.x, q.y - s.y) < 400).forEach((q) => g.m.hub.taken.set(q.id, 99));
   put(g, s.x + 80, s.y, Math.PI, Math.max(0, s.z - 112));
-  g.inputs.P1.item = true;
-  const events = run(g, 0.05);
-  assert.ok(events.some((e) => e.type === 'take' && e.item === 'burger'), JSON.stringify(g.m.hub.near.P1));
-  assert.ok(g.m.hub.taken.has(s.id));
-  g.inputs.P1.aiming = g.inputs.P1.firePress = true;
-  const shot = run(g, 0.3);
-  assert.ok(shot.some((e) => e.type === 'eat') && !shot.some((e) => e.type === 'fire'));
-  assert.ok(g.me.needs.hunger > 60);
+  run(g, 0.1);
+  const press = () => { g.inputs.P1.aiming = g.inputs.P1.firePress = true; const out = run(g, 0.1); g.inputs.P1.aiming = false; out.push(...run(g, 0.1)); return out; };
+  const first = press();
+  assert.ok(first.some((e) => e.type === 'take' && e.item === 'burger') && !first.some((e) => e.type === 'eat'), JSON.stringify(g.m.hub.near.P1));
+  assert.equal(heldItem(g.me), 'burger');
+  assert.ok(g.m.hub.taken.has(s.id) && g.me.needs.hunger < 31);
+  const second = press();
+  assert.ok(second.some((e) => e.type === 'eat') && ![...first, ...second].some((e) => e.type === 'fire'));
+  assert.equal(heldItem(g.me), null);
+  assert.ok(g.me.needs.hunger > 60 && !g.me.bag.length);
+  // 상호작용 키로 가방에 넣어 둔 것도 발사 키로 들고 먹는다
+  g.me.bag = ['water']; g.m.hub.taken.set(s.id, 99); run(g, 0.05);
+  press(); assert.equal(heldItem(g.me), 'water');
+  assert.ok(press().some((e) => e.type === 'drink'));
+  g.m.hub.taken.set(s.id, HUB.respawn);
   run(g, HUB.respawn + 0.5);
   assert.ok(!g.m.hub.taken.has(s.id));
 });
 
+test('차와 주민은 사람을 따라 가까운 구역으로 옮겨 오고, 건물 안에는 점원이 선다', () => {
+  const g = start('city'), hub = g.m.hub, near = (list, r) => list.filter((q) => Math.hypot(q.x - g.me.x, q.y - g.me.y) < r).length;
+  for (const id of ['harbor', 'airport', 'mall']) {
+    const m = hub.plan.landmarks[id]; put(g, m.x, m.y, 0); run(g, 1);
+    assert.ok(near(hub.cars, HUB.carSight) > 20, `${id} 차 ${near(hub.cars, HUB.carSight)}`);
+    assert.ok(near(hub.npcs.filter((q) => q.loop), HUB.walkSight) > 30, `${id} 주민`);
+    assert.ok(hub.npcs.some((q) => q.post && !q.off), `${id} 점원`);
+  }
+});
+
 test('차는 도로에서 부르고, 최대 네 명이 타며, 내리면 1초 뒤 집으로 돌아간다', () => {
   const g = start('city'), car = g.m.hub.car, home = { ...g.m.hub.plan.carHome };
-  put(g, 4100, 3000, Math.PI / 2); g.inputs.P1.keyAds = true; g.inputs.P1.ads = true;
+  const road = [4100, 3000]; assert.ok(onRoad(...road)); put(g, ...road, Math.PI / 2); g.inputs.P1.keyAds = true; g.inputs.P1.ads = true;
   assert.ok(run(g, 0.05).some((e) => e.type === 'car-call'));
   g.inputs.P1.keyAds = g.inputs.P1.ads = false;
   g.inputs.P1.item = true; run(g, 0.05);

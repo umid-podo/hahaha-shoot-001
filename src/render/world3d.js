@@ -7,7 +7,9 @@ import {
   ELEVATOR, CEILING_X, ROOF_STAIRS, CORRIDOR_STAIRS, DRIVE_ROAD, DRIVE_Y, CARRIER_Y,
 } from '../game/story.js';
 import * as M from './models.js';
-import { prefab, fuse, hasCharacter } from './assets3d.js';
+import { prefab, fuse, hasCharacter, SOLID } from './assets3d.js';
+import { itemGeometry } from './props.js';
+import { heldItem } from '../game/hub.js';
 import { makeFigure } from './figures.js';
 import { isCitizen } from './citizens.js';
 import { surface, tiledBox, tiledFloor } from './surfaces.js';
@@ -1023,6 +1025,11 @@ export function createWorld3D(canvas, wrap, assets) {
    * 사람 플레이어의 총에는 작업실에서 붙인 개조 파츠도 보인다. 쓰러지면 숨긴다.
    */
   function placeHeld(a, p) {
+    // 도시에서 손에 든 물건: 다른 사람 눈에는 가슴 앞에 들고 있다
+    const thing = p.unarmed && !p.ride ? heldItem(p) : null;
+    if (a.thingId !== thing) { if (a.thing) scene.remove(a.thing); a.thing = thing ? new THREE.Mesh(itemGeometry(thing), SOLID) : null; if (a.thing) scene.add(a.thing); a.thingId = thing; }
+    if (a.thing) a.thing.visible = true;
+    if (a.thing) a.thing.position.set(p.x + Math.cos(p.aim) * 42 - Math.sin(p.aim) * 16, (p.z ?? 0) + 84, p.y + Math.sin(p.aim) * 42 + Math.cos(p.aim) * 16);
     const show = p.alive !== false && !p.zombie && !p.unarmed && !p.drone && p.characterId !== 'r10' && hasHeldGun(p.weapon);
     const key = show ? `${p.weapon}|${p.ai ? '' : modStore().signature(p.weapon)}` : null;
     if (a.heldKey !== key) {
@@ -1239,6 +1246,7 @@ export function createWorld3D(canvas, wrap, assets) {
       if (seen.has(id)) continue;
       hideFigure(a);
       a.ring.visible = false;
+      if (a.thing) a.thing.visible = false;
       if (a.model) a.model.visible = false;
       if (a.car) a.car.visible = false;
       if (a.chute) a.chute.visible = false;
@@ -2692,7 +2700,7 @@ export function createWorld3D(canvas, wrap, assets) {
         // 3인칭(강습 건쉽)이면 내 건쉽은 보인다
         const own = viewer?.alive && !viewer.flier && !viewer.ride && actors.get(viewer.id);
         const ownVisible = own ? [own.figure?.visible, own.model?.visible, own.held?.visible] : null;
-        if (own) { hideFigure(own); if (own.model) own.model.visible = false; }
+        if (own) { hideFigure(own); if (own.model) own.model.visible = false; if (own.thing) own.thing.visible = false; }
         // 카메라 바로 앞의 캐릭터(옆에 붙어 선 동료 등)는 화면을 가리지 않게 흐리게
         const faded = [];
         for (const a of actors.values()) {
@@ -2726,10 +2734,12 @@ export function createWorld3D(canvas, wrap, assets) {
         renderer.render(scene, cam);
         if (ownIce) ownIce.visible = ownIceOn;
         if (ownShield) ownShield.visible = ownShieldOn;
+        if (own?.thing) own.thing.visible = true;
         for (const fx of ownFx) fx.obj.visible = true;
         // 손에 든 총(3D): 장착한 무기 모양 그대로, 쌍권총·석궁은 양손에 하나씩
-        if (viewer?.alive && !viewer.plane && !viewer.flier && !viewer.ride && !viewer.unarmed && !v.target && zoom < SCOPE_ZOOM - 0.6) {
-          const smoke = viewmodel.render(renderer, viewer, pw / ph, {
+        const holding = viewer?.unarmed ? heldItem(viewer) : null; // 도시에서 손에 든 물건
+        if (viewer?.alive && !viewer.plane && !viewer.flier && !viewer.ride && (!viewer.unarmed || holding) && !v.target && zoom < SCOPE_ZOOM - 0.6) {
+          const smoke = viewmodel.render(renderer, holding ? { ...viewer, weapon: `item:${holding}` } : viewer, pw / ph, {
             time, dt, reducedMotion, paused: match.phase === 'paused',
             moving: Math.hypot(viewer.x - viewer.previousX, viewer.y - (viewer.previousY ?? viewer.y)) > 0.5,
             lights: { hemi, sun },
