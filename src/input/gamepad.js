@@ -9,8 +9,8 @@ import { KATA_PAD } from './kata.js';
  * 1인칭: 왼쪽 스틱 앞뒤·옆걸음, 오른쪽 스틱 좌우로 고개 돌리기, 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기.
  */
 // 표준 배치 버튼 번호: 0 A(×) · 1 B(○) · 2 X(□) · 3 Y(△) · 4 LB · 5 RB · 6 LT · 7 RT · 9 Start · 10·11 왼쪽·오른쪽 스틱 누르기 · 12~15 십자키
-export const PAD_BUTTONS = { fire: [7, 0], swap: [5, 2], item: [4, 1], jump: [3, 10], evade: [6, 11], pause: [9], up: [12], down: [13], left: [14], right: [15] };
-export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB/X 무기 전환 · LB/B 수류탄 · LT/오른쪽 스틱 누르기 슬라이딩 · Start 일시정지';
+export const PAD_BUTTONS = { fire: [7, 0], swap: [5, 2], item: [4], jump: [3, 10], evade: [1], ads: [6, 11], pause: [9], up: [12], down: [13], left: [14], right: [15] };
+export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB/X 무기 전환 · LB 수류탄 · LT/오른쪽 스틱 누르기 조준(줌인·무기 능력) · B 슬라이딩 · Start 일시정지';
 
 const pressed = (pad, list) => list.some((i) => pad.buttons[i]?.pressed);
 const clamp1 = (v) => Math.min(1, Math.max(-1, v));
@@ -31,6 +31,7 @@ export function readPad(pad) {
     item: pressed(pad, PAD_BUTTONS.item),
     jump: pressed(pad, PAD_BUTTONS.jump),
     evade: pressed(pad, PAD_BUTTONS.evade),
+    ads: pressed(pad, PAD_BUTTONS.ads),
     pause: pressed(pad, PAD_BUTTONS.pause),
     // 건 카타 버튼: A·B·X·Y → 1·2·3·4 (누르지 않았으면 0)
     kata: KATA_PAD[Object.keys(KATA_PAD).find((i) => pad.buttons[i]?.pressed)] ?? 0,
@@ -73,6 +74,8 @@ export function pollGamepads(players, inputs, onPause) {
     if (s.jump && !before.jump) frame.jump = true;
     if (s.evade && !before.evade) frame.evade = true;
     if (s.fire !== !!before.fire) frame.aiming = s.fire;
+    if (s.fire && !before.fire) frame.firePress = true;
+    frame.padAds = !!s.ads;
     if (s.kata && s.kata !== before.kata) frame.kata = s.kata; // 건 카타 1~4(A·B·X·Y)
   });
   previous = states;
@@ -89,6 +92,6 @@ export function applyGamepads(inputs, players) {
     frame.turn = clamp1(frame.turn + s.turn);
     frame.look = clamp1((frame.look ?? 0) + (s.look ?? 0));
     if (s.jump) frame.jumpHeld = true;
-    if (s.evade) frame.descendHeld = true; // 강습 건쉽: LT로 고도 내리기
+    if (s.evade) frame.descendHeld = true; // 강습 건쉽: B로 고도 내리기
   });
 }

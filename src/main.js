@@ -1,4 +1,4 @@
-import { TICK, COUNTDOWN, TEAM_NAME, KATA, RANKED } from './game/config.js';
+import { TICK, COUNTDOWN, TEAM_NAME, KATA, RANKED, FALLBACK_WEAPON } from './game/config.js';
 import { createRankedMatch, RANKED_MODES } from './game/ranked.js';
 import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from './game/state.js';
 import { step } from './game/update.js';
@@ -133,10 +133,10 @@ const storyAllies = () => (resumeFrom ? resumeFrom.allyPicks ?? [] : single.stor
 /** 이번 틱에 움직일 AI들: 스토리 모드는 지금 경기장의 요원 전원, 자유 대전은 1명 */
 const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : match?.ranked ? match.ranked.brains : ai ? [ai] : []);
 
-/** 아직 해금·구매하지 않은 주무기를 고른 채로 남아 있으면(예전 저장·기본값) 돌격소총으로 */
+/** 아직 해금·구매하지 않은 주무기를 고른 채로 남아 있으면(예전 저장·기본값) 기본 권총으로 */
 function ownedPicks() {
   for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2]) {
-    if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = 'rifle';
+    if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = FALLBACK_WEAPON;
     // 사지 않은 전설 보조무기(구급상자·워프스톤)는 고른 목록에서 뺀다
     if (pick?.secondaries?.some((id) => !modStore().ownsWeapon(id))) {
       pick.secondaries = pick.secondaries.filter((id) => modStore().ownsWeapon(id));

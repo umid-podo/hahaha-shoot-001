@@ -16,10 +16,12 @@ test('왼쪽 스틱은 데드존을 빼고 앞뒤·옆걸음으로, 십자키 �
   assert.equal(readPad(pad(undefined, PAD_BUTTONS.down)).fwd, -1);
 });
 
-test('버튼: RT·A 발사, RB·X 무기 전환, LB·B 수류탄, Start 일시정지, 십자키 ←/→ 고개 돌리기', () => {
+test('버튼: RT·A 발사, RB·X 무기 전환, LB 수류탄, LT 조준, B 슬라이딩, Start 일시정지, 십자키 ←/→ 고개 돌리기', () => {
   for (const b of [7, 0]) assert.equal(readPad(pad(undefined, [b])).fire, true);
   for (const b of [5, 2]) assert.equal(readPad(pad(undefined, [b])).swap, true);
-  for (const b of [4, 1]) assert.equal(readPad(pad(undefined, [b])).item, true);
+  assert.equal(readPad(pad(undefined, [4])).item, true);
+  for (const b of [6, 11]) assert.equal(readPad(pad(undefined, [b])).ads, true);
+  assert.equal(readPad(pad(undefined, [1])).evade, true);
   assert.equal(readPad(pad(undefined, [9])).pause, true);
   assert.equal(readPad(pad(undefined, [14])).turn, -1);
   assert.equal(readPad(pad(undefined, [15])).turn, 1);

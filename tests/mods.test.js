@@ -121,16 +121,16 @@ test('상점 구매: 코인을 내고 파츠 한 벌을 받아 바로 장착, �
   assert.equal(SHOP_BY_ID[rare.id], rare);
 });
 
-test('상점 전설 무기: 에너지 돌격소총·에너지 쌍권총·에너지 RPG·쌍 카타나 150코인, 사야 그 주무기를 쓸 수 있고 저장된다', async () => {
+test('상점 전설 무기: 에너지 돌격소총·에너지 쌍권총·쌍 카타나 150코인, 만년서리 200코인, 사야 그 주무기를 쓸 수 있고 저장된다', async () => {
   const { LEGEND_SHOP, LEGEND_PRICE, legendFor } = await import('../src/game/mods.js');
   assert.equal(LEGEND_PRICE, 150);
-  assert.deepEqual(LEGEND_SHOP.map((g) => [g.unlocks, g.price, g.grade]), [['energyrifle', 150, 'legendary'], ['energydual', 150, 'legendary'], ['energyrpg', 150, 'legendary'], ['medkit', 150, 'legendary'], ['warpstone', 150, 'legendary'], ['twinkatana', 150, 'legendary']]);
+  assert.deepEqual(LEGEND_SHOP.map((g) => [g.unlocks, g.price, g.grade]), [['energyrifle', 150, 'legendary'], ['energydual', 150, 'legendary'], ['frostburst', 200, 'legendary'], ['medkit', 150, 'legendary'], ['warpstone', 150, 'legendary'], ['twinkatana', 150, 'legendary']]);
   assert.equal(legendFor('rifle'), null);
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const store = createModStore(storage, { starterCoins: 10 });
   assert.equal(store.ownsWeapon('energyrifle'), false);
-  assert.equal(store.ownsWeapon('rifle'), true, '돌격소총은 누구나');
+  assert.equal(store.ownsWeapon('smg'), true, '보조무기는 누구나');
   store.addCoins(139);
   assert.equal(store.canBuy('legend-energyrifle'), false, '149코인으로는 못 산다');
   store.addCoins(1);

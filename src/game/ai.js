@@ -4,6 +4,7 @@ import { MIN_X, MAX_X, BULLET_RADIUS, TICK, WEAPONS, RULES, ZONE, JUMP, SHOT_HEI
 const SKY_ALT_WANDER = 110;
 import { segmentRectTime } from './collision.js';
 import { lineBlocked } from './terrain.js';
+import { spent } from './ammo.js';
 import { createRng, between } from './state.js';
 
 /** 싱글플레이 AI 캐릭터는 요원들 중에서만 무작위로 고른다. */
@@ -304,7 +305,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
   if (!me.primaryOnly) {
     const cooling = (id) => WEAPONS[id]?.ownCooldown && (me.cooldowns[id] ?? 0) > 0;
     const dist = Math.hypot(target.x - me.x, target.y - me.y);
-    const usable = (id) => !cooling(id) && !WEAPONS[id]?.boost
+    const usable = (id) => !cooling(id) && !WEAPONS[id]?.boost && !spent(me, WEAPONS[id])
       && (id !== 'katana' || dist < WEAPONS.katana.slash.range + 60)
       && (id !== 'riotshield' || (list.length > 0 && !me.shield));
     const smgHot = !!WEAPONS[me.weapon]?.heat && (me.overheat > 0 || me.heat > WEAPONS[me.weapon].heat.max * 0.85);
@@ -312,13 +313,15 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     const choices = (me.secondaries ?? [me.secondary]).map((id, i) => ({ id, slot: secondarySlot(i) })).filter((c) => usable(c.id));
     // 상대가 가까우면 카타나, 탄이 날아오면 방패를 바로 꺼낸다
     const urgent = choices.find((c) => c.id === 'katana') ?? choices.find((c) => c.id === 'riotshield');
-    if ((smgHot || (held && (cooling(held) || (held === 'katana' && !usable('katana'))))) && ai.charge === null) {
+    // 카타나는 멀어지면, 방패는 세우고 나면 다른 무기로 바꾼다(주무기를 다 썼으면 그대로)
+    const done = held && (cooling(held) && WEAPONS[held].interval >= 1 || (held === 'katana' && !usable('katana')) || (held === 'riotshield' && me.shield) || spent(me, WEAPONS[held]));
+    if ((smgHot || done) && !spent(me, WEAPONS[me.primary]) && ai.charge === null) {
       frame.select = 'primary';
       ai.swapTimer = between(ai.rng, ai.diff.swap);
     } else if (urgent && held !== urgent.id && ai.charge === null) {
       frame.select = urgent.slot;
     } else if (ai.swapTimer <= 0 && ai.charge === null) {
-      const next = me.slot === 'primary' && choices.length ? choices[Math.floor(ai.rng() * choices.length)].slot : 'primary';
+      const next = (me.slot === 'primary' || spent(me, WEAPONS[me.primary])) && choices.length ? choices[Math.floor(ai.rng() * choices.length)].slot : 'primary';
       frame.select = next;
       ai.swapTimer = between(ai.rng, ai.diff.swap);
     }
@@ -330,9 +333,17 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     ai.charge = null;
     return;
   }
+  // 조준키 능력: 총칼은 칼 모드일 때 상대에게 돌진, 만년서리는 얼음광선, 카타나는 상대가 겨누고 있으면 반사. 난이도가 높을수록 자주
+  const gap = Math.hypot(target.x - me.x, target.y - me.y);
+  const ability = (weapon.lunge && me.blade && gap > weapon.slash.range && !(me.cooldowns.lunge > 0))
+    || (weapon.beam && !(me.cooldowns.beam > 0) && !blockedAt(match, me, me.x, target)) || (weapon.reflect && !(me.cooldowns.reflect > 0) && target.fireHeld);
+  frame.ads = !!ability && ai.rng() < ai.diff.dodge * dt * 4;
+  if (weapon.lunge && me.blade) frame.pitch = 0;
+  // 그래플러: AI는 상대 가까이로 날아갈 때만 쓴다
+  if (weapon.grapple) { frame.aiming = gap > 700; return; }
   // 방패: 들었으면 바로 세운다(누르는 무기)
   if (weapon.shield) {
-    frame.aiming = !me.shield && !((me.cooldowns[weapon.id] ?? 0) > 0);
+    frame.aiming = !me.shield && !(me.cooldown > 0);
     return;
   }
 
@@ -344,7 +355,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
   }
 
   // 사격
-  if (weapon.trigger === 'release') {
+  if (weapon.trigger === 'release' || (weapon.semi && weapon.interval >= 1 && !weapon.grapple)) {
     const blocked = ai.diff.coverAware && blockedAt(match, me, me.x, target);
     ai.blockedFor = blocked ? ai.blockedFor + dt : 0;
     const clear = !blocked || ai.blockedFor >= BLOCKED_PATIENCE;

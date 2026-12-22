@@ -1,4 +1,4 @@
-import { PITCH } from '../game/config.js';
+import { PITCH, WEAPONS, ADS_ZOOM } from '../game/config.js';
 
 /**
  * 1인칭 시점 조작을 경기 입력으로 바꾼다. 사람 플레이어의 입력 프레임에는 키보드·컨트롤러·터치가 넣은
@@ -29,12 +29,15 @@ export function applyView(inputs, players, dt, { drive = false } = {}) {
   for (const p of players) {
     const frame = inputs[p.id];
     if (!frame) continue;
+    // 조준키: 키보드·마우스·컨트롤러·터치 중 하나라도 누르고 있으면 줌인. 확대한 만큼 고개를 천천히 돌린다
+    frame.ads = !!(frame.keyAds || frame.mouseAds || frame.padAds || frame.touchAds);
+    const slow = p.ads ? 1 / Math.max(1, WEAPONS[p.weapon]?.zoom ?? ADS_ZOOM) : 1;
     const turn = clamp1(frame.turn + (frame.touchTurn ?? 0));
-    frame.aim = wrapAngle(frame.aim + turn * TURN_SPEED * dt + (frame.mouseTurn ?? 0));
+    frame.aim = wrapAngle(frame.aim + (turn * TURN_SPEED * dt + (frame.mouseTurn ?? 0)) * slow);
     frame.mouseTurn = 0;
     // 위아래 시선: 키(look)·스틱(touchLook)·마우스(mousePitch). 위·아래 끝(PITCH.max)까지
     const look = clamp1((frame.look ?? 0) + (frame.touchLook ?? 0));
-    frame.pitch = clampPitch((frame.pitch ?? 0) + look * LOOK_SPEED * dt + (frame.mousePitch ?? 0));
+    frame.pitch = clampPitch((frame.pitch ?? 0) + (look * LOOK_SPEED * dt + (frame.mousePitch ?? 0)) * slow);
     frame.mousePitch = 0;
     const fwd = clamp1(frame.fwd + (frame.touchFwd ?? 0));
     const side = clamp1(frame.side + (frame.touchSide ?? 0));
@@ -49,7 +52,7 @@ export function applyView(inputs, players, dt, { drive = false } = {}) {
 
 /**
  * 마우스로 P1(사람 플레이어 첫째)의 고개를 돌리고 쏜다. 게임 화면을 누르면 마우스 포인터를 잠그고(Esc로 풀림),
- * 잠긴 동안 좌우로 움직이면 고개를 돌리고(위아래로 움직이면 고개를 들고 숙이고) 왼쪽 버튼 발사, 오른쪽 버튼 수류탄, 휠 무기 전환, 휠 클릭 회피.
+ * 잠긴 동안 좌우로 움직이면 고개를 돌리고(위아래로 움직이면 고개를 들고 숙이고) 왼쪽 버튼 발사, 오른쪽 버튼 조준(줌인·무기 능력), 휠 무기 전환, 휠 클릭 회피.
  * getFrame()은 경기 중이면 P1 입력 프레임, 아니면 null. 터치로 누른 것은 포인터를 잠그지 않는다.
  */
 export function attachMouse(element, getFrame) {
@@ -61,14 +64,16 @@ export function attachMouse(element, getFrame) {
       return;
     }
     const frame = getFrame();
-    if (e.button === 0) frame.aiming = true;
-    if (e.button === 2) frame.item = true;
+    if (e.button === 0) { frame.aiming = true; frame.firePress = true; }
+    if (e.button === 2) frame.mouseAds = true;
     if (e.button === 1) { e.preventDefault(); frame.evade = true; }
   });
   window.addEventListener('pointerup', (e) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (e.pointerType !== 'mouse') return;
     const frame = getFrame();
-    if (frame && locked()) frame.aiming = false;
+    if (!frame || !locked()) return;
+    if (e.button === 0) frame.aiming = false;
+    if (e.button === 2) frame.mouseAds = false;
   });
   element.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('mousemove', (e) => {
@@ -86,7 +91,7 @@ export function attachMouse(element, getFrame) {
   }, { passive: false });
   document.addEventListener('pointerlockchange', () => {
     const frame = getFrame();
-    if (!locked() && frame) frame.aiming = false;
+    if (!locked() && frame) { frame.aiming = false; frame.mouseAds = false; }
   });
   return {
     /** 경기가 멈추면(일시정지·결과) 포인터 잠금을 푼다 */

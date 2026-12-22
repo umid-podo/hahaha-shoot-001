@@ -73,9 +73,9 @@ test('샷건: 유도가 없어 옆으로 비켜 겨누면 빗나가고, 총알�
   assert.equal(P2.hp, P2.maxHp, '휘지 않아 빗나감');
 });
 
-test('화염폭탄: 던지면 떨어진 자리에서 터지고 바닥에 불길이 남아 그 안의 적에게 계속 피해, 쿨타임 10초', () => {
+test('화염폭탄: 던지면 떨어진 자리에서 터지고 바닥에 불길이 남아 그 안의 적에게 계속 피해, 한 판에 3개', () => {
   const w = WEAPONS.firebomb;
-  assert.equal(w.interval, 10);
+  assert.equal(w.total, 3);
   const { match, inputs, P1, P2 } = playing({ secondary: 'firebomb' });
   P2.y = P2.previousY = P1.y - w.range;
   hold(match, inputs, 'secondary');
@@ -92,15 +92,15 @@ test('화염폭탄: 던지면 떨어진 자리에서 터지고 바닥에 불길�
   const out = P2.hp;
   run(match, inputs, 1);
   assert.equal(P2.hp, out);
-  assert.ok((P1.cooldowns.firebomb ?? 0) > 0 && P1.cooldowns.firebomb <= 10, '쿨타임');
+  assert.equal(P1.ammo.firebomb, 2);
   // 불길은 life초 뒤 꺼진다
   run(match, inputs, w.fire.life);
   assert.equal(match.fields.length, 0);
 });
 
-test('카타나: 앞을 가로로 크게 베어 부채꼴 안의 적 모두 맞고(단검보다 넓음), 뒤나 멀리는 안 맞음, 쿨타임 15초', () => {
+test('카타나: 앞을 가로로 크게 베어 부채꼴 안의 적 모두 맞고(단검보다 넓음), 뒤나 멀리는 안 맞음, 쿨타임 없음', () => {
   const w = WEAPONS.katana;
-  assert.equal(w.interval, 15);
+  assert.ok(w.interval < 1);
   assert.ok(w.slash.range > 2 * 30 && w.slash.arc >= 120, '단검(몸에 닿아야 함)보다 넓다');
   const { match, inputs, P1, P2 } = playing({ secondary: 'katana' });
   hold(match, inputs, 'secondary');
@@ -110,7 +110,6 @@ test('카타나: 앞을 가로로 크게 베어 부채꼴 안의 적 모두 맞�
   const ev = tap(match, inputs);
   assert.ok(ev.some((e) => e.type === 'slash'));
   assert.equal(P2.hp, P2.maxHp - w.damage, '부채꼴 안');
-  assert.equal(P1.cooldowns.katana > 14, true);
   // 쿨타임 뒤: 뒤쪽 적은 안 맞음
   run(match, inputs, 15);
   P2.hp = P2.maxHp;
@@ -123,9 +122,9 @@ test('카타나: 앞을 가로로 크게 베어 부채꼴 안의 적 모두 맞�
   assert.equal(P2.hp, P2.maxHp, '멀면 안 맞음');
 });
 
-test('폭동 진압 방패: 세우면 앞에서 오는 공격을 500까지 막고 뒤에서 오는 공격은 못 막음, 쿨타임 10초', () => {
+test('폭동 진압 방패: 세우면 앞에서 오는 공격을 500까지 막고 뒤에서 오는 공격은 못 막음, 한 판에 5장', () => {
   const w = WEAPONS.riotshield;
-  assert.equal(w.interval, 10);
+  assert.equal(w.total, 5);
   assert.equal(w.shield.hp, 500);
   const { match, inputs, P1, P2 } = playing({ weapon: 'rifle' }, { secondary: 'riotshield' });
   hold(match, inputs, 'secondary', 'P2');
@@ -156,7 +155,7 @@ test('폭동 진압 방패: 세우면 앞에서 오는 공격을 500까지 막�
   assert.ok(brk.some((e) => e.type === 'shield-break'));
   assert.equal(P2.shield, null);
   assert.ok(P2.hp < P2.maxHp);
-  assert.ok((P2.cooldowns.riotshield ?? 0) > 0, '쿨타임 도는 중');
+  assert.equal(P2.ammo.riotshield, 4);
 });
 
 test('섬광탄 권총: 곡선으로 날아가 떨어진 자리에서 번쩍, 보이는 적은 눈이 멀고(AI는 못 쏨), 구조물 뒤는 괜찮음', () => {

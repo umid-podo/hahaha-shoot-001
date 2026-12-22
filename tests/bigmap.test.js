@@ -132,6 +132,7 @@ test('탄은 어떤 구조물도 뚫지 못한다: 건물 벽·다리 상판·�
   assert.ok(ev.some((e) => e.type === 'block' && Math.abs(e.x - -100) < 10), '벽에서 막힘');
   // 건물보다 높은 곳(지붕 위)에서는 넘어간다
   P1.z = 600; P2.z = 600;
+  inputs.P1.firePress = true; // 권총은 쏠 때마다 다시 누른다
   P1.vz = P2.vz = 0;
   match.highs = [wall, { id: 'a', x: -400, y: 0, w: 120, h: 120, height: 600 }, { id: 'b', x: 400, y: 0, w: 120, h: 120, height: 600 }];
   for (let i = 0; i < 60; i++) step(match, inputs);

@@ -4,6 +4,7 @@ import {
 } from './config.js';
 import { SLOTS, SKY_GUNSHIP, characterOf, createPlayer, createInput, createMatchWith, addStats, createRng, createCovers, between, widen } from './state.js';
 import { applyMap } from './maps.js';
+import { refillAmmo } from './ammo.js';
 import { createAI, AI_CHARACTERS, DIFFICULTY } from './ai.js';
 
 /**
@@ -31,7 +32,7 @@ import { createAI, AI_CHARACTERS, DIFFICULTY } from './ai.js';
  */
 // 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검·총칼·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 요원 무작위 무기에 넣지 않는다
 // (스토리 설정에서 요원마다 고를 수는 있다)
-export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
+export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['frostburst', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
   'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
 export const BOSS_NAME = '스미스 요원';
 export const R10_NAME = 'R-10';
@@ -455,7 +456,7 @@ function spawnWave(match, inputs, index) {
       name: deathstar ? DEATHSTAR_NAME : sky ? GUNSHIP_NAME : smith ? BOSS_NAME : r10 ? R10_NAME : wilson ? WILSON_NAME
         : johnson ? JOHNSON_NAME : undefined,
       // 일반 요원과 스미스 요원은 보조무기·수류탄을 쓴다(R-10·윌슨·존슨·건쉽은 전용 무기만)
-      primaryOnly: !smith && !normal, boss: !!wave.boss, scale: smith || wilson || johnson ? 1.2 : r10 ? 1.6 : undefined,
+      primaryOnly: !smith && !normal, endless: true, boss: !!wave.boss, scale: smith || wilson || johnson ? 1.2 : r10 ? 1.6 : undefined,
       secondary: smith ? (cfg.secondary === 'random' ? pick(story.rng, SECONDARY_IDS.filter((id) => !WEAPONS[id].legendary)) : cfg.secondary)
         : normal ? pick(story.rng, AGENT_SECONDARIES) : undefined,
       maxHp: Math.round(cfg.hp * (boost?.hp ?? 1)), radius: cfg.radius, bulletSpeedScale: (cfg.bulletSpeed / 100) * (boost?.speed ?? 1),
@@ -1087,6 +1088,8 @@ export function updateStory(match, inputs, dt, events) {
       story.banner = story.endless ? banner(endlessLabel(story), `요원 ${(story.endless.count ?? ENDLESS.count) + extraAgents(next, story.allies)}명 · 체력 ${Math.round(story.settings.waves[next].hp * endlessBoost(story.endless.cleared, story.endless.difficulty).hp)}`
         + (story.endless.cleared ? ` · 강화 +${story.endless.cleared}` : ''))
         : banner(WAVES[next].title, waveInfo(next, story.settings));
+      // 웨이브 하나가 한 판: 새 웨이브가 오면 다 쓴 총도 총알이 다시 가득 찬다
+      for (const p of heroes(match)) refillAmmo(p);
       spawnWave(match, inputs, next);
       events.push({ type: 'wave', wave: next, title: WAVES[next].title, ...(story.endless ? { endless: endlessWave(story) } : {}) });
       break;

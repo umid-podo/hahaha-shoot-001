@@ -135,9 +135,14 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       // 강습 건쉽: 회피 버튼을 누르고 있는 동안 고도를 내린다(점프 버튼은 올림)
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) evade.addEventListener(type, () => { frame.touchDescend = false; });
       evade.innerHTML = p.flier ? '<small>내려가기</small><span>▼</span>' : '<small>슬라이딩</small><span></span>';
-      evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 공중에서도, 2번 연속)`);
+      evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 땅에서만)`);
       evade.disabled = false;
-      actions.append(primary, ...seconds, item, jump, evade);
+      // 조준: 누르고 있는 동안 줌인(카타나 반사·총칼 돌진·얼음광선은 누르는 순간)
+      const ads = actionButton('ads-btn', () => { frame.touchAds = true; });
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave']) ads.addEventListener(type, () => { frame.touchAds = false; });
+      ads.innerHTML = '<small>조준</small><span>⊕</span>';
+      ads.setAttribute('aria-label', `${p.id} 조준(줌인)`);
+      actions.append(primary, ...seconds, item, ads, jump, evade);
       buttons[p.id] = { primary, secondary, seconds, item, jump, evade, slot: null, itemText: null, evadeText: null, secondTexts: [] };
 
       const middle = document.createElement('div');
@@ -166,6 +171,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           const r = lookFromDrag(dx, dy, radius);
           frame.touchTurn = r.turn;
           frame.touchLook = r.look;
+          if (r.armed && !frame.aiming) frame.firePress = true;
           frame.aiming = r.armed;
           placeKnob(knob, dx, dy, radius);
         },
@@ -200,7 +206,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
           const btn = b.seconds[i];
           if (!btn) return;
           const w = WEAPONS[id];
-          const left = w?.ownCooldown ? p.cooldowns[id] ?? 0 : 0;
+          const left = w?.ownCooldown && w.interval >= 1 ? p.cooldowns[id] ?? 0 : 0;
           const text = p.primaryOnly ? '없음' : w?.boost && p.boost > 0 ? `${w.name} ON`
             : w?.shield && p.shield ? `방패 ${Math.ceil(p.shield.hp)}` : left > 0 ? `${Math.ceil(left)}초` : w?.name ?? '';
           if (b.secondTexts[i] !== text) {

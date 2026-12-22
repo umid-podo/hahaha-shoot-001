@@ -78,10 +78,9 @@ test('탄퍼짐: 점사소총·쌍권총·저격총·RPG 빼고 모든 무기가
   assert.ok(wide > normal * 2, '키우면 더 흩어짐');
 });
 
-test('기관단총은 쿨타임(과열) 없이 계속 쏘는 대신 탄퍼짐·반동이 심하고, 권총 연사 1.5배, 전투기 미사일 5', () => {
+test('기관단총은 쿨타임(과열) 없이 계속 쏘는 대신 탄퍼짐·반동이 심하고, 전투기 미사일 5', () => {
   assert.equal(WEAPONS.smg.heat, undefined);
   assert.ok(WEAPONS.smg.bloom > WEAPONS.rifle.bloom * 3 && WEAPONS.smg.recoil.kick > 0);
-  assert.ok(Math.abs(WEAPONS.pistol.interval - 0.5 / 1.5) < 1e-9);
   assert.equal(JET.missile.damage, 5);
 });
 
@@ -109,21 +108,30 @@ test('빛의 무기(백야·섬광성신): 닿은 자리에 노란 마법진, 0.
   assert.equal(evs.filter((e) => e.type === 'magic-circle').length, 0, '아무것에도 안 닿으면 없음');
 }));
 
-test('총칼: 꾹 누르고 있으면 칼날을 빠르게 휘둘러 가까운 적을 벤다(한 번 5 = 돌격소총 - 2)', () => {
+test('총칼: 처음엔 45 피해의 흔들림 없는 총알, 명중하면 칼 모드, 칼이 명중하면 다시 총 모드. 조준키로 돌진(쿨타임 1.5초, 공중에서도)', () => {
   const w = WEAPONS.bayonet;
-  assert.equal(w.damage, WEAPONS.rifle.damage - 2);
-  assert.ok(PRIMARY_IDS.includes('bayonet'));
+  assert.equal(w.damage, 45);
+  assert.equal(w.bloom, 0);
   const { match, inputs, P1, P2 } = playing({ weapon: 'bayonet' });
-  P2.y = P2.previousY = P1.y - 150;
-  inputs.P1.aim = UP; inputs.P1.aiming = true;
-  const ev = run(match, inputs, 1);
-  const swings = ev.filter((e) => e.type === 'slash' && e.playerId === 'P1').length;
-  assert.ok(swings >= 7, `1초에 ${swings}번 휘두름`);
-  assert.equal(P2.hp, 500 - swings * w.damage);
-  P2.y = P2.previousY = P1.y - 600;
-  const hp = P2.hp;
-  run(match, inputs, 0.5);
-  assert.equal(P2.hp, hp, '멀면 안 닿음');
+  P2.x = P2.previousX = P1.x; P2.y = P2.previousY = P1.y - 150;
+  inputs.P1.aim = UP;
+  inputs.P1.aiming = true;
+  let ev = step(match, inputs);
+  assert.ok(ev.some((e) => e.type === 'hit' && e.damage === 45));
+  assert.equal(P1.blade, true, '칼 모드');
+  for (let i = 0; i < 60 && P1.blade; i++) ev = step(match, inputs);
+  assert.ok(ev.some((e) => e.type === 'slash'), '칼로 벤다');
+  assert.equal(P1.blade, false, '칼이 명중하면 총 모드');
+  inputs.P1.aiming = false;
+  // 공중에서 위로 돌진
+  P1.z = 300; P1.vz = 0;
+  inputs.P1.pitch = 1; inputs.P1.ads = true;
+  ev = run(match, inputs, w.lunge.time);
+  assert.ok(ev.some((e) => e.type === 'lunge') && P1.z > 700, `위로 돌진 ${P1.z}`);
+  inputs.P1.ads = false; step(match, inputs); inputs.P1.ads = true;
+  assert.ok(!step(match, inputs).some((e) => e.type === 'lunge'), '쿨타임');
+  inputs.P1.ads = false; run(match, inputs, w.lunge.cooldown); inputs.P1.ads = true;
+  assert.ok(step(match, inputs).some((e) => e.type === 'lunge'), '1.5초 뒤 다시');
 });
 
 test('새 주무기 7가지(총칼·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 모두 쏘아 맞힌다', () => noSpread(() => {
@@ -138,15 +146,15 @@ test('새 주무기 7가지(총칼·산탄총·경기관총·지정사수소총�
   assert.ok(WEAPONS.pumpshotgun.pellets > 1 && !WEAPONS.pumpshotgun.homing);
 }));
 
-test('저격총은 꾹 누르면 스코프로 확대(zoom), 떼면 쏜다', () => {
-  assert.ok(WEAPONS.sniper.zoom > 1);
-  assert.equal(WEAPONS.sniper.trigger, 'release');
+test('저격총은 조준키로 스코프 확대(zoom)를 하고, 발사 버튼을 누를 때마다 한 발 쏜다', () => {
+  assert.equal(WEAPONS.sniper.semi, true);
+  assert.ok(WEAPONS.sniper.zoom >= 3);
   const { match, inputs, P1 } = playing({ weapon: 'sniper' });
+  inputs.P1.ads = true;
+  const zoomed = run(match, inputs, 0.5);
+  assert.ok(P1.ads && !zoomed.some((e) => e.type === 'fire'), '조준만으로는 쏘지 않음');
   inputs.P1.aiming = true;
-  assert.equal(run(match, inputs, 1).filter((e) => e.type === 'fire').length, 0, '누르는 동안은 조준만');
-  assert.ok(P1.wasAiming, '확대해 보는 중');
-  inputs.P1.aiming = false;
-  assert.equal(step(match, inputs).filter((e) => e.type === 'fire').length, 1);
+  assert.ok(step(match, inputs).some((e) => e.type === 'fire' && e.playerId === 'P1'));
 });
 
 test('범위: 화염폭탄 불길 10배, 전기충격기 3배, 화염방사기 넓게, 강습 건쉽 미사일 유도는 약하게', () => {
@@ -156,16 +164,16 @@ test('범위: 화염폭탄 불길 10배, 전기충격기 3배, 화염방사기 �
   assert.ok(WEAPONS.gsmissile.homing.turnRate < 2 && WEAPONS.gsrockets.homing.turnRate < 6);
 });
 
-test('무기 해금: 전설·돌격소총·권총·점사소총 빼고는 10코인을 내야 쓸 수 있고, 처음 50코인, 전설 무기 150코인', () => {
+test('무기 해금: 전설 무기 빼고 모든 주무기는 10코인을 내야 쓸 수 있고, 처음 50코인, 전설 무기 150코인', () => {
   assert.equal(STARTER_COINS, 50);
   assert.equal(LEGEND_PRICE, 150);
   assert.equal(UNLOCK_PRICE, 10);
-  assert.deepEqual(FREE_WEAPONS, ['rifle', 'pistol', 'burstrifle']);
+  assert.deepEqual(FREE_WEAPONS, []);
   const mem = new Map();
   const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
   const store = createModStore(storage);
   assert.equal(store.coins, 50);
-  for (const id of FREE_WEAPONS) assert.ok(store.ownsWeapon(id) && !needsUnlock(id));
+  for (const id of PRIMARY_IDS) if (!WEAPONS[id].legendary && !WEAPONS[id].hidden) assert.ok(needsUnlock(id) && !store.ownsWeapon(id), id);
   assert.ok(!store.ownsWeapon('dual') && !store.ownsWeapon('sniper') && !store.ownsWeapon('bayonet'));
   assert.ok(store.ownsWeapon('smg'), '보조무기는 그대로');
   assert.ok(!needsUnlock('energyrifle'), '전설 무기는 상점·뽑기로');
@@ -231,8 +239,8 @@ test('구급상자(전설 보조무기): 경기마다 1번, 붕대를 다 감으
   assert.ok(!again.some((e) => e.type === 'bandage'), '1번만');
 });
 
-test('워프스톤(전설 보조무기): 던지면 포물선으로 날아가 떨어진 자리로 순간이동, 쿨타임 10초', () => {
-  assert.ok(WEAPONS.warpstone.legendary && WEAPONS.warpstone.thrown && WEAPONS.warpstone.interval === 10);
+test('워프스톤(전설 보조무기): 던지면 포물선으로 날아가 떨어진 자리로 순간이동, 한 판에 10개', () => {
+  assert.ok(WEAPONS.warpstone.legendary && WEAPONS.warpstone.thrown && WEAPONS.warpstone.total === 10);
   const { match, inputs, P1 } = playing({ secondaries: ['warpstone'] });
   inputs.P1.select = 'secondary'; step(match, inputs);
   run(match, inputs, 0.5);
@@ -243,16 +251,16 @@ test('워프스톤(전설 보조무기): 던지면 포물선으로 날아가 떨
   assert.ok(ev.some((e) => e.type === 'warp' && e.playerId === 'P1'));
   const want = Math.max(match.bounds.minY, y0 - WEAPONS.warpstone.range); // 이동 범위 끝이면 그 안으로
   assert.ok(Math.abs(P1.y - want) < 40, `${P1.y} vs ${want}`);
-  assert.ok((P1.cooldowns.warpstone ?? 0) > 7, '쿨타임');
+  assert.equal(P1.ammo.warpstone, 9);
 });
 
 test('유탄 발사기 폭발 범위 2배', () => {
   assert.equal(WEAPONS.grenadelauncher.splash.radius, 220);
 });
 
-test('탄속 무한(히트스캔): RPG·화염방사기·에너지 RPG·유탄 발사기·전기충격기·수류탄·화염폭탄 빼고 모든 총은 쏜 틱에 바로 맞고 빛줄기를 남긴다', async () => {
+test('탄속 무한(히트스캔): RPG·화염방사기·유탄 발사기·전기충격기·수류탄·화염폭탄 빼고 모든 총은 쏜 틱에 바로 맞고 빛줄기를 남긴다', async () => {
   const { HITSCAN_SPEED } = await import('../src/game/config.js');
-  for (const id of ['rpg', 'flamethrower', 'energyrpg', 'grenadelauncher', 'stunlauncher', 'grenade', 'firebomb']) assert.ok(!WEAPONS[id].hitscan, `${id} 날아감`);
+  for (const id of ['rpg', 'flamethrower', 'grenadelauncher', 'stunlauncher', 'grenade', 'firebomb']) assert.ok(!WEAPONS[id].hitscan, `${id} 날아감`);
   for (const id of ['rifle', 'pistol', 'dual', 'sniper', 'smg', 'shotgun', 'gatling', 'energyrifle', 'crossbow', 'throwknives', 'twinkatana', 'lmg', 'dmr', 'revolver', 'machinepistol', 'pumpshotgun', 'rknife']) {
     assert.ok(WEAPONS[id].hitscan && WEAPONS[id].speed === HITSCAN_SPEED, `${id} 히트스캔`);
   }
@@ -262,7 +270,7 @@ test('탄속 무한(히트스캔): RPG·화염방사기·에너지 RPG·유탄 �
     match.bounds = { minX: -5000, maxX: 5000, minY: -5000, maxY: 5000 };
     match.wide = true;
     inputs.P1.aim = UP;
-    inputs.P1.aiming = true; step(match, inputs); inputs.P1.aiming = false;
+    inputs.P1.aiming = true;
     const ev = step(match, inputs);
     assert.ok(ev.some((e) => e.type === 'hit' && e.victimId === 'P2'), '쏜 틱에 바로 맞음');
     const tr = ev.find((e) => e.type === 'tracer');
