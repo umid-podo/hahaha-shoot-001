@@ -487,7 +487,7 @@ function slashKatana(match, p, weapon, events) {
     damage(match, q, dmg, shot, events, { x: p.x, y: p.y });
     hit = true;
   }
-  events.push({ type: 'fire', playerId: p.id, weapon: weapon.id });
+  events.push({ type: 'fire', playerId: p.id, weapon: weapon.id, ...(weapon.bayonet ? { melee: true } : {}) });
   events.push({ type: 'slash', playerId: p.id, x: p.x, y: p.y, h: z, aim: p.aim, range, arc });
   return hit;
 }

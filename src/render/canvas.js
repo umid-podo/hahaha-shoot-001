@@ -1,11 +1,12 @@
 import {
   ARENA_WIDTH, ARENA_HEIGHT, RAIL_Y, MIN_X, MAX_X, SPRITE_SIZE, TEAM_COLOR, TEAM_NAME,
-  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, RANKED,
+  MAX_HP, WEAPONS, COVER, TICK, CHARACTERS, TANK, SHIP, KATA, EVADE, RANKED, SCOPE_ZOOM,
 } from '../game/config.js';
 import {
   WAVES, ELEVATOR, CRACK_TIME, ROOF_STAIRS, CORRIDOR_STAIRS, currentWave, stageProgress, waveLabel, endlessLabel, ENDLESS,
   DRIVE_ROAD, DRIVE_Y, DRIVE_CAR,
 } from '../game/story.js';
+import { reserveOf, spent } from '../game/ammo.js';
 import {
   movesOf, foeName, RESOLVE_TIME as KATA_RESOLVE,
 } from '../game/gunkata.js';
@@ -3273,7 +3274,9 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.textAlign = 'right';
       ctx.font = reloading ? 'bold 18px system-ui, sans-serif' : 'bold 22px system-ui, sans-serif';
       ctx.fillStyle = reloading ? '#4FB3FF' : left <= Math.max(1, Math.ceil(weapon.mag * 0.25)) ? '#FF6A5A' : '#FFFFFF';
-      ctx.fillText(reloading ? '장전 중…' : `${left} / ${weapon.mag}`, wx + 286, wy + 20);
+      // 탄창에 남은 총알 / 이번 판에 남은 예비 총알(AI·전용 무기는 무한)
+      const rest = reserveOf(p, weapon);
+      ctx.fillText(reloading ? '장전 중…' : spent(p, weapon) ? '총알 없음' : `${left} / ${Number.isFinite(rest) ? rest : '∞'}`, wx + 286, wy + 20);
       ctx.textAlign = 'left';
     } else if (weapon.energy) {
       // 탄약 무한(에너지 쌍권총)
@@ -3288,7 +3291,8 @@ export function createRenderer(canvas, wrap, assets) {
     const item = WEAPONS[p.item ?? 'grenade'];
     // 다른 칸: 주무기·보조무기(최대 3개) 중 지금 들지 않은 것(쿨타임이면 남은 초)
     const others = [p.primary, ...(p.secondaries ?? [p.secondary])].filter((id) => id !== p.weapon).map((id) => {
-      const cool = WEAPONS[id]?.ownCooldown ? p.cooldowns[id] ?? 0 : 0;
+      if (WEAPONS[id] && spent(p, WEAPONS[id])) return `${WEAPONS[id].name} 총알 없음`;
+      const cool = WEAPONS[id]?.ownCooldown && WEAPONS[id].interval >= 2 ? p.cooldowns[id] ?? 0 : 0;
       return cool > 0 ? `${WEAPONS[id].name} ${Math.ceil(cool)}초` : WEAPONS[id]?.name;
     });
     const second = p.primaryOnly ? '전용 무기' : `다른 칸 ${others.join(' · ')}`
@@ -3302,17 +3306,17 @@ export function createRenderer(canvas, wrap, assets) {
       if (cool > 0) bar(wx + 14, wy + 64, 272, 1 - cool / WEAPONS[p.weapon].interval, '#8E6BD6');
     }  }
 
-  /** 감전(에너지 RPG)·마비(전기 장판) 중이면 화면 테두리를 푸르게 하고 가운데 아래에 남은 초를 띄운다 */
+  /** 감전·마비(전기 장판·얼음광선)·느려짐(만년서리) 중이면 화면 테두리를 푸르게 하고 가운데 아래에 남은 초를 띄운다 */
   function drawStunned(p, rect) {
     const shock = p.shock ?? 0, freeze = p.freeze ?? 0;
-    if (!p.alive || (shock <= 0 && freeze <= 0)) return;
-    const left = Math.max(shock, freeze);
+    if (!p.alive || (shock <= 0 && freeze <= 0 && !((p.slowed ?? 0) > 0))) return;
+    const left = Math.max(shock, freeze) || p.slowed;
     ctx.save();
     const flick = 0.55 + 0.45 * Math.abs(Math.sin(performance.now() / 70));
     ctx.strokeStyle = `rgba(95,239,255,${0.45 * flick})`;
     ctx.lineWidth = 18;
     ctx.strokeRect(rect.x + 9, rect.y + 9, rect.w - 18, rect.h - 18);
-    const text = shock > 0 ? `⚡ 감전! 움직일 수도 쏠 수도 없음 ${left.toFixed(1)}초` : `⚡ 마비! 움직일 수 없음 ${left.toFixed(1)}초`;
+    const text = shock > 0 ? `⚡ 감전! 움직일 수도 쏠 수도 없음 ${left.toFixed(1)}초` : freeze > 0 ? `❄ 움직일 수 없음 ${left.toFixed(1)}초` : `❄ 느려짐 ${left.toFixed(1)}초`;
     ctx.font = 'bold 24px system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const w = ctx.measureText(text).width + 36;
@@ -3372,7 +3376,7 @@ export function createRenderer(canvas, wrap, assets) {
         || (weapon.battery && p.battery <= 0) || (weapon.heat && p.overheat > 0);
       drawCrosshair(p, rect, p.flier ? false : reloading, kick, hud.hitMarker[p.id] ?? 0, v.crosshair);
       // 떼면 쏘는 무기를 조준 중이면 '떼면 발사'
-      if (weapon.trigger === 'release' && inputs?.[p.id]?.aiming) {
+      if (weapon.trigger === 'release' && !weapon.slash && !weapon.dash && inputs?.[p.id]?.aiming) {
         ctx.font = 'bold 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD45E';
         ctx.fillText('떼면 발사', rect.x + rect.w / 2, rect.y + rect.h / 2 + 34 * crosshairScale());
       }
@@ -3389,6 +3393,7 @@ export function createRenderer(canvas, wrap, assets) {
     scaled(rect.x, rect.y + rect.h, Math.max(1, Math.min(uiScale, 1.3, rect.w / 560)), () => drawStatus(p, rect));
     drawStunned(p, rect);
     drawShieldHud(p, rect);
+    drawAbility(p, rect);
     drawBlind(p, rect);
     drawNoteHud(p, rect);
     if (match.ranked) drawRankedHud(match, p, rect);
@@ -3454,7 +3459,7 @@ export function createRenderer(canvas, wrap, assets) {
     const w = WEAPONS[p.weapon];
     const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
     ctx.save();
-    if (w?.zoom > 1 && p.wasAiming && !p.reload && !p.flier && !p.plane) {
+    if (w?.zoom >= SCOPE_ZOOM && p.ads && !p.reload && !p.flier && !p.plane) {
       const r = Math.min(rect.w, rect.h) * 0.42;
       ctx.fillStyle = 'rgba(0,0,0,0.92)';
       ctx.beginPath();
@@ -3478,7 +3483,7 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.fillStyle = '#E0312B';
       ctx.beginPath(); ctx.arc(cx, cy, 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#FFD45E';
-      ctx.fillText(`스코프 ${w.zoom}배 · 떼면 발사 · 머리를 맞히면 즉사`, cx, cy + r + 24);
+      ctx.fillText(`스코프 ${w.zoom}배${w.headshotKill ? ' · 머리를 맞히면 즉사' : ''}`, cx, cy + r + 24);
     }
     // 개틀링 충전: 조준점 아래 막대
     if (w?.charge && p.charge > 0) {
@@ -3515,6 +3520,26 @@ export function createRenderer(canvas, wrap, assets) {
     ctx.strokeText(text, rect.x + rect.w / 2, y - 18);
     ctx.fillText(text, rect.x + rect.w / 2, y - 18);
     bar(rect.x + rect.w / 2 - 120, y - 4, 240, k, '#9FD8FF');
+    ctx.restore();
+  }
+
+  /** 조준키 능력(카타나 반사·총칼 돌진·얼음광선): 조준점 아래에 준비·남은 쿨타임. 총칼은 지금 총 모드인지 칼 모드인지도 */
+  function drawAbility(p, rect) {
+    if (!p.alive) return;
+    const w = WEAPONS[p.weapon];
+    const [name, key, total] = w?.reflect ? ['반사', 'reflect', w.reflect.cooldown] : w?.lunge ? ['돌진', 'lunge', w.lunge.cooldown]
+      : w?.beam ? ['얼음광선', 'beam', w.beam.cooldown] : w?.grapple ? ['갈고리', w.id, w.interval] : [];
+    if (!key) return;
+    const left = p.cooldowns[key] ?? 0, cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2 + 62 * crosshairScale();
+    const live = key === 'reflect' && p.reflect > 0;
+    ctx.save();
+    ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(cx - 50, cy, 100, 6);
+    ctx.fillStyle = live ? '#FFE9A8' : left > 0 ? '#8E9AAB' : '#5FEFFF';
+    ctx.fillRect(cx - 50, cy, 100 * (live ? p.reflect / w.reflect.time : 1 - left / total), 6);
+    const text = (w.bayonet ? `${p.blade ? '칼' : '총'} 모드 · ` : '') + (live ? '반사 중!' : left > 0 ? `${name} ${left.toFixed(1)}초` : `${name} 준비`);
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.fillStyle = '#FFFFFF';
+    ctx.strokeText(text, cx, cy + 20); ctx.fillText(text, cx, cy + 20);
     ctx.restore();
   }
 
@@ -3572,10 +3597,10 @@ export function createRenderer(canvas, wrap, assets) {
     ctx.save();
     ctx.beginPath(); ctx.rect(v.rect.x, v.rect.y, v.rect.w, v.rect.h); ctx.clip();
     for (const l of v.labels) {
-      ctx.globalAlpha = 1 - l.age / l.life;
+      ctx.globalAlpha = Math.min(1, 3 * (1 - l.age / l.life));
       ctx.font = `bold ${l.size}px system-ui, sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.fillStyle = l.color;
+      ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(12,14,20,0.9)'; ctx.fillStyle = l.color; // 하얀 숫자도 또렷하게 검은 테두리
       ctx.strokeText(l.text, l.sx, l.sy);
       ctx.fillText(l.text, l.sx, l.sy);
     }
@@ -3634,6 +3659,7 @@ export function createRenderer(canvas, wrap, assets) {
     if (views.length > 1) {
       ctx.fillStyle = '#0D0F14';
       ctx.fillRect(ARENA_WIDTH / 2 - 3, 0, 6, ARENA_HEIGHT);
+      if (views.length > 2) ctx.fillRect(0, ARENA_HEIGHT / 2 - 3, ARENA_WIDTH, 6);
     }
     // 컷씬·처치 컷씬 동안에도 사람 플레이어의 체력바를 왼쪽 위에 보여 준다
     if ((killcam || cut) && views.every((v) => v.cinematic)) scaled(0, 0, Math.min(uiScale, 1.8), () => drawCinematicHp(match.players));

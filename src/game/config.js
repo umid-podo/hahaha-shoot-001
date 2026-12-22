@@ -526,6 +526,8 @@ export const SKY_ALT = { start: 0, min: -400, max: 500, climb: 450 };
  * headshotBonus: 머리를 맞히면 더하는 피해(저격총은 즉사).
  */
 /** 조준키 줌인: 무기에 zoom이 없으면 이만큼 확대하고, 조준하고 있는 동안 탄퍼짐은 ADS_BLOOM배로 줄고 걷는 속도는 ADS_WALK배가 된다 */
+/** 이 배율부터는 스코프 화면(둥근 조준경)으로 보고 손에 든 총을 숨긴다 */
+export const SCOPE_ZOOM = 3;
 export const ADS_ZOOM = 1.5;
 export const ADS_BLOOM = 0.45;
 export const ADS_WALK = 0.75;
