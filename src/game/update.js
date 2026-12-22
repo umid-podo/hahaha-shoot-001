@@ -4,7 +4,7 @@ import {
   SKY_ALT, BODY_RADIUS, ADS_BLOOM, ADS_WALK, TRIGGER_BUFFER,
 } from './config.js';
 import { segmentCircleTime, segmentRectTime } from './collision.js';
-import { highAt, groundAt, structureHit, lineBlocked, isSlope } from './terrain.js';
+import { highAt, groundAt, structureHit, lineBlocked, isSlope, ceilingAt } from './terrain.js';
 
 export { highAt, groundAt };
 import { between, createRng } from './state.js';
@@ -555,7 +555,7 @@ function updateLunge(match, p, dt) {
   const l = p.lunge, t = Math.min(dt, l.t);
   const flat = Math.hypot(l.dx, l.dy);
   if (flat > 1e-6) move(match, p, l.dx / flat, l.dy / flat, t, l.speed * flat);
-  const roof = Number.isFinite(match.ceiling) ? match.ceiling - 190 : Infinity;
+  const roof = Number.isFinite(match.ceiling) ? match.ceiling - 190 : ceilingAt(match, p.x, p.y, p.z) - 150;
   p.z = Math.min(roof, Math.max(groundAt(match, p.x, p.y, p.z ?? 0), (p.z ?? 0) + l.dz * l.speed * t));
   p.vz = 0;
   l.t -= dt;
@@ -1220,10 +1220,10 @@ function wantsFire(p, weapon, input) {
 export const clampY = (team, y) => Math.min(MAX_Y, Math.max(MIN_Y, y));
 
 /** 오르막길만 따진 (x, y)의 높이(걸어서 오를 수 있는지 볼 때) */
-function rampAt(match, x, y) {
+function rampAt(match, x, y, z = Infinity) {
   let h = 0;
   for (const g of match.highs ?? []) {
-    if (!isSlope(g) || !(Math.abs(x - g.x) < g.w / 2 - 0.01 && Math.abs(y - g.y) < g.h / 2 - 0.01)) continue;
+    if (!isSlope(g) || !(Math.abs(x - g.x) < g.w / 2 - 0.01 && Math.abs(y - g.y) < g.h / 2 - 0.01) || (g.base ?? 0) > z + 150) continue;
     h = Math.max(h, highAt(g, x, y));
   }
   return h;
@@ -1248,7 +1248,7 @@ export function move(match, p, ax, ay, dt, speed = p.speed) {
   const walls = [
     ...(match.covers ?? []).filter((c) => c.hp > 0 && z < coverBase(match, c) + COVER_HEIGHT - 2 && z + 150 > coverBase(match, c)).map((c) => ({ c, pad: p.radius * 0.6 })),
     // 고지대 옆면: 가장자리 안쪽으로 발 중심이 들어가면 막음(그 위에 서면 바닥이 높아짐). 다리는 밑으로 지나가고, 오르막길은 아래에서 따로 본다
-    ...(match.highs ?? []).filter((g) => !g.bridge && !isSlope(g) && z < g.height - JUMP.step).map((g) => ({ c: g, pad: 0 })),
+    ...(match.highs ?? []).filter((g) => !g.bridge && !isSlope(g) && z < g.height - JUMP.step && z + 150 > (g.base ?? 0)).map((g) => ({ c: g, pad: g.wall ? p.radius * 0.7 : 0 })),
   ];
   for (const { c, pad } of walls) {
     const hw = c.w / 2 + pad, hh = c.h / 2 + pad;
@@ -1262,9 +1262,9 @@ export function move(match, p, ax, ay, dt, speed = p.speed) {
   // 오르막길·언덕: 비탈을 따라서는 걸어 오르지만, 옆에서 높은 곳으로 들어가려면 막힌다(한 축씩 되돌려 미끄러지듯).
   // 한 틱에 오를 수 있는 높이는 움직인 거리에 비례한다(빨리 걸어도 같은 비탈을 오른다)
   const climb = climbFor(Math.hypot(x - p.x, y - p.y));
-  if (rampAt(match, x, y) > z + climb) {
-    if (rampAt(match, x, p.y) <= z + climb) y = p.y;
-    else if (rampAt(match, p.x, y) <= z + climb) x = p.x;
+  if (rampAt(match, x, y, z) > z + climb) {
+    if (rampAt(match, x, p.y, z) <= z + climb) y = p.y;
+    else if (rampAt(match, p.x, y, z) <= z + climb) x = p.x;
     else { x = p.x; y = p.y; }
   }
   p.x = Math.min(B.maxX, Math.max(B.minX, x));

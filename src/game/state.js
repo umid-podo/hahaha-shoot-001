@@ -1,6 +1,6 @@
 import {
   RAIL_Y, COUNTDOWN, MAX_HP, BODY_RADIUS, MAX_SPEED, ARENA_WIDTH, CHARACTERS, WEAPONS, PRIMARY_IDS, SECONDARY_IDS, DEFAULT_SECONDARY, normalizeSecondaries, JET, COVERS, COVER,
-  STEEL, STEEL_SPOTS, HIGHS, ARENA_BOUNDS, EVADE, FLIGHT,
+  STEEL, STEEL_SPOTS, HIGHS, ARENA_BOUNDS, EVADE, FLIGHT, MAPS,
 } from './config.js';
 import { applyMap } from './maps.js';
 
@@ -142,7 +142,7 @@ export function createMatch(loadout = defaultLoadout(), seed = Date.now(), { wid
  * 또는 'cloud'(구름 위 하얀 섬: 하얀 블록 탑·아치·공중 다리·기둥 숲) 또는 'fortress'(고공 요새: 매우 높은 고지대 2개·잇는 다리·오르막길·점프 패드) 둘레에 거대한 빌딩·계단식 탑·높은 다리·오르막길·점프 패드가 더 있다.
  */
 export function widen(match, map = 'wide') {
-  return applyMap(match, ['fortress', 'cloud'].includes(map) ? map : 'wide');
+  return applyMap(match, map in MAPS ? map : 'wide');
 }
 
 /** 원래 크기 경기장으로 되돌린다(테스트·예전 호출용). 스토리 스테이지는 applyMap으로 그 스테이지의 거대한 경기장을 쓴다 */

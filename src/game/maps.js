@@ -2,6 +2,7 @@ import {
   ARENA_WIDTH, ARENA_HEIGHT, FIELD, JUMP, COVER, PAD, HIGHS, WIDE_HIGHS, WIDE_COVERS, FORTRESS_HIGHS, FORTRESS_COVERS, FORTRESS_PADS, COVERS, RAIL_Y,
 } from './config.js';
 import { hillHeight } from './terrain.js';
+import { ARENAS } from './arenas.js';
 
 /**
  * 거대한 경기장(2인 대결의 넓은 옥상·고공 요새, 스토리 모드 모든 스테이지).
@@ -85,12 +86,22 @@ const MAPS = {
   // 구름 위 하얀 섬(2인 대결·연속 플레이): 가운데 시작 자리만 비우고 섬 전체를 하얀 블록 건축물로 빽빽하게
   cloud: { bounds: BIG_FIELD, keep: [arenaKeep(60), ...CLOUD_KEEP()], theme: 'cloud', count: 23, covers: 23, seed: 89, gap: 90 },
 };
+// 손으로 꾸민 경기장(arenas.js): 구조물은 정해진 자리에 두고, 빈 자리에 언덕과 엄폐물만 조금 덧놓는다
+const layouts = new Map();
+for (const [id, a] of Object.entries(ARENAS)) {
+  const layout = a.build();
+  layouts.set(id, layout);
+  MAPS[id] = {
+    bounds: a.bounds, keep: [arenaKeep(80), ...layout.highs.filter((g) => !g.bridge).map(rectOf), ...layout.covers.map(rectOf), ...layout.pads.map((p) => rectOf({ ...p, w: 220, h: 220 }))],
+    theme: 'none', count: 0, covers: a.scatter[0], coverKind: a.scatter[1], hills: a.hills, hillColor: a.hillColor, seed: a.seed, ceiling: a.ceiling,
+  };
+}
 export const MAP_IDS = Object.keys(MAPS);
 export const mapBounds = (id) => ({ ...(MAPS[id] ?? MAPS.wide).bounds });
 
 function pad(r, m) { return { minX: r.minX - m, maxX: r.maxX + m, minY: r.minY - m, maxY: r.maxY + m }; }
 function arenaKeep(m) { return { minX: -m, maxX: ARENA_WIDTH + m, minY: -m, maxY: ARENA_HEIGHT + m }; }
-const rectOf = (o) => ({ minX: o.x - o.w / 2, maxX: o.x + o.w / 2, minY: o.y - o.h / 2, maxY: o.y + o.h / 2 });
+function rectOf(o) { return { minX: o.x - o.w / 2, maxX: o.x + o.w / 2, minY: o.y - o.h / 2, maxY: o.y + o.h / 2 }; }
 const overlaps = (a, b, m = 0) => a.minX - m < b.maxX && a.maxX + m > b.minX && a.minY - m < b.maxY && a.maxY + m > b.minY;
 const inside = (r, B, m) => r.minX >= B.minX + m && r.maxX <= B.maxX - m && r.minY >= B.minY + m && r.maxY <= B.maxY - m;
 const span = (rng, a, b) => a + rng() * (b - a);
@@ -268,20 +279,20 @@ export function buildExtras(id) {
   // 바닥의 고저차: 빈 바닥에 완만한 언덕(사각뿔대, 어느 쪽에서든 걸어 오름)을 점대칭 쌍으로. 하늘은 바닥이 없어 빼고
   const big = cfg.bounds === BIG_FIELD;
   const hillCount = Math.round((cfg.hills ?? (cfg.theme === 'sky' ? 0 : big ? 14 : 5)) * DENSITY);
-  const hillSize = big ? [520, 1000] : [260, 460];
+  const hillSize = big || id in ARENAS ? [520, 1000] : [260, 460];
   let hills = 0;
   for (let tries = 0; hills < hillCount && tries < hillCount * 80; tries++) {
     const g = {
       x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)),
       w: roundTo(span(rng, ...hillSize)), h: roundTo(span(rng, ...hillSize)), height: roundTo(span(rng, 40, 150)), hill: true,
-      ...(cfg.theme === 'cloud' ? { style: 'white' } : {}),
+      ...(cfg.theme === 'cloud' ? { style: 'white' } : {}), ...(cfg.hillColor ? { color: cfg.hillColor } : {}),
     };
     g.height = hillHeight(g.w, g.h, g.height);
     const r = rectOf(g);
     // 가운데 예약 자리(원래 배치)에도 놓되, 원래 고지대·엄폐물·시작 줄과 둘레 건물은 피한다
     const taken = [...out.highs.map(rectOf), ...out.covers.map(rectOf), ...HIGHS.map(rectOf), ...COVERS.map(rectOf), ...(id === 'corridor' ? CORRIDOR_CORE.map(rectOf) : []),
-      ...(id === 'cloud' ? CLOUD_KEEP() : []), ...(big ? cfg.keep : []), ...Object.values(RAIL_Y).map((y) => ({ minX: 0, maxX: ARENA_WIDTH, minY: y - 140, maxY: y + 140 }))];
-    if (!inside(r, B, 100) || taken.some((u) => overlaps(r, u, 60)) || overlaps(r, mirrorRect(r), 60)
+      ...(id === 'cloud' ? CLOUD_KEEP() : []), ...(big || id in ARENAS ? cfg.keep : []), ...Object.values(RAIL_Y).map((y) => ({ minX: 0, maxX: ARENA_WIDTH, minY: y - 140, maxY: y + 140 }))];
+    if (!inside(r, B, 100) || taken.some((u) => overlaps(r, u, 60) || (id in ARENAS && overlaps(mirrorRect(r), u, 60))) || overlaps(r, mirrorRect(r), 60)
       || out.pads.some((p) => overlaps(r, rectOf({ x: p.x, y: p.y, w: PAD.r * 2, h: PAD.r * 2 }), 40))
       || (cfg.lanes ?? []).some(([y, half]) => r.minY < y + half && r.maxY > y - half)) continue;
     out.highs.push({ ...g, id: `${id}-hill${hills}a` }, { ...g, x: 2 * CX - g.x, y: 2 * CY - g.y, id: `${id}-hill${hills}b` });
@@ -293,10 +304,10 @@ export function buildExtras(id) {
   const coverCount = Math.round(cfg.covers * DENSITY);
   for (let tries = 0; covers < coverCount && tries < coverCount * 60; tries++) {
     const long = rng() < 0.5;
-    const c = { x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)), w: long ? 200 : 44, h: long ? 44 : 200 };
+    const c = { x: roundTo(span(rng, B.minX, B.maxX)), y: roundTo(span(rng, B.minY, CY)), w: long ? 200 : 44, h: long ? 44 : 200, ...(cfg.coverKind ? { kind: cfg.coverKind } : {}) };
     if (cfg.theme === 'sky') { c.w = 140; c.h = 140; c.kind = 'balloon'; }
     const r = rectOf(c);
-    if (!inside(r, B, 120) || solids().some((u) => overlaps(r, u, 110)) || overlaps(r, mirrorRect(r), 110)
+    if (!inside(r, B, 120) || solids().some((u) => overlaps(r, u, 110) || (id in ARENAS && overlaps(mirrorRect(r), u, 110))) || overlaps(r, mirrorRect(r), 110)
       || (cfg.lanes ?? []).some(([y, half]) => r.minY < y + half && r.maxY > y - half)) continue;
     const m = { ...c, x: 2 * CX - c.x, y: 2 * CY - c.y };
     out.covers.push({ ...c, id: `${id}-x${covers}a` }, { ...m, id: `${id}-x${covers}b` });
@@ -354,7 +365,10 @@ export function applyMap(match, id) {
   } else if (id === 'cloud') {
     highs = CLOUD_CORE;
     pads = CLOUD_PADS;
+  } else if (id in ARENAS) {
+    ({ highs, pads, covers } = layouts.get(id));
   }
+  match.nav = ARENAS[id]?.nav ? {} : null;
   match.highs = [...highs, ...extra.highs].map(copyHigh);
   match.pads = [...pads, ...extra.pads].map((p) => ({ r: PAD.r, power: PAD.power, h: 0, ...p }));
   match.covers = [...(match.covers ?? []), ...[...covers, ...extra.covers].map((c) => ({ ...c, hp: COVER.hp }))];

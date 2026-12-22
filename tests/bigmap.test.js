@@ -1,4 +1,5 @@
 // 거대한 경기장(모든 스테이지 넓이 10배)·꾹 누르는 점프·위아래 시선·구조물 관통 금지·탄속 3배·이동 속도(원래의 4/1.5배)
+import { ARENAS } from '../src/game/arenas.js';
 import './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,6 +99,7 @@ test('모든 스테이지 넓이 15배(5배의 3배): 2인 대결(넓은 옥상�
 
 test('거대한 고지대·건축물·점프 패드·고저차가 스테이지마다(점대칭, 늘 같은 배치)', () => {
   for (const id of MAP_IDS) {
+    if (id in ARENAS) continue; // 손으로 꾸민 맵은 arenas.test.js에서
     const e = buildExtras(id);
     assert.equal(buildExtras(id), e, '같은 배치');
     if (id === 'sky') { assert.ok(e.covers.length > 0 && e.highs.length === 0, '하늘은 방공 기구만'); continue; }

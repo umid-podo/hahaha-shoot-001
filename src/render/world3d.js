@@ -16,6 +16,8 @@ import { segmentRectTime } from '../game/collision.js';
 import { structureHit, groundAt } from '../game/terrain.js';
 import { modStore } from '../game/mods.js';
 import { viewRects } from './views.js';
+import { STAGE_BUILDERS, STAGE_SKIES } from './stages.js';
+Object.assign(SKIES, STAGE_SKIES);
 
 /**
  * 1인칭 3D 화면(three.js). 게임 상태(경기장 위에서 본 2D 좌표)를 그대로 읽어 3D로 그린다.
@@ -167,7 +169,8 @@ export function createWorld3D(canvas, wrap, assets) {
     const builders = { cloud: buildCloud, field: buildField, fortress: buildFortress, arena: buildRooftop, rooftop: buildRooftop, corridor: buildCorridor, sky: buildSky, road: buildRoad, bridge: buildBridge, drive: buildDrive };
     const SKY_OF = { arena: 'rooftop', field: 'rooftop', fortress: 'rooftop' };
     setSky(SKY_OF[key] ?? key);
-    env = { key, group, update: () => {}, ...(builders[key] ?? buildRooftop)(group, match) };
+    const tools = { setFog, makeRain, cloudMaterials, cityBuilding, canvasTexture, put };
+    env = { key, group, update: () => {}, ...(STAGE_BUILDERS[key] ?? builders[key] ?? buildRooftop)(group, match, tools) };
     fuse(group, { keep: env.moving ?? [], cell: 2400 });
   }
 
@@ -2572,7 +2575,7 @@ export function createWorld3D(canvas, wrap, assets) {
       const cut = match.cutscene;
       currentStage = match.story?.stage ?? null;
       // 옥상 연출을 쓰는 맵(연속 플레이 옥상류)은 맵 모양대로: 고공 요새·넓은 옥상·구름 위 하얀 섬
-      const roofEnv = match.map === 'fortress' ? 'fortress' : match.map === 'cloud' ? 'cloud' : match.map === 'wide' ? 'field' : null;
+      const roofEnv = match.map === 'fortress' ? 'fortress' : match.map === 'cloud' ? 'cloud' : match.map === 'wide' ? 'field' : match.map in STAGE_BUILDERS ? match.map : null;
       const key = !match.story ? (roofEnv ?? (match.wide ? 'field' : 'arena'))
         : cut?.kind === 'drive' && !cut.switched ? 'drive'
         : cut?.kind === 'lightning' && !cut.switched ? (cut.scene === 'roof' ? 'rooftop' : 'corridor')

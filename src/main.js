@@ -23,6 +23,7 @@ import {
   loadSettings, saveSettings, loadBalance, saveBalance, loadBalanceDefaults, saveBalanceDefaults, loadSingle, saveSingle, loadStory, saveStory,
   loadStorySave, saveStorySave, clearStorySave, useAccount, lastAccount, currentAccount, loadRank, saveRank,
 } from './storage/settings.js';
+import { MAP_SONG } from './audio/songs.js';
 import { applyOverrides, applyCustomDefaults, changedCount } from './game/balance.js';
 
 const MAX_FRAME_MS = 100;
@@ -80,7 +81,10 @@ let humans = [];
  */
 function musicSong() {
   const story = match?.story;
+  if (match && !story && !match.ranked) return MAP_SONG[match.map] ?? 'battle'; // 맵마다 어울리는 곡
   if (!story || match.cutscene || match.phase === 'result') return 'battle';
+  // 연속 플레이는 고른 경기장의 곡
+  if (story.endless && MAP_SONG[match.map]) return MAP_SONG[match.map];
   const boss = WAVES[story.wave].boss;
   if (boss && ['drop', 'fight'].includes(story.phase)) return boss === 'wilson' || boss === 'deathstar' ? boss : 'boss';
   return story.stage === 'sky' ? 'sky' : 'battle';
