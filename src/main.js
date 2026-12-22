@@ -6,6 +6,7 @@ import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
 import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
 import { createHub, hubSave, answerDuel, greet, npcGun, refit, HUB } from './game/hub.js';
 import { createDuelCard } from './ui/hub.js';
+import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
 import { createControls } from './input/pointer.js';
 import { createKataKeys, KATA_CODES } from './input/kata.js';
@@ -60,7 +61,7 @@ if (!MAPS[settings.versusMap]) settings.versusMap = 'wide';
 // 지금 대결하는 AI 플레이어 { name, design, weapon, map }
 let duel = null;
 // 로비·도시에서 떠날 때 저장해 둔 것(자리·시각·가방)과 마지막에 있던 곳. 네 무기고에 넣어 둔 것
-let hubSaved = {}, hubKind = 'lobby', stores = [[], [], [], []];
+let hubSaved = {}, hubKind = 'lobby', stores = [[], [], [], []], guide = null; // guide: 도시 길 안내로 고른 명소
 // 전체 메뉴(예전 타이틀 화면)에서 들어왔으면 '나가기'는 전체 메뉴로, 아니면 로비로
 let inMenu = false;
 const single = loadSingle();
@@ -250,7 +251,7 @@ function leaveHub() {
 /** 저장한 무기고 목록(파츠는 번호)을 화면에 쓰는 물건으로. 분해한 파츠·없는 무기는 뺀다 */
 function readStores() {
   const store = modStore();
-  stores = loadArmory().map((list) => list.map((it) => (it.weapon ? it : { part: store.items.find((p) => p.id === it.part) })).filter((it) => it.part || store.ownsWeapon(it.weapon)));
+  stores = loadArmory().map((list) => list.map((it) => (it.weapon ? it : { part: store.items.find((p) => p.id === it.part) })).filter((it) => it.part || ALL_WEAPONS.includes(it.weapon)));
 }
 /** 로비나 도시로 들어간다. at을 주면 도시의 그 자리에서, 없으면 지난번에 있던 자리에서 */
 function enterHub(kind = 'lobby', at = null) {
@@ -262,7 +263,7 @@ function enterHub(kind = 'lobby', at = null) {
   if (kind === 'lobby') readStores();
   const picks = Array.from({ length: settings.hubParty }, (_, i) => party[`P${i + 1}`]);
   match = createHub(kind, picks, { saved: hubSaved[kind], at: at ?? (kind === 'city' && !hubSaved.city ? 'lobby' : null), duels: settings.duels });
-  match.hub.stores = stores;
+  match.hub.stores = stores; match.hub.guide = guide;
   play();
   screens.announce(kind === 'city' ? '도시에 나왔습니다. 총은 쓸 수 없습니다.' : '로비에 들어왔습니다. 가운데 석상에서 모드와 맵을 고르세요.');
 }
@@ -503,6 +504,8 @@ const screens = createScreens({
     onAnswer: answer,
     onDuels: toggleDuels,
     onParty(n) { settings.hubParty = n; saveSettings(settings); enterHub(hubKind); },
+    guide: () => guide,
+    onGuide(id) { guide = id; if (match?.hub) match.hub.guide = id; },
     onTravel(to) { if (to === 'home') enterHub('city', 'home'); else enterHub('lobby'); },
     onWorkshop() { leaveHub(); screens.openWorkshop(); },
     onFullMenu: openMenu,

@@ -2,14 +2,15 @@
  * 로비와 도시: 싸우지 않고 돌아다니는 곳. 경기(match)와 같은 틀(step·3D 화면·조작)을 쓰고 match.hub에 이곳만의 상태를 둔다.
  *  - 로비: 무기고 네 개, 석상(모드·맵), 샌드백(피해·초당 피해), 돌아다니는 AI 플레이어와 대결.
  *  - 도시: 10분마다 도는 밤낮, 자동차, 집, 쇼핑몰과 물건, 배고픔·목마름. 총은 쓸 수 없다.
- * 상호작용은 수류탄(아이템) 키, 물건 쓰기는 발사 키, 가방 고르기는 무기 전환 키, 차 부르기는 조준 키를 쓴다.
+ * 상호작용은 수류탄(아이템) 키, 물건 들기·먹기는 발사 키, 가방 고르기는 무기 전환 키, 차 부르기는 조준 키를 쓴다. 도시에서는 점프할 수 없다.
+ * 도시가 넓어서 차·걷는 주민·점원은 정해진 수만 두고, 사람에게서 멀어지면 가까운 구역으로 옮겨 다시 쓴다.
  */
 import { createPlayer, createMatchWith, createRng } from './state.js';
 import { move, updateJump } from './update.js';
 import { TICK, WEAPONS, MAX_HP } from './config.js';
 import { groundAt, ceilingAt } from './terrain.js';
 import { lobbyPlan, LOBBY, BAGS } from './lobby.js';
-import { cityPlan, CITY, laneOf, onLoop, onRoad, WALK, PITCH, ROAD, VEHICLES } from './city.js';
+import { cityPlan, CITY, CELL, laneOf, onLoop, onRoad, WALK, PITCH, ROAD, VEHICLES } from './city.js';
 import { CAR_COLORS } from './vehicles.js';
 import { ITEMS } from './plan.js';
 import { citizenName } from './names.js';
@@ -18,10 +19,9 @@ import { citizenName } from './names.js';
 export const DAY = 600;
 export const NEEDS = { hunger: 420, thirst: 330, slow: 0.55, low: 25 }; // 가득에서 0까지 걸리는 초, 다 떨어지면 걷는 속도 배율
 export const HUB = {
-  walkers: 72, near: 26, sight: 3600, bagSize: 6, respawn: 20, askEvery: [28, 50], askTime: 14, dpsWindow: 3,
+  walkers: 60, clerks: 30, cars: 46, near: 26, sight: 3600, carSight: 9500, walkSight: 5400, bagSize: 6, respawn: 20, askEvery: [28, 50], askTime: 14, dpsWindow: 3,
   car: { top: 2600, back: -800, push: 1500, brake: 3200, drag: 0.55, turn: 2.1, seats: 4, home: 1 },
 };
-const CELL = 1200;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** 시계(0~DAY) → 시각(0~24). 0초는 아침 6시 */
@@ -59,6 +59,7 @@ export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, a
   const hub = match.hub = {
     kind, plan, rng, clock: saved.clock ?? DAY / 12, near: {}, duels, ask: null, askTimer: HUB.askEvery[0] * 0.6, taken: new Map(), tv: true, npcs: [], bags: [], cars: [], car: null, note: {}, picks,
   };
+  hub.spots = plan.spots;
   if (city) setupCity(match, hub); else setupLobby(match, hub);
   return match;
 }
@@ -66,7 +67,7 @@ export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, a
 function setupLobby(match, hub) {
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2, n = i * 5 + 2, weapon = NPC_GUNS[i % NPC_GUNS.length];
-    hub.npcs.push(makeNpc(n, { x: Math.cos(a) * 1150, y: Math.sin(a) * 560 - 260, primary: weapon, weapon, goal: null, rest: hub.rng() * 3, speed: 170 + hub.rng() * 130 }));
+    hub.npcs.push(makeNpc(n, { x: Math.cos(a) * 1150, y: Math.sin(a) * 560 - 260, primary: weapon, weapon, goal: null, rest: hub.rng() * 3, speed: 145 + hub.rng() * 110 }));
   }
   hub.bags = BAGS.map((b, i) => {
     const p = createPlayer({ id: `BAG${i + 1}`, team: 'isb', characterId: 'earth-arrow', weapon: 'pistol' }, { ai: true, name: '샌드백', radius: 40 });
@@ -75,50 +76,75 @@ function setupLobby(match, hub) {
   match.players = [...match.players, ...hub.npcs, ...hub.bags];
 }
 
+const TRAFFIC = ['sedan', 'taxi', 'suv', 'bus', 'sport', 'sedan', 'truck', 'suv', 'police'];
+const PAINT_OF = { taxi: '#F2C23A', police: '#F2F4F8', bus: '#3E8A5A', truck: '#3A5C8C' };
+const farFrom = (people, x, y) => Math.min(...people.map((p) => Math.hypot(p.x - x, p.y - y)));
+/** 구역 둘레의 찻길과 인도(한 번만 만들어 같은 길의 차끼리 서로 알아본다) */
+const laneFor = (lot) => (lot.lane ??= laneOf(lot));
+function walkFor(lot, out) { const k = `walk${out}`; if (!lot[k]) { const a = lot.w / 2 + out, b = lot.h / 2 + out; lot[k] = { x: lot.x, y: lot.y, a, b, length: (a + b) * 4 }; } return lot[k]; }
+/** 사람에게서 min~max 떨어진 길 위의 자리 하나. 못 찾으면 null */
+function findRoute(hub, loopOf, min, max) {
+  const lots = hub.plan.lots.filter((l) => farFrom(hub.people, l.x, l.y) < max + 1800);
+  for (let i = 0; i < 24 && lots.length; i++) {
+    const loop = loopOf(lots[Math.floor(hub.rng() * lots.length)]), s = hub.rng() * loop.length, [x, y] = onLoop(loop, s), d = farFrom(hub.people, x, y);
+    if (d >= min && d <= max) return { loop, s, x, y };
+  }
+  return null;
+}
+function placeCar(hub, c, min) {
+  const at = findRoute(hub, laneFor, min, HUB.carSight - 800);
+  if (!at || hub.cars.some((q) => q !== c && q.loop && Math.hypot(q.x - at.x, q.y - at.y) < 1100)) return;
+  Object.assign(c, at, { v: c.cruise, dir: onLoop(at.loop, at.s)[2] });
+}
+function placeWalker(hub, q, min) {
+  const at = findRoute(hub, (lot) => walkFor(lot, hub.rng() < 0.5 ? 14 : 164), min, HUB.walkSight - 400);
+  if (at) Object.assign(q, at, { previousX: at.x, previousY: at.y, z: 0 });
+}
+
 function setupCity(match, hub) {
   const { plan, rng } = hub;
+  hub.people = match.players;
   let n = 1;
   for (let i = 0; i < HUB.walkers; i++) {
-    const lot = plan.lots[Math.floor(rng() * plan.lots.length)], out = rng() < 0.5 ? 14 : 164;
-    const loop = { x: lot.x, y: lot.y, a: lot.w / 2 + out, b: lot.h / 2 + out }; loop.length = (loop.a + loop.b) * 4;
-    const [x, y] = onLoop(loop, 0);
-    hub.npcs.push(makeNpc(n++, { unarmed: true, loop, s: rng() * loop.length, way: rng() < 0.5 ? 1 : -1, pace: 120 + rng() * 130, x, y }));
+    const q = makeNpc(n++, { unarmed: true, loop: null, s: 0, way: rng() < 0.5 ? 1 : -1, pace: 105 + rng() * 110, x: -1e5, y: -1e5 });
+    hub.npcs.push(q); placeWalker(hub, q, 0);
   }
-  for (const c of plan.clerks) hub.npcs.push(makeNpc(n++, { unarmed: true, clerk: c.at, x: c.x, y: c.y, z: c.z ?? 0, turn: c.turn, aim: c.turn }));
-  // 도로를 도는 차: 구역마다 한두 대
-  plan.lots.forEach((lot, i) => {
-    const loop = laneOf(lot), count = lot.w > 3000 ? 3 : i % 3 ? 1 : 2;
-    for (let k = 0; k < count; k++) {
-      const kind = ['sedan', 'taxi', 'suv', 'bus', 'sport', 'sedan', 'truck', 'suv', 'police'][(i * 2 + k) % 9];
-      hub.cars.push({ kind, color: kind === 'taxi' ? '#F2C23A' : kind === 'police' ? '#F2F4F8' : kind === 'bus' ? '#3E8A5A' : kind === 'truck' ? '#3A5C8C' : CAR_COLORS[(i + k * 3) % CAR_COLORS.length], loop, s: (loop.length * (k + rng() * 0.6)) / count, v: 0, cruise: 520 + rng() * 260, x: 0, y: 0, dir: 0, roll: 0 });
-    }
-  });
+  for (let i = 0; i < HUB.clerks; i++) hub.npcs.push(makeNpc(n++, { unarmed: true, clerk: '가게', post: null, off: true, x: -1e5, y: -1e5 }));
+  for (let i = 0; i < HUB.cars; i++) {
+    const kind = TRAFFIC[(i * 2) % 9], c = { kind, color: PAINT_OF[kind] ?? CAR_COLORS[(i * 3) % CAR_COLORS.length], loop: null, s: 0, v: 0, cruise: 520 + rng() * 260, x: -1e5, y: -1e5, dir: 0, roll: 0 };
+    hub.cars.push(c); placeCar(hub, c, 500);
+  }
   const h = plan.carHome;
   hub.car = { kind: 'cabrio', x: h.x, y: h.y, dir: h.turn, v: 0, riders: [], leave: 0, steer: 0, roll: 0, look: 0 };
-  // 세워 둔 차는 부딪히는 벽이다(한 번만 더한다)
-  if (!plan.parkedDone) { plan.parkedDone = true; for (const c of plan.parked) { const v = VEHICLES[c.kind], side = Math.abs(Math.sin(c.turn)) > 0.7; plan.solid(c.x, c.y, side ? v.h : v.w, side ? v.w : v.h, 0, v.height); } }
-  // 가까운 벽만 골라 쓰도록 칸마다 나눠 둔다
-  if (!plan.grid) {
-    plan.grid = new Map();
-    for (const g of plan.highs) for (let i = Math.floor((g.x - g.w / 2) / CELL); i <= Math.floor((g.x + g.w / 2) / CELL); i++) for (let j = Math.floor((g.y - g.h / 2) / CELL); j <= Math.floor((g.y + g.h / 2) / CELL); j++) { const k = `${i},${j}`; if (!plan.grid.has(k)) plan.grid.set(k, []); plan.grid.get(k).push(g); }
-  }
-  hub.people = match.players;
   nearby(match, hub);
 }
 
-/** 사람들 둘레의 벽만 match.highs에, 가까운 주민만 match.players에 */
+/** 점원 서른 명을 사람과 가까운 가게 자리에 세운다. 이미 선 자리는 그대로 둔다 */
+function postClerks(hub) {
+  const posts = hub.plan.clerks.map((c) => ({ c, d: Math.min(...hub.people.map((p) => Math.hypot(p.x - c.x, p.y - c.y) + Math.abs((p.z ?? 0) - (c.z ?? 0)) * 2)) })).filter((o) => o.d < HUB.sight).sort((a, b) => a.d - b.d).slice(0, HUB.clerks).map((o) => o.c);
+  const want = new Set(posts), idle = [];
+  for (const q of hub.npcs) {
+    if (q.post === undefined || q.ride || q.follow) continue;
+    if (q.post && want.has(q.post)) want.delete(q.post); else { q.post = null; q.off = true; idle.push(q); }
+  }
+  for (const c of want) { const q = idle.pop(); if (!q) break; Object.assign(q, { post: c, off: false, clerk: c.at, x: c.x, y: c.y, previousX: c.x, previousY: c.y, z: c.z ?? 0, turn: c.turn, aim: c.turn, say: '', sayT: 0 }); }
+}
+
+/** 사람들 둘레의 벽과 물건만 match.highs·hub.spots에, 가까운 주민만 match.players에 */
 function nearby(match, hub) {
   const key = hub.people.map((p) => `${Math.floor(p.x / 400)},${Math.floor(p.y / 400)}`).join('|');
   if (key !== hub.highKey) {
     hub.highKey = key;
-    const out = new Set();
-    for (const p of hub.people) for (let i = Math.floor((p.x - 1500) / CELL); i <= Math.floor((p.x + 1500) / CELL); i++) for (let j = Math.floor((p.y - 1500) / CELL); j <= Math.floor((p.y + 1500) / CELL); j++) for (const g of hub.plan.grid.get(`${i},${j}`) ?? []) out.add(g);
-    match.highs = [...out];
+    const gather = (grid, r) => { const out = new Set(); for (const p of hub.people) for (let i = Math.floor((p.x - r) / CELL); i <= Math.floor((p.x + r) / CELL); i++) for (let j = Math.floor((p.y - r) / CELL); j <= Math.floor((p.y + r) / CELL); j++) for (const g of grid.get(`${i},${j}`) ?? []) out.add(g); return [...out]; };
+    match.highs = gather(hub.plan.grid, 1500); hub.spots = gather(hub.plan.spotGrid, 1000);
   }
   hub.gather = (hub.gather ?? 0) - 1;
   if (hub.gather > 0) return;
   hub.gather = 20;
-  const list = hub.npcs.map((q) => ({ q, d: q.ride ? 0 : Math.min(...hub.people.map((p) => Math.hypot(p.x - q.x, p.y - q.y) + Math.abs((p.z ?? 0) - (q.z ?? 0)) * 2)) })).filter((o) => o.d < HUB.sight).sort((a, b) => a.d - b.d).slice(0, HUB.near);
+  postClerks(hub);
+  for (const q of hub.npcs) if (q.loop !== undefined && !q.ride && !q.follow && !q.wantsDuel && farFrom(hub.people, q.x, q.y) > HUB.walkSight) placeWalker(hub, q, q.loop ? 2600 : 0);
+  for (const c of hub.cars) if (farFrom(hub.people, c.x, c.y) > HUB.carSight) placeCar(hub, c, 5500);
+  const list = hub.npcs.filter((q) => !q.off).map((q) => ({ q, d: q.ride ? 0 : Math.min(...hub.people.map((p) => Math.hypot(p.x - q.x, p.y - q.y) + Math.abs((p.z ?? 0) - (q.z ?? 0)) * 2)) })).filter((o) => o.d < HUB.sight).sort((a, b) => a.d - b.d).slice(0, HUB.near);
   match.players = [...hub.people, ...list.map((o) => o.q)];
 }
 
@@ -138,7 +164,7 @@ export function updateHub(match, inputs, dt, events) {
     updateOwnCar(match, hub, inputs, dt, events);
     for (const [id, t] of hub.taken) if (t - dt <= 0) hub.taken.delete(id); else hub.taken.set(id, t - dt);
   }
-  for (const q of hub.npcs) { if (q.sayT > 0 && (q.sayT -= dt) <= 0) q.say = ''; q.wave = Math.max(0, (q.wave ?? 0) - dt); q.previousX = q.x; q.previousY = q.y; if (q.ride) continue; if (q.follow) followPlayer(match, hub, q, dt); else if (city) walkCity(hub, q, dt, people); else walkLobby(match, hub, q, dt, people); }
+  for (const q of hub.npcs) { if (q.sayT > 0 && (q.sayT -= dt) <= 0) q.say = ''; q.wave = Math.max(0, (q.wave ?? 0) - dt); q.previousX = q.x; q.previousY = q.y; if (q.ride || q.off) continue; if (q.follow) followPlayer(match, hub, q, dt); else if (city) walkCity(hub, q, dt, people); else walkLobby(match, hub, q, dt, people); }
   for (const b of hub.bags) updateBag(match, b, dt);
   updateAsk(match, hub, dt, events, people);
   for (const p of people) {
@@ -164,7 +190,7 @@ function findSpot(match, hub, p) {
     if (off > 1.35 || s >= score) return;
     score = s; best = spot;
   };
-  for (const s of hub.plan.spots) {
+  for (const s of hub.spots) {
     if (Math.abs(s.x - p.x) > s.r || Math.abs(s.y - p.y) > s.r) continue;
     if (s.kind === 'item') { if (!hub.taken.has(s.id)) look(s.x, s.y, s.z - 80, s.r + 40, { ...s, label: `${ITEMS[s.item].name} 가져가기` }); } else look(s.x, s.y, s.z, s.r, s);
   }
@@ -177,20 +203,37 @@ function interact(match, hub, p, events) {
   const s = hub.near[p.id];
   if (!s) return;
   if (s.kind === 'item') {
-    if (p.bag.length >= HUB.bagSize) { tell(hub, p, '가방이 가득 찼어요. 먹거나 쓰면 자리가 나요'); return; }
-    p.bag.push(s.item); p.pick = p.bag.length - 1;
-    hub.taken.set(s.id, HUB.respawn);
-    events.push({ type: 'take', playerId: p.id, item: s.item, x: s.x, y: s.y });
+    take(hub, p, s, events);
   } else if (s.kind === 'seat') {
     p.seated = { x: p.x, y: p.y }; p.sit = true; p.x = p.previousX = s.x; p.y = p.previousY = s.y; p.z = s.z; p.vz = 0; p.turnTo = s.turn;
   } else if (s.kind === 'stand') standUp(p);
   else if (s.kind === 'tv') { hub.tv = !hub.tv; events.push({ type: 'click', playerId: p.id }); } else if (s.kind === 'bed') {
     hub.clock = DAY / 24; // 아침 7시
     tell(hub, p, '푹 잤어요. 아침이에요!'); events.push({ type: 'sleep', playerId: p.id });
+  } else if (s.kind === 'lift') {
+    Object.assign(p, { x: s.to.x, y: s.to.y, previousX: s.to.x, previousY: s.to.y, z: s.to.z, vz: 0 });
+    tell(hub, p, s.text); events.push({ type: 'lift', playerId: p.id });
   } else if (s.kind === 'car') board(match, hub, p, events);
   else if (s.kind === 'leave') leaveCar(match, hub, p, events);
   else events.push({ type: 'use', playerId: p.id, spot: s });
 }
+/** 놓인 물건을 집어 가방에 넣고 고른다. 가방이 가득 찼으면 false */
+function take(hub, p, s, events) {
+  if (p.bag.length >= HUB.bagSize) { tell(hub, p, '가방이 가득 찼어요. 먹으면 자리가 나요'); return false; }
+  p.bag.push(s.item); p.pick = p.bag.length - 1;
+  hub.taken.set(s.id, HUB.respawn);
+  events.push({ type: 'take', playerId: p.id, item: s.item, x: s.x, y: s.y });
+  return true;
+}
+/** 발사 키 한 번: 앞의 물건(없으면 가방에서 고른 것)을 손에 든다. 들고 있을 때 한 번 더: 먹거나 마신다 */
+function useHand(hub, p, events) {
+  const s = hub.near[p.id];
+  if (p.holding) { useItem(hub, p, events); return; }
+  if (s?.kind === 'item' && !hub.taken.has(s.id)) { if (!take(hub, p, s, events)) return; } else if (!p.bag.length) return; else events.push({ type: 'click', playerId: p.id });
+  p.holding = true;
+}
+/** 지금 손에 든 물건의 이름(없으면 null) */
+export const heldItem = (p) => (p.holding ? p.bag?.[p.pick] ?? null : null);
 export function standUp(p) { if (!p.seated) return; Object.assign(p, { x: p.seated.x, y: p.seated.y, previousX: p.seated.x, previousY: p.seated.y, seated: null, sit: false }); }
 
 /** 도시에서 사람 한 명: 총 대신 가방, 배고픔·목마름, 차 부르기 */
@@ -209,9 +252,11 @@ function cityPerson(match, hub, p, f, dt, events) {
   if (weak) { p.slowed = 0.2; p.slowFactor = NEEDS.slow; }
   if (weak && !p.weak) tell(hub, p, p.needs.hunger <= 0 ? '배가 너무 고파요. 쇼핑몰에서 음식을 찾아 먹어요' : '목이 너무 말라요. 쇼핑몰에서 음료를 마셔요', 4);
   p.weak = weak;
-  if (p.seated && (Math.hypot(f.moveAxis, f.moveY) > 0.4 || f.jump)) { f.jump = false; standUp(p); }
+  if (p.seated && (Math.hypot(f.moveAxis, f.moveY) > 0.4 || f.jump)) standUp(p);
+  else if (f.jump && !p.ride) tell(hub, p, '도시에서는 점프할 수 없어요', 1.4);
+  f.jump = f.jumpHeld = false;
   if (press && p.ride?.riders[0] === p.id) honk(match, hub, p, events);
-  else if (press && p.bag.length) useItem(hub, p, events);
+  else if (press) useHand(hub, p, events);
   if (summon && !p.ride) callCar(match, hub, p, events);
   // 달리는 차에 부딪히면 옆으로 밀려난다
   if (!p.ride && (p.z ?? 0) < 120) for (const c of [...hub.cars, hub.car]) {
@@ -226,8 +271,9 @@ function cityPerson(match, hub, p, f, dt, events) {
 
 function useItem(hub, p, events) {
   const id = p.bag[p.pick], it = ITEMS[id];
+  p.holding = false;
   if (!it) return;
-  if (!it.food && !it.drink) { tell(hub, p, `${it.name}: 가지고 다닐 수 있어요`); events.push({ type: 'click', playerId: p.id }); return; }
+  if (!it.food && !it.drink) { tell(hub, p, `${it.name}을(를) 가방에 넣었어요`); events.push({ type: 'click', playerId: p.id }); return; }
   p.bag.splice(p.pick, 1); p.pick = Math.max(0, Math.min(p.pick, p.bag.length - 1));
   p.needs.hunger = Math.min(100, p.needs.hunger + (it.food ?? 0)); p.needs.thirst = Math.min(100, p.needs.thirst + (it.drink ?? 0));
   tell(hub, p, `${it.name} ${it.food ? `배고픔 +${it.food}` : ''}${it.food && it.drink ? ' · ' : ''}${it.drink ? `목마름 +${it.drink}` : ''}`, 1.8);
@@ -265,7 +311,7 @@ function dropNpc(hub, q) {
   const loop = { x: lot.x, y: lot.y, a: lot.w / 2 + 14, b: lot.h / 2 + 14 }; loop.length = (loop.a + loop.b) * 4;
   let best = Infinity;
   for (let s = 0; s < loop.length; s += 100) { const [x, y] = onLoop(loop, s), d = Math.hypot(x - q.x, y - q.y); if (d < best) { best = d; q.s = s; } }
-  Object.assign(q, { ride: null, sit: false, loop, clerk: null, z: 0 }); say(q, '태워 줘서 고마워!');
+  Object.assign(q, { ride: null, sit: false, loop, z: 0 }); say(q, '태워 줘서 고마워!');
 }
 function honk(match, hub, p, events) {
   events.push({ type: 'honk', playerId: p.id });
@@ -335,6 +381,7 @@ function carFits(match, hub, x, y, dir) {
 /** 도로를 도는 차: 앞에 사람이나 차가 있으면 멈춘다 */
 function updateTraffic(match, hub, dt, people) {
   for (const c of hub.cars) {
+    if (!c.loop) continue;
     const len = VEHICLES[c.kind].w / 2, co = Math.cos(c.dir), si = Math.sin(c.dir);
     let gap = Infinity;
     const see = (x, y, r) => { const dx = x - c.x, dy = y - c.y; if (Math.abs(dx) > 1100 || Math.abs(dy) > 1100) return; const u = dx * co + dy * si, v = Math.abs(-dx * si + dy * co); if (u > 0 && v < 120 + r) gap = Math.min(gap, u - len - r); };
@@ -358,6 +405,7 @@ function walkCity(hub, q, dt, people) {
   if (p) { q.aim += wrap(Math.atan2(p.y - q.y, p.x - q.x) - q.aim) * Math.min(1, dt * 6); if (!q.met) { q.met = 12; if (hub.rng() < 0.5) { q.wave = 1.2; say(q, HELLO[Math.floor(hub.rng() * HELLO.length)], 2.2); } } }
   q.met = Math.max(0, (q.met ?? 0) - dt) || 0;
   if (p || q.clerk) { if (!p && q.clerk) q.aim += wrap(q.turn - q.aim) * Math.min(1, dt * 3); return; }
+  if (!q.loop) return;
   q.s += q.way * q.pace * dt;
   const [x, y, dir] = onLoop(q.loop, q.s);
   q.x = x; q.y = y; q.aim += wrap((q.way > 0 ? dir : dir + Math.PI) - q.aim) * Math.min(1, dt * 6);
@@ -378,7 +426,7 @@ function walkLobby(match, hub, q, dt, people) {
 function followPlayer(match, hub, q, dt) {
   const p = match.players.find((v) => v.id === q.follow), dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy) || 1;
   q.aim += wrap(Math.atan2(dy, dx) - q.aim) * Math.min(1, dt * 6);
-  if (d > 190) move(match, q, dx / d, dy / d, dt, 520);
+  if (d > 190) move(match, q, dx / d, dy / d, dt, 440);
   updateJump(match, q, false, dt, []);
 }
 

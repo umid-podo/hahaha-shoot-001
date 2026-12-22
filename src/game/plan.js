@@ -86,7 +86,7 @@ export class Plan {
 /** 집거나 먹고 마실 수 있는 물건. food: 배고픔, drink: 목마름이 차는 만큼 */
 export const ITEMS = {
   burger: { name: '햄버거', food: 45 }, pizza: { name: '피자', food: 40 }, hotdog: { name: '핫도그', food: 32 }, sandwich: { name: '샌드위치', food: 34 }, ramen: { name: '라면', food: 42, drink: 8 },
-  sushi: { name: '초밥', food: 30 }, apple: { name: '사과', food: 16, drink: 8 }, banana: { name: '바나나', food: 18 }, bread: { name: '빵', food: 24 }, donut: { name: '도넛', food: 20 }, cake: { name: '케이크', food: 28 }, icecream: { name: '아이스크림', food: 14, drink: 8 },
+  sushi: { name: '초밥', food: 30 }, fish: { name: '생선구이', food: 38 }, apple: { name: '사과', food: 16, drink: 8 }, banana: { name: '바나나', food: 18 }, bread: { name: '빵', food: 24 }, donut: { name: '도넛', food: 20 }, cake: { name: '케이크', food: 28 }, icecream: { name: '아이스크림', food: 14, drink: 8 },
   water: { name: '물', drink: 50 }, cola: { name: '콜라', drink: 34 }, juice: { name: '주스', drink: 40 }, milk: { name: '우유', drink: 36, food: 6 }, coffee: { name: '커피', drink: 26 }, bubbletea: { name: '버블티', drink: 34, food: 8 },
   teddy: { name: '곰 인형' }, ball: { name: '축구공' }, flowers: { name: '꽃다발' }, book: { name: '책' }, balloon: { name: '풍선' }, guitar: { name: '기타' }, gift: { name: '선물 상자' }, umbrella: { name: '우산' }, robot: { name: '장난감 로봇' }, hat: { name: '밀짚모자' },
 };

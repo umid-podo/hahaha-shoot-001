@@ -3,7 +3,8 @@ import { WEAPONS } from '../game/config.js';
 import { modStore } from '../game/mods.js';
 import { ROUND_START, ROUND_END } from '../game/ammo.js';
 import { applyMods } from './parts.js';
-import { fuse } from './assets3d.js';
+import { fuse, SOLID } from './assets3d.js';
+import { itemGeometry } from './props.js';
 import { refined, refinedGeometry, shapeSources } from './refine.js';
 
 /** 그 무기의 장탄 수(없거나 0이면 무제한) */
@@ -1413,6 +1414,16 @@ export function handShapes() {
   }
 }
 
+/** 도시에서 손에 든 물건(weapon이 'item:이름'). 물건을 손바닥 위로 쥔다 */
+function itemInHand(id) {
+  const model = new THREE.Group(), mesh = new THREE.Mesh(itemGeometry(id), SOLID);
+  mesh.geometry.computeBoundingBox();
+  const b = mesh.geometry.boundingBox, k = Math.min(0.24, 7 / Math.max(b.max.y - b.min.y, b.max.x - b.min.x));
+  mesh.scale.setScalar(k); mesh.position.y = 1;
+  model.add(mesh);
+  model.userData = { grip: { w: 3.4, d: 3.4, tilt: 0, x: 0, y: 0 } };
+  return model;
+}
 function build(weapon, equipped = {}) {
   const root = new THREE.Group();
   const mod = (model) => applyMods(model, equipped); // 개조 파츠 장착(작업실에서 고른 것)
@@ -1596,6 +1607,7 @@ function build(weapon, equipped = {}) {
       items.push(set(gun(flareGunModel(), 'cup'), { x: 6.5, y: -6.6, z: -31, yaw: 0.16, pitch: 0.03, k: 1.25 }));
       break;
     default:
+      if (weapon.startsWith('item:')) { items.push(set(gun(itemInHand(weapon.slice(5)), 'one'), { x: 9, y: -9.5, z: -25, yaw: 0.35, pitch: 0.12, roll: 0.1 })); break; }
       items.push(set(gun(mod(rifleModel())), { x: 12.5, y: -11, z: -30, yaw: 0.19, pitch: 0.03, roll: -0.06, k: 1.55 }));
   }
   root.userData.items = items;

@@ -602,6 +602,8 @@ button.unequip { background: #fff; border-color: #D9443A; color: #B3261E; font-w
 #screen-hub .card.wide { width: min(1040px, 100%); }
 .hub-body { display: grid; gap: 10px; text-align: left; }
 .hub-modes, .hub-maps { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); display: grid; }
+.hub-guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
+.hub-guide > button { min-height: 40px; padding: 6px; font-size: 15px; }
 .hub-say { margin: 0; font-size: 20px; font-weight: 700; text-align: center; }
 .hub-body > .hint { margin: 0; }
 .hub-party, .zombie-who, .armory-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -614,7 +616,7 @@ button.unequip { background: #fff; border-color: #D9443A; color: #B3261E; font-w
 .armory-icon { font-size: 24px; line-height: 1.2; }
 button.small { min-height: 34px; padding: 2px 12px; font-size: 13px; }
 .armory-tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
-.armory-tray .choice { display: grid; justify-items: center; font-size: 14px; }
+.armory-tray .choice { display: grid; align-content: center; min-height: 84px; justify-items: center; font-size: 14px; }
 .duel-card { position: fixed; top: 14px; left: 50%; z-index: 4; display: grid; gap: 8px; width: min(440px, calc(100vw - 32px)); padding: 12px 16px 14px; border: 3px solid #d9443a; border-radius: 16px; background: #fff; text-align: center; transform: translateX(-50%); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); overflow: hidden; }
 .duel-row { display: flex; justify-content: center; gap: 10px; }
 .duel-card i { position: absolute; left: 0; bottom: 0; height: 5px; background: #d9443a; }

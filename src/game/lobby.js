@@ -1,19 +1,29 @@
 import { Plan } from './plan.js';
+import { PRIMARY_IDS, SECONDARY_IDS } from './config.js';
 
 /**
  * 로비: 네 벽에 무기고가 하나씩, 가운데 총을 든 석상(모드·맵 고르기), 샌드백 두 개, 벽마다 모드를 알리는 그림 간판,
  * 재즈 피아노 무대와 도시로 나가는 문이 있는 넓은 홀.
  */
 export const LOBBY = { minX: -2000, maxX: 2000, minY: -1400, maxY: 1400, height: 760 };
-/** 무기고 벽에 걸린 무기(사진과 글대로 열 가지) */
+/** 1번 무기고 벽에 걸린 무기(사진과 글대로 열 가지) */
 export const RACK_WEAPONS = ['rifle', 'pistol', 'smg', 'uzi', 'burstrifle', 'spray', 'revolver', 'shotgun', 'lmg', 'dagger'];
+/** 게임의 모든 무기(주무기·보조무기). 무기고에는 아직 사지 않은 무기도 전시할 수 있다 */
+export const ALL_WEAPONS = [...new Set([...PRIMARY_IDS, ...SECONDARY_IDS])];
+/** 무기고마다 벽에 걸린 무기 열 가지: 1번은 위의 열 가지, 나머지 무기는 2~4번에 나눠 걸어 네 벽을 합치면 모든 무기가 있다 */
+export const RACKS = (() => {
+  const rest = ALL_WEAPONS.filter((id) => !RACK_WEAPONS.includes(id)), racks = [RACK_WEAPONS, [], [], []];
+  rest.forEach((id, i) => racks[1 + (i % 3)].push(id));
+  for (const r of racks) for (const id of RACK_WEAPONS) if (r.length < 10 && !r.includes(id)) r.push(id);
+  return racks;
+})();
 /** 무기고 네 개: 벽 앞 가운데 자리와 벽에서 방 안쪽을 보는 방향 */
 export const ARMORIES = [
   { x: -1130, y: -1388, turn: Math.PI / 2, name: '1번 무기고' }, { x: 1130, y: -1388, turn: Math.PI / 2, name: '2번 무기고' },
   { x: -1130, y: 1388, turn: -Math.PI / 2, name: '3번 무기고' }, { x: 1130, y: 1388, turn: -Math.PI / 2, name: '4번 무기고' },
 ];
 /** 한 무기고에 넣어 둘 수 있는 수 */
-export const ARMORY_SLOTS = 8;
+export const ARMORY_SLOTS = 16;
 export const BAGS = [{ x: 1520, y: -330 }, { x: 1520, y: 330 }];
 /** 모드 포스터: 누르면 그 모드의 준비 화면 */
 export const POSTERS = [
