@@ -2,6 +2,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { WEAPONS } from '../game/config.js';
 import { modStore } from '../game/mods.js';
 import { applyMods } from './parts.js';
+import { fuse } from './assets3d.js';
+import { refined, refinedGeometry, shapeSources } from './refine.js';
 
 /** 그 무기의 장탄 수(없거나 0이면 무제한) */
 const WEAPON_MAG = (id) => (WEAPONS[id]?.mag > 0 ? WEAPONS[id].mag : Infinity);
@@ -29,12 +31,12 @@ function mat(color, { metal = 0.2, rough = 0.6, emissive = null, intensity = 1 }
 }
 /** 재질의 역할: 'metal'(쇠 부분)·'furniture'(손잡이·개머리판 같은 몸통). 총 색깔 파츠가 이 역할대로 색을 바꾼다 */
 const role = (m, r) => { m.userData.role = r; return m; };
-const STEEL = () => role(mat('#2A2C31', { metal: 0.85, rough: 0.38 }), 'metal');
-const BLUED = () => role(mat('#1A1C20', { metal: 0.8, rough: 0.45 }), 'metal');
-const POLY = () => role(mat('#1E1F23', { metal: 0.1, rough: 0.78 }), 'furniture');
-const POLY2 = () => role(mat('#2D2F34', { metal: 0.1, rough: 0.7 }), 'furniture');
-const MAGMAT = () => role(mat('#2E3035', { metal: 0.5, rough: 0.5 }), 'metal');
-const BLACK = () => mat('#060708', { metal: 0.2, rough: 0.9 });
+const STEEL = () => role(mat('#4A4F59', { metal: 0.85, rough: 0.36 }), 'metal');
+const BLUED = () => role(mat('#33373F', { metal: 0.8, rough: 0.42 }), 'metal');
+const POLY = () => role(mat('#2B2D33', { metal: 0.05, rough: 0.62 }), 'furniture');
+const POLY2 = () => role(mat('#3C3F47', { metal: 0.05, rough: 0.58 }), 'furniture');
+const MAGMAT = () => role(mat('#454952', { metal: 0.6, rough: 0.45 }), 'metal');
+const BLACK = () => mat('#0E1013', { metal: 0.2, rough: 0.8 });
 const STAINLESS = () => role(mat('#B8BCC4', { metal: 0.95, rough: 0.22 }), 'metal');
 const WOOD = () => role(mat('#7A4724', { metal: 0, rough: 0.55 }), 'furniture');
 const WOOD_DARK = () => role(mat('#4E2C15', { metal: 0, rough: 0.6 }), 'furniture');
@@ -42,7 +44,7 @@ const OLIVE = () => role(mat('#5B6440', { metal: 0.05, rough: 0.7 }), 'furniture
 const BRASS = () => mat('#C9A34B', { metal: 1, rough: 0.28 });
 const COPPER = () => mat('#C06E3C', { metal: 1, rough: 0.3 });
 const SKIN = () => mat('#E9BC97', { metal: 0, rough: 0.68 });
-const SLEEVE = () => mat('#15171C', { metal: 0, rough: 0.92 });
+const SLEEVE = () => mat('#23262F', { metal: 0, rough: 0.9 });
 const CUFF = () => mat('#EDEFF2', { metal: 0, rough: 0.8 });
 
 // ── 도형 도우미 ──
@@ -50,9 +52,12 @@ const CUFF = () => mat('#EDEFF2', { metal: 0, rough: 0.8 });
 function slab(points, depth, material, { bevel = 0.18, holes = [], z = 0 } = {}) {
   const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-  const core = Math.max(0.02, depth - bevel * 2);
+  // 나무·폴리머 손잡이와 개머리판은 손에 쥐기 좋게 옆모습은 그대로 두고 모서리를 크게 둥글린다
+  const soft = material.userData.role === 'furniture' && material.metalness <= 0.05 && depth >= 1.6 && !holes.length;
+  const round = soft ? Math.max(bevel, Math.min(0.95, depth * 0.32)) : bevel;
+  const core = Math.max(0.02, depth - round * 2);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: core, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 8,
+    depth: core, bevelEnabled: bevel > 0, bevelThickness: round, bevelSize: round, bevelOffset: bevel - round, bevelSegments: soft ? 5 : 2, curveSegments: 8,
   });
   geo.translate(0, 0, -core / 2 + z);
   return new THREE.Mesh(geo, material);
@@ -99,15 +104,15 @@ function magazine(g, parts, dir, base) {
 function sub(g) { const m = new THREE.Group(); g.add(m); return m; }
 
 // ── 손 ──
-/**
- * 권총 손잡이를 쥔 오른손. 손잡이 기준 좌표(원점 = 손잡이 가운데, y = 손잡이 축 위쪽, x = 앞, z = 오른쪽)에서 만든다.
- * w: 손잡이 두께(z), d: 손잡이 앞뒤 폭(x). 팔(소매)은 아래 뒤 오른쪽(카메라 쪽)으로 뻗는다.
- */
-function gripHand(w, d, { arm = [-26, -14, 12], tilt = 0 } = {}) {
+/** 손 살갗: Blender로 손바닥과 손가락을 한 덩어리로 이은 도형(guns.glb). 없으면 기본 도형 그대로 */
+function handSkin(key, make) {
+  shapeSources.set(key, make);
+  const g = new THREE.Group(), geo = refinedGeometry(key);
+  g.add(geo ? new THREE.Mesh(geo, SKIN()) : make());
+  return g;
+}
+function gripFingers(w, d) {
   const g = new THREE.Group();
-  // 팔 방향은 총 좌표로 받아 손잡이 기준 좌표로 돌린다
-  const c = Math.cos(tilt), sn = Math.sin(tilt);
-  arm = [c * arm[0] - sn * arm[1], sn * arm[0] + c * arm[1], arm[2]];
   const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), SKIN()); // 손등(둥글게)
   palm.scale.set(d / 2 + 1.4, 5.0, 1.7);
   palm.position.set(-0.3, 0, w / 2 + 0.9);
@@ -128,11 +133,9 @@ function gripHand(w, d, { arm = [-26, -14, 12], tilt = 0 } = {}) {
   thumb.rotation.z = Math.PI / 2 - 0.25;
   thumb.position.set(0.6, 4.0, -w / 2 - 0.8);
   g.add(thumb);
-  g.add(forearm([-d / 2 - 0.6, -3.8, w / 2 + 0.6], arm));
   return g;
 }
-/** 총열 덮개 아래를 받친 왼손. 원점 = 받치는 곳(총열 덮개 중심), r = 총열 덮개 반지름 */
-function supportHand(r, { arm = [-24, -20, -14] } = {}) {
+function supportFingers(r) {
   const g = new THREE.Group();
   const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), SKIN());
   palm.scale.set(4.8, 1.7, 4.2);
@@ -149,6 +152,23 @@ function supportHand(r, { arm = [-24, -20, -14] } = {}) {
   thumb.rotation.z = Math.PI / 2;
   thumb.position.set(1.2, -r * 0.4, r + 0.9);
   g.add(thumb);
+  return g;
+}
+/**
+ * 권총 손잡이를 쥔 오른손. 손잡이 기준 좌표(원점 = 손잡이 가운데, y = 손잡이 축 위쪽, x = 앞, z = 오른쪽)에서 만든다.
+ * w: 손잡이 두께(z), d: 손잡이 앞뒤 폭(x). 팔(소매)은 아래 뒤 오른쪽(카메라 쪽)으로 뻗는다.
+ */
+function gripHand(w, d, { arm = [-26, -14, 12], tilt = 0 } = {}) {
+  const g = handSkin(`grip-${w}-${d}`, () => gripFingers(w, d));
+  // 팔 방향은 총 좌표로 받아 손잡이 기준 좌표로 돌린다
+  const c = Math.cos(tilt), sn = Math.sin(tilt);
+  arm = [c * arm[0] - sn * arm[1], sn * arm[0] + c * arm[1], arm[2]];
+  g.add(forearm([-d / 2 - 0.6, -3.8, w / 2 + 0.6], arm));
+  return g;
+}
+/** 총열 덮개 아래를 받친 왼손. 원점 = 받치는 곳(총열 덮개 중심), r = 총열 덮개 반지름 */
+function supportHand(r, { arm = [-24, -20, -14] } = {}) {
+  const g = handSkin(`support-${r}`, () => supportFingers(r));
   g.add(forearm([-3.6, -r - 2.2, 0], arm));
   return g;
 }
@@ -163,9 +183,12 @@ function forearm(from, dir) {
   const cuff = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.8, 2.2, 18), CUFF());
   cuff.quaternion.copy(q);
   cuff.position.copy(a).addScaledVector(v, 1.1 / len);
-  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.4, len, 18), SLEEVE());
+  // 소매: 소맷단과 옅은 주름
+  const folds = [[2.6, 0.5], [3.35, 0.5], [3.6, 0.3], [3.6, -0.6], [3.42, -0.8]];
+  for (let k = 0; k <= 9; k++) folds.push([3.42 + k * 0.11 + (k % 2 ? 0.16 : -0.04), -2 - (k / 9) * (len - 2)]);
+  const sleeve = new THREE.Mesh(new THREE.LatheGeometry(folds.reverse().map(([r, y]) => new THREE.Vector2(r, -y)).reverse(), 24), SLEEVE());
   sleeve.quaternion.copy(q);
-  sleeve.position.copy(a).addScaledVector(v, (2.0 + len / 2) / len);
+  sleeve.position.copy(a).addScaledVector(v, 2.2 / len);
   const wrist = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.3, 2.4, 14), SKIN());
   wrist.quaternion.copy(q);
   wrist.position.copy(a);
@@ -181,7 +204,7 @@ function placeHand(hand, x, y, tilt) {
 
 // ── 총 모델(손 포함) ──
 /** 글록 계열 권총. two-tone이면 은색 슬라이드. 손잡이 기울기 0.2rad */
-function pistolModel({ twoTone = false } = {}) {
+function pistolShape({ twoTone = false } = {}) {
   const g = new THREE.Group();
   const slide = twoTone ? STAINLESS() : STEEL();
   g.add(slab([[-10, -0.9], [8.6, -0.9], [8.6, 1.15], [8.1, 1.6], [-9.6, 1.6], [-10, 1.2]], 2.5, slide, { bevel: 0.2 }));
@@ -215,7 +238,7 @@ function pistolModel({ twoTone = false } = {}) {
 }
 
 /** M4 카빈: 위 리시버·레일·도트 조준경·총열 덮개·가늠쇠 기둥·소염기·곡선 탄창·접이식 개머리판 */
-function rifleModel() {
+function rifleShape() {
   const g = new THREE.Group();
   g.add(slab([[-14, -1.6], [6, -1.6], [6, 2.0], [-14, 2.0]], 3.0, STEEL(), { bevel: 0.25 }));
   g.add(rail(-13.6, 5.6, 2.25, BLUED()));
@@ -282,7 +305,7 @@ function rifleModel() {
 }
 
 /** MP5: 둥근 리시버·장전 손잡이 튜브·둥근 가늠쇠 고리·곡선 탄창·접이식 개머리판(두 막대) */
-function smgModel() {
+function smgShape() {
   const g = new THREE.Group();
   g.add(tube(1.95, 1.95, -16, 8, STEEL(), { y: 0.2 }));
   g.add(slab([[-16, -2.0], [8, -2.0], [8, 0.6], [-16, 0.6]], 3.4, STEEL(), { bevel: 0.25 }));
@@ -322,7 +345,7 @@ function smgModel() {
 }
 
 /** 볼트액션 저격총: 국방색 개머리판·볼트 손잡이·조준경(대물렌즈·접안렌즈·다이얼)·머즐 브레이크·접은 양각대 */
-function sniperModel() {
+function sniperShape() {
   const g = new THREE.Group();
   g.add(tube(1.7, 1.7, -14, 10, STEEL()));
   g.add(tube(1.25, 0.85, 10, 58, STEEL(), { seg: 16 }));
@@ -376,7 +399,7 @@ function sniperModel() {
 }
 
 /** 펌프액션 샷건: 총열·통 탄창·홈 파인 펌프·나무 개머리판 */
-function shotgunModel() {
+function shotgunShape() {
   const g = new THREE.Group();
   g.add(slab([[-12, -2.4], [8, -2.4], [8, 1.9], [-10, 1.9], [-12, 1.0]], 3.0, BLUED(), { bevel: 0.25 }));
   g.add(box(6.0, 1.6, 0.06, BLACK(), -1, 0.2, 1.53));
@@ -407,7 +430,7 @@ function shotgunModel() {
 }
 
 /** RPG-7: 발사관·나무 열 차폐판·뒤 나팔관·손잡이·PGO-7 조준경(왼쪽)·탄두(장전돼 있을 때) */
-function rpgModel() {
+function rpgShape() {
   const g = new THREE.Group();
   g.add(tube(2.0, 2.0, -38, 40, BLUED(), { seg: 22 }));
   g.add(tube(4.6, 2.0, -56, -38, BLUED(), { seg: 22 }));
@@ -440,7 +463,7 @@ function rpgModel() {
 }
 
 /** 권총형 석궁: 몸통·손잡이·활(양쪽 날개)·시위·장전된 화살 */
-function crossbowModel() {
+function crossbowShape() {
   const g = new THREE.Group();
   g.add(slab([[-14, -1], [14, -1], [14, 1.2], [-12, 1.2], [-14, 0]], 2.2, POLY(), { bevel: 0.25 }));
   g.add(box(26, 0.3, 0.8, STEEL(), 1, 1.35));
@@ -475,7 +498,7 @@ function crossbowModel() {
 }
 
 /** 전투 나이프(클립 포인트 칼날·가드·고무 손잡이) */
-function daggerModel() {
+function daggerShape() {
   const g = new THREE.Group();
   g.add(slab([[0, -0.4], [13.5, -0.4], [18, 1.2], [14.2, 1.8], [12.5, 2.6], [0, 2.6]], 0.42, mat('#C8CDD4', { metal: 1, rough: 0.18 }), { bevel: 0.08 }));
   g.add(box(13, 0.3, 0.46, mat('#8E949C', { metal: 1, rough: 0.3 }), 6.5, 2.2));
@@ -488,7 +511,7 @@ function daggerModel() {
 }
 
 /** 즉사기: 검은 몸통에 분홍빛 코일이 감긴 에너지 총 */
-function instakillModel() {
+function instakillShape() {
   const g = new THREE.Group();
   const glow = mat('#FF3B6B', { metal: 0.2, rough: 0.3, emissive: '#FF2A60', intensity: 1.4 });
   g.add(slab([[-16, -2.6], [10, -2.6], [12, -1], [12, 2.4], [-14, 3.0], [-16, 1.2]], 4.4, mat('#24171E', { metal: 0.6, rough: 0.35 }), { bevel: 0.5 }));
@@ -512,7 +535,7 @@ function instakillModel() {
 }
 
 /** R-10 레이저 캐논: 손 없이 화면 아래 양쪽에서 나온 포신 두 개 */
-function laserModel() {
+function laserShape() {
   const g = new THREE.Group();
   const glow = mat('#FF2A2A', { emissive: '#FF2020', intensity: 1.6 });
   for (const z of [-1, 1]) {
@@ -572,8 +595,8 @@ function lightVersion(make, wings) {
     return g;
   } finally { ePal = null; }
 }
-const baekyaModel = () => lightVersion(energyPistolModel, [-4.5, 1.6, 1.7, 9]);
-const seomgwangModel = () => lightVersion(energyRifleModel, [-8, 4.2, 2.2, 11]);
+const baekyaShape = () => lightVersion(energyPistolModel, [-4.5, 1.6, 1.7, 9]);
+const seomgwangShape = () => lightVersion(energyRifleModel, [-8, 4.2, 2.2, 11]);
 /** 모서리를 깎은 사각형 옆모습(x0~x1, y0~y1, 깎는 크기 c) */
 const chamfer = (x0, y0, x1, y1, c) => [[x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c]];
 /** 육각 문양: 검은 육각 받침 + 양옆 면에 푸르게 빛나는 육각 고리. (x, y) 가운데, r 반지름, depth 총 두께(z) */
@@ -602,7 +625,7 @@ function sidePlates(g, points, t, material, z) {
  * 가운데 검은 육각 받침에 푸른 육각 고리, 그 위 작은 가늠자. 뒤는 흰 개머리판을 검은 테가 감싸고 손잡이와 이어진 큰 구멍(엄지 구멍 개머리판),
  * 개머리판 위 뒤쪽에 짧은 푸른 띠. 위에 검은 망원 조준경(앞뒤 렌즈가 푸르게 빛남).
  */
-function energyRifleModel() {
+function energyRifleShape() {
   const g = new THREE.Group();
   // 흰 윗몸통(앞이 조금 높고, 앞 끝은 비스듬히)
   g.add(slab([[-9, -0.6], [31, -0.6], [33, 1.2], [33, 4.0], [30, 5.4], [7, 5.4], [4, 4.2], [-9, 4.2]], 3.6, E_WHITE(), { bevel: 0.3 }));
@@ -661,7 +684,7 @@ function energyRifleModel() {
  * 에너지 권총(전설 쌍권총의 한 자루): 검은 몸통 위 흰 슬라이드 판(앞뒤 두 장, 윗면 가운데 검은 홈), 손잡이 위 검은 육각 받침에 푸른 육각 고리,
  * 아래가 앞으로 말린 검은 손잡이, 육각 문양 아래 작은 장식 고리.
  */
-function energyPistolModel() {
+function energyPistolShape() {
   const g = new THREE.Group();
   g.add(slab([[-10, -0.8], [9, -0.8], [9.4, 0.6], [8.6, 2.2], [-9.4, 2.2], [-10, 1.2]], 2.8, E_BLACK(), { bevel: 0.25 }));
   // 흰 슬라이드 판(옆면 앞·뒤, 윗면)
@@ -698,7 +721,7 @@ function energyPistolModel() {
  * 옆면에 길게 빛나는 푸른 띠, 가운데 검은 육각 받침에 푸른 육각 고리, 위에 흰 조준경, 뒤 검은 나팔관, 검은 손잡이 두 개.
  * 장전돼 있으면 발사관 앞에 푸르게 빛나는 에너지 탄두가 보인다.
  */
-function energyRpgModel() {
+function energyRpgShape() {
   const g = new THREE.Group();
   // 발사관: 검은 속관 + 흰 외장(앞뒤 두 토막) + 검은 이음 고리
   g.add(tube(2.3, 2.3, -40, 36, E_BLACK(), { seg: 22 }));
@@ -748,7 +771,7 @@ function energyRpgModel() {
 /**
  * 유탄 발사기(보조무기): 짧고 굵은 총열(앞 고리·홈), 돌아가는 6발 실린더, 접이식 개머리판, 앞 손잡이, 위에 커다란 조준경(스코프).
  */
-function grenadeLauncherModel() {
+function grenadeLauncherShape() {
   const g = new THREE.Group();
   const OD = role(mat('#4B5240', { metal: 0.25, rough: 0.6 }), 'furniture');
   // 총열(굵음)과 앞 고리
@@ -794,7 +817,7 @@ function grenadeLauncherModel() {
  * 전기충격기 발사기(보조무기): 노란 몸통에 검은 손잡이, 앞에 넓은 발사구(안쪽에 노란 전기충격기 탄과 푸른 전극),
  * 옆면 노랑·검정 경고 띠와 푸른 충전 표시등.
  */
-function stunLauncherModel() {
+function stunLauncherShape() {
   const g = new THREE.Group();
   const YEL = role(mat('#F2C230', { metal: 0.2, rough: 0.45 }), 'furniture');
   g.add(slab([[-10, -2], [16, -2], [18, 0], [18, 5], [16, 7], [-6, 7], [-10, 4]], 4.4, YEL, { bevel: 0.5 }));
@@ -825,7 +848,7 @@ function stunLauncherModel() {
  * 화염방사기: 길고 짙은 남색 주 관 위로 큰 휜 손잡이, 그 아래 나란한 연료관(검은 이음 슬리브 여러 개)이 앞에서 위로 굽어 점화구로 올라가고,
  * 앞 끝에는 구멍이 숭숭 뚫린 붉은 방열 덮개와 작은 불씨. 가운데 아래 붉은 연료통, 뒤 손잡이, 뒤쪽 아래 작은 붉은 통에 은빛 갈매기 줄무늬.
  */
-function flamethrowerModel() {
+function flamethrowerShape() {
   const g = new THREE.Group();
   const PIPE = role(mat('#262B36', { metal: 0.55, rough: 0.42 }), 'metal');
   const SLEEVE_B = mat('#121418', { metal: 0.1, rough: 0.8 });
@@ -893,10 +916,9 @@ function flamethrowerModel() {
   return g;
 }
 
-/** 무기 id → 손에 든 모습. hands: 오른손(주) + 왼손(받침) 구성 */
 
 /** 카타나: 길고 살짝 휜 칼날(+X), 둥근 날밑(츠바), 검은 끈을 감은 긴 손잡이 */
-function katanaModel() {
+function katanaShape() {
   const g = new THREE.Group();
   const blade = mat('#DDE2E8', { metal: 1, rough: 0.12 });
   // 칼날: 위로 살짝 휜 옆모습(등 쪽이 위)
@@ -916,7 +938,7 @@ function katanaModel() {
 }
 
 /** 폭동 진압 방패: 검은 테두리의 커다란 투명 방패(가운데 보는 창), 안쪽 손잡이 */
-function riotShieldModel() {
+function riotShieldShape() {
   const g = new THREE.Group();
   const clear = new THREE.MeshPhysicalMaterial({ color: '#B8C8DA', roughness: 0.15, metalness: 0, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
   const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 46, 28), clear);
@@ -930,7 +952,7 @@ function riotShieldModel() {
 }
 
 /** 화염폭탄: 기름이 든 초록 유리병에 불붙은 천 심지 */
-function firebombModel() {
+function firebombShape() {
   const g = new THREE.Group();
   const glass = new THREE.MeshPhysicalMaterial({ color: '#4E8A3A', roughness: 0.15, transparent: true, opacity: 0.75 });
   g.add(lathe([[-7, 0.1], [-7, 3.2], [1, 3.4], [3, 1.4], [6, 1.1], [7, 1.2]], glass));
@@ -946,7 +968,7 @@ function firebombModel() {
 }
 
 /** 구급상자(전설 보조무기): 빨간 상자에 흰 십자, 위 손잡이·금속 걸쇠 */
-function medkitModel() {
+function medkitShape() {
   const g = new THREE.Group();
   const red = mat('#C8281E', { metal: 0.1, rough: 0.45 }), white = mat('#F4F4F2', { rough: 0.5 });
   g.add(box(12, 8, 4.4, red, 2, 0));
@@ -962,7 +984,7 @@ function medkitModel() {
  * 붕대를 감는 왼팔(구급상자를 쓰는 동안만 보인다): 소매에서 나온 팔뚝을 화면 가운데로 내밀고,
  * 흰 붕대 두루마리가 팔을 빙글빙글 돌며 손목 쪽부터 붕대 감긴 자리가 하나씩 늘어난다(userData.bandage).
  */
-function bandageArmModel() {
+function bandageArmShape() {
   const g = new THREE.Group();
   g.add(tube(2.9, 2.9, -26, -13, SLEEVE(), { seg: 16 }));
   g.add(tube(2.7, 2.9, -14, -12.6, CUFF(), { seg: 16 }));
@@ -990,7 +1012,7 @@ function bandageArmModel() {
 }
 
 /** 워프스톤(전설 보조무기): 보라빛으로 빛나는 팔각 수정, 금속 받침 고리 */
-function warpstoneModel() {
+function warpstoneShape() {
   const g = new THREE.Group();
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.6, 0), mat('#B78CFF', { metal: 0.2, rough: 0.1, emissive: '#7A3DFF', intensity: 1.8 }));
   crystal.scale.set(1, 1.5, 1);
@@ -1005,7 +1027,7 @@ function warpstoneModel() {
 }
 
 /** 섬광탄 권총: 주황 몸통에 굵은 총열(안에 섬광탄), 검은 손잡이 */
-function flareGunModel() {
+function flareGunShape() {
   const g = new THREE.Group();
   const orange = role(mat('#F07A1A', { metal: 0.15, rough: 0.45 }), 'furniture');
   g.add(slab([[-5, -1], [5, -1], [6, 3], [-5, 3.2]], 3.4, orange, { bevel: 0.4 }));
@@ -1020,7 +1042,7 @@ function flareGunModel() {
 
 
 /** AK-47: 나무 개머리판·총열 덮개, 찍어 만든 리시버, 총열 위 가스관, 크게 휜 바나나 탄창, 앞 가늠쇠 */
-function ak47Model() {
+function ak47Shape() {
   const g = new THREE.Group();
   g.add(slab([[-12, -1.8], [8, -1.8], [8, 2.2], [-10, 2.6], [-12, 2.2]], 3.2, STEEL(), { bevel: 0.25 }));
   g.add(box(10, 0.4, 0.08, BLUED(), -2, 1.2, 1.64)); // 덮개 홈
@@ -1050,7 +1072,7 @@ function ak47Model() {
 }
 
 /** 3점사 소총: 검은 폴리머 불펍(탄창이 손잡이 뒤), 위 긴 운반 손잡이 겸 조준기, 점사 선택 표시 */
-function burstRifleModel() {
+function burstRifleShape() {
   const g = new THREE.Group();
   const body = role(mat('#2B2F36', { metal: 0.15, rough: 0.6 }), 'furniture');
   g.add(slab([[-30, -2.4], [12, -2.4], [16, 0], [16, 3], [-28, 3.4], [-31, 0]], 4.0, body, { bevel: 0.5 }));
@@ -1072,7 +1094,7 @@ function burstRifleModel() {
 }
 
 /** 개틀링: 총열 여섯 개 묶음(돈다)·앞뒤 고리, 네모난 몸통, 위 손잡이, 옆 탄통과 탄띠 */
-function gatlingModel() {
+function gatlingShape() {
   const g = new THREE.Group();
   g.add(slab([[-14, -4], [4, -4], [4, 5], [-14, 5]], 7.0, STEEL(), { bevel: 0.6 }));
   const barrels = new THREE.Group();
@@ -1095,7 +1117,7 @@ function gatlingModel() {
 }
 
 /** 투척용 단검: 짧고 넓은 양날 칼날·작은 가드·끈 감은 손잡이(던지기 좋게 손잡이 끝에 고리) */
-function throwKnifeModel() {
+function throwKnifeShape() {
   const g = new THREE.Group();
   g.add(slab([[0, -1.2], [10, -0.6], [14, 0.4], [10, 1.4], [0, 2.0]], 0.4, mat('#D6DBE2', { metal: 1, rough: 0.15 }), { bevel: 0.06 }));
   g.add(box(0.8, 4.4, 1.6, BLUED(), -0.4, 0.4));
@@ -1108,7 +1130,7 @@ function throwKnifeModel() {
 }
 
 /** 총칼: M4 카빈 총열 아래에 긴 칼날(총검)을 단 모양. 칼끝이 '총구' 자리 */
-function bayonetModel() {
+function bayonetShape() {
   const g = rifleModel();
   const blade = role(mat('#DDE2E8', { metal: 1, rough: 0.12 }), 'metal');
   g.add(box(3.2, 2.0, 1.6, BLUED(), 33.6, -1.6)); // 총검 꽂이
@@ -1120,7 +1142,7 @@ function bayonetModel() {
 }
 
 /** 산탄총(주무기): 펌프액션 산탄총 + 옆 탄띠(빨간 산탄 여섯 발)·고무 개머리 받침 */
-function combatShotgunModel() {
+function combatShotgunShape() {
   const g = shotgunModel();
   for (let i = 0; i < 6; i++) g.add(tube(0.55, 0.55, -10 + i * 1.5, -9 + i * 1.5, mat('#B3261E', { rough: 0.5 }), { y: -0.4, z: 1.9, seg: 8 }));
   g.add(box(9.5, 2.4, 0.3, POLY(), -6.2, -0.4, 1.7));
@@ -1128,7 +1150,7 @@ function combatShotgunModel() {
 }
 
 /** 경기관총: 굵은 총열·구멍 뚫린 총열 덮개·운반 손잡이·아래 탄통·접은 양각대 */
-function lmgModel() {
+function lmgShape() {
   const g = new THREE.Group();
   g.add(slab([[-16, -2.2], [10, -2.2], [10, 3.0], [-16, 3.0]], 4.2, STEEL(), { bevel: 0.35 }));
   g.add(rail(-15, 9, 3.3, BLUED()));
@@ -1157,7 +1179,7 @@ function lmgModel() {
 }
 
 /** 지정사수소총: 국방색 몸통·긴 총열·큰 조준경·10발 직선 탄창·조절식 개머리판 */
-function dmrModel() {
+function dmrShape() {
   const g = new THREE.Group();
   g.add(slab([[-14, -1.8], [8, -1.8], [8, 2.2], [-14, 2.2]], 3.2, OLIVE(), { bevel: 0.3 }));
   g.add(rail(-13, 7, 2.4, BLUED()));
@@ -1184,7 +1206,7 @@ function dmrModel() {
 }
 
 /** 리볼버: 긴 총열·여섯 발 실린더(장전할 때 돈다)·공이치기·나무 손잡이 */
-function revolverModel() {
+function revolverShape() {
   const g = new THREE.Group();
   g.add(slab([[-6, -0.8], [2, -0.8], [2, 2.2], [-6, 2.2]], 2.4, STAINLESS(), { bevel: 0.2 }));
   g.add(tube(0.75, 0.75, 2, 14, STAINLESS(), { y: 1.2, seg: 14 }));
@@ -1207,7 +1229,7 @@ function revolverModel() {
 }
 
 /** 기관권총: 권총에 긴 탄창·총구 보정기·앞 손잡이 레일 */
-function machinePistolModel() {
+function machinePistolShape() {
   const g = pistolModel();
   g.add(tube(0.9, 0.9, 8.6, 12, BLUED(), { seg: 12 }));
   for (let i = 0; i < 3; i++) g.add(box(0.5, 0.3, 2.0, BLACK(), 9.6 + i * 0.9, 0.9));
@@ -1215,6 +1237,61 @@ function machinePistolModel() {
   g.add(box(4.0, 1.2, 2.4, mat('#B3261E', { rough: 0.5 }), 4.0, -1.6)); // 연사 표시
   g.userData.muzzle = [12.1, 0, 0];
   return g;
+}
+
+/** 총마다 Blender로 다듬은 도형을 끼운 모델(refine.js) */
+const pistolModel = refined('pistol', pistolShape);
+const rifleModel = refined('rifle', rifleShape);
+const smgModel = refined('smg', smgShape);
+const sniperModel = refined('sniper', sniperShape);
+const shotgunModel = refined('shotgun', shotgunShape);
+const rpgModel = refined('rpg', rpgShape);
+const crossbowModel = refined('crossbow', crossbowShape);
+const daggerModel = refined('dagger', daggerShape);
+const instakillModel = refined('instakill', instakillShape);
+const laserModel = refined('laser', laserShape);
+const energyRifleModel = refined('energyRifle', energyRifleShape);
+const energyPistolModel = refined('energyPistol', energyPistolShape);
+const energyRpgModel = refined('energyRpg', energyRpgShape);
+const grenadeLauncherModel = refined('grenadeLauncher', grenadeLauncherShape);
+const stunLauncherModel = refined('stunLauncher', stunLauncherShape);
+const flamethrowerModel = refined('flamethrower', flamethrowerShape);
+const katanaModel = refined('katana', katanaShape);
+const riotShieldModel = refined('riotShield', riotShieldShape);
+const firebombModel = refined('firebomb', firebombShape);
+const medkitModel = refined('medkit', medkitShape);
+const bandageArmModel = refined('bandageArm', bandageArmShape);
+const warpstoneModel = refined('warpstone', warpstoneShape);
+const flareGunModel = refined('flareGun', flareGunShape);
+const ak47Model = refined('ak47', ak47Shape);
+const burstRifleModel = refined('burstRifle', burstRifleShape);
+const gatlingModel = refined('gatling', gatlingShape);
+const throwKnifeModel = refined('throwKnife', throwKnifeShape);
+const bayonetModel = refined('bayonet', bayonetShape);
+const combatShotgunModel = refined('combatShotgun', combatShotgunShape);
+const lmgModel = refined('lmg', lmgShape);
+const dmrModel = refined('dmr', dmrShape);
+const revolverModel = refined('revolver', revolverShape);
+const machinePistolModel = refined('machinePistol', machinePistolShape);
+const baekyaModel = refined('baekya', baekyaShape);
+const seomgwangModel = refined('seomgwang', seomgwangShape);
+
+/** 따로 움직이는 부품(탄창·탄두·화살·총열 묶음 등)만 남기고 총 하나를 재질별로 합쳐 그리기 호출을 줄인다 */
+function fuseGun(model) {
+  const u = model.userData;
+  const moving = [u.mag?.obj, u.warhead, u.arrow, u.barrels, u.cylinder, u.crystal, u.dart, ...(u.bandage ? [...u.bandage.wraps, u.bandage.roll] : [])].filter(Boolean);
+  fuse(model, { keep: moving });
+  for (const m of moving) if (m.isGroup) fuse(m);
+  return model;
+}
+
+/** 모든 총의 손 모양을 한 번씩 만든다(tools/blender/shapes.mjs가 손 도형을 모을 때) */
+export function handShapes() {
+  for (const make of Object.values(HELD)) {
+    const { grip, support } = make().userData;
+    if (grip?.w) gripHand(grip.w, grip.d);
+    if (support?.r) supportHand(support.r);
+  }
 }
 
 function build(weapon, equipped = {}) {
@@ -1225,6 +1302,7 @@ function build(weapon, equipped = {}) {
    * 손은 item에 붙어 있어 총을 돌려도(쌍권총 장전) 손은 그 자리에 있다.
    */
   const gun = (model, hands = 'two') => {
+    fuseGun(model);
     const g = new THREE.Group();
     const spin = new THREE.Group();
     const [px, py] = model.userData.pivot ?? [0, 0];
@@ -1551,7 +1629,7 @@ export function makeHeldGun(weapon, equipped = {}) {
   const root = new THREE.Group();
   const items = [];
   for (const side of PAIRED.has(weapon) ? [1, -1] : [1]) {
-    const model = applyMods(HELD[weapon](), equipped);
+    const model = fuseGun(applyMods(HELD[weapon](), equipped));
     const item = new THREE.Group();
     const spin = new THREE.Group();
     const [px, py] = model.userData.pivot ?? [0, 0];
@@ -1583,6 +1661,10 @@ export function poseHeldGun(root, p) {
     item.userData.poseY = anim.y * 0.6;
     item.rotation.set(anim.roll * side, 0, anim.pitch * 1.4 + (rl !== null && !PAIRED.has(weapon) && weapon !== 'rpg' && weapon !== 'energyrpg' ? -0.35 * e : 0));
     applyReload(item, weapon, rl, p);
+    // 장전하는 동안 왼손이 쥘 탄창 자리(figures.js가 팔을 뻗는다)
+    const { mag } = item.userData;
+    item.userData.helperPoint = rl !== null && rl > 0.08 && rl < 0.92 && mag && !PAIRED.has(weapon)
+      ? new THREE.Vector3(mag.base[0] + mag.obj.position.x, mag.base[1] + mag.obj.position.y, 0) : null;
   }
 }
 
@@ -1679,10 +1761,10 @@ function applyReload(item, weapon, rl, p) {
 export function createViewmodel() {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(VM_FOV, 1.6, 1, 600);
-  const hemi = new THREE.HemisphereLight('#C8D4FF', '#3A3A44', 1.6);
-  const key = new THREE.DirectionalLight('#FFFFFF', 1.8);
+  const hemi = new THREE.HemisphereLight('#D6DFFF', '#4A4650', 1.8);
+  const key = new THREE.DirectionalLight('#FFF4E4', 3.2);
   key.position.set(-30, 60, 40);
-  const rim = new THREE.DirectionalLight('#9FB8FF', 0.6);
+  const rim = new THREE.DirectionalLight('#9FB8FF', 1.6);
   rim.position.set(40, 10, -60);
   const flashLight = new THREE.PointLight('#FFB050', 0, 90, 1.6); // 늘 장면에 두고 세기만 바꾼다(빛 개수가 바뀌면 다시 컴파일됨)
   scene.add(hemi, key, rim, flashLight);
