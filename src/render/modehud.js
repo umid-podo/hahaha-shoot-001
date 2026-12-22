@@ -96,14 +96,14 @@ export function drawHubHud(ctx, match, p, rect, k = 1) {
       if (v > 0) { ctx.fillStyle = low ? '#FF4A3A' : color; ctx.beginPath(); ctx.roundRect(132, yy - 9, Math.max(14, 1.72 * v), 18, 9); ctx.fill(); }
     });
     // 가방
-    const n = HUB.bagSize, s = 62, x0 = cx - (n * (s + 6)) / 2, by = H - s - 22;
+    const n = HUB.bagSize, s = 62, x0 = Math.max(336, cx - (n * (s + 6)) / 2), by = H - s - 22;
     for (let i = 0; i < n; i++) {
       const id = p.bag[i], on = i === p.pick && id;
       panel(ctx, x0 + i * (s + 6), by, s, s, on ? 'rgba(255,226,74,0.92)' : 'rgba(12,16,24,0.6)', 10);
       if (id) { ctx.font = `34px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(ICON[id] ?? '📦', x0 + i * (s + 6) + s / 2, by + s / 2 + 2); }
     }
     const it = ITEMS[p.bag[p.pick]];
-    if (it) write(ctx, it.food || it.drink ? `${it.name} · 발사 키로 ${(it.food ?? 0) >= (it.drink ?? 0) ? '먹기' : '마시기'}` : it.name, cx, by - 18, 18);
+    if (it) write(ctx, it.food || it.drink ? `${it.name} · 발사 키로 ${(it.food ?? 0) >= (it.drink ?? 0) ? '먹기' : '마시기'}` : it.name, x0 + (n * (s + 6)) / 2, by - 18, 18);
     if (p.ride) {
       const v = Math.round(Math.abs(p.ride.v) * 0.045);
       panel(ctx, W - 210, H - 96, 190, 76); write(ctx, `${v}`, W - 118, H - 58, 44, '#FFFFFF', 'right'); write(ctx, 'km/h', W - 108, H - 50, 18, '#C9D4E8', 'left');

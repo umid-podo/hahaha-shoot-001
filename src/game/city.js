@@ -229,11 +229,20 @@ const BUILD = {
     p.boxes.push({ x, y, w: 2400, h: 520, base: F * 3 - 20, top: F * 3, glass: true });
     p.solid(x, y, 2400, 520, F * 3 - 20, F * 3 + 4);
     for (const f of [0, 1]) for (const s of [-1, 1]) {
-      const b = f * F, sx = x + s * (f ? 700 : 1080);
-      p.stairs(sx, y + s * 160 * (f ? -1 : 1), 840, 180, b, b + F, 'x', f ? -s : s, { color: '#4A4F58', escalator: true });
+      const b = f * F;
+      p.stairs(x + s * 1080, y + s * 160 * (f ? -1 : 1), 840, 180, b, b + F, 'x', f ? -s : s, { color: '#4A4F58', escalator: true });
     }
-    // 홀 난간(에스컬레이터가 닿는 양 끝은 비운다)
-    for (const f of [1, 2]) for (const s of [-1, 1]) p.box(x, y + s * 334, 3000, 8, f * F, f * F + 86, { glass: true });
+    // 위층 에스컬레이터는 홀을 가로지르는 구름다리에 닿고, 다리에서 남북 3층으로 이어진다
+    for (const s of [-1, 1]) {
+      p.floorPiece(x + s * 530 - 130, y - 330, x + s * 530 + 130, y + 330, F * 2, tile);
+      p.box(x + s * 396, y, 8, 660, F * 2, F * 2 + 86, { glass: true });
+      p.box(x + s * 664, y + s * 130, 8, 400, F * 2, F * 2 + 86, { glass: true });
+    }
+    // 홀 난간(에스컬레이터와 구름다리가 닿는 곳은 비운다)
+    for (const s of [-1, 1]) {
+      p.box(x, y + s * 334, 3000, 8, F, F + 86, { glass: true });
+      for (const [u, w2] of [[-1080, 840], [0, 800], [1080, 840]]) p.box(x + u, y + s * 334, w2, 8, F * 2, F * 2 + 86, { glass: true });
+    }
     p.prop('fountain', x, y, 0, 0, { big: true }, [420, 420, 70]);
     for (const s of [-1, 1]) for (const e of [-1, 1]) { p.prop('plant', x + s * 420, y + e * 250, 0, 0, { big: true, detail: true }, [70, 70, 140]); }
     // 층마다 남북으로 가게 자리: 1층 먹을 것, 2층 옷과 장난감, 3층 식당가
