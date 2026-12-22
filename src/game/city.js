@@ -86,8 +86,8 @@ function building(p, x, y, w, h, { door = 's', floors = 5, name, back = '#2B3A5C
   else p.box(x, y, w + 30, h + 30, ground, ground + 26, { color: back });
   // 간판과 차양
   const fx = x + c * (w / 2 + 20), fy = y + s * (h / 2 + 20), span = Math.min(c ? h : w, 1000) * 0.86;
-  p.sign(fx, fy, ground - 62, span, 96, face, { text: name, back, glow: true });
-  p.boxes.push({ x: x + c * (w / 2 + 55), y: y + s * (h / 2 + 55), w: c ? 110 : span, h: c ? span : 110, base: ground - 126, top: ground - 114, color: back });
+  p.sign(x + c * (w / 2 + 114), y + s * (h / 2 + 114), ground - 78, span, 96, face, { text: name, back, glow: true }); // 차양 앞에 달아 아래에서도 읽힌다
+  p.boxes.push({ x: x + c * (w / 2 + 55), y: y + s * (h / 2 + 55), w: c ? 110 : span, h: c ? span : 110, base: ground - 36, top: ground - 26, color: back });
   p.boxes.push({ x: x + c * (w / 2 - 120), y: y + s * (h / 2 - 120), w: 130, h: 130, base: 3, top: 5, floor: true, color: back });
   // 천장 등
   for (const [i, j] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) p.boxes.push({ x: x + i * w, y: y + j * h, w: 150, h: 40, base: ground - 38, top: ground - 32, color: '#FFF6DC', glow: '#FFE9B0', detail: true });
