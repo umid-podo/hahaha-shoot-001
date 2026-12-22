@@ -14,6 +14,7 @@ import { pollPadMenu } from './input/padmenu.js';
 import { blockBrowserGestures } from './input/gestures.js';
 import { loadAssets, createRenderer } from './render/canvas.js';
 import { createWorld3D } from './render/world3d.js';
+import { loadModels } from './render/assets3d.js';
 import { createScreens } from './ui/screens.js';
 import { modStore } from './game/mods.js';
 import { addWin, rankMessage } from './game/rank.js';
@@ -527,7 +528,7 @@ function frame(now) {
 async function boot() {
   screens.setLoading();
   try {
-    const assets = await loadAssets();
+    const [assets] = await Promise.all([loadAssets(), loadModels()]);
     renderer = createRenderer(document.querySelector('#arena'), document.querySelector('#arena-wrap'), assets);
     // WebGL을 쓸 수 없는 기기는 예전처럼 위에서 내려다본 2D 화면으로 그린다
     try {
