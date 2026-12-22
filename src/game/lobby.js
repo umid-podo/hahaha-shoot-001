@@ -27,7 +27,7 @@ export function lobbyPlan() {
   const p = new Plan(), { minX, maxX, minY, maxY } = LOBBY;
   // 석상과 받침대
   p.solid(0, 0, 330, 330, 0, 70); p.solid(0, 0, 190, 190, 0, 520);
-  p.spot('statue', 0, 0, 0, '모드와 맵 고르기', { r: 380 });
+  p.spot('statue', 0, 0, 0, '모드와 맵 고르기', { r: 560 });
   // 기둥 네 개
   for (const x of [-900, 900]) for (const y of [-560, 560]) p.solid(x, y, 120, 120, 0, 760, { wall: true });
   ARMORIES.forEach((a, i) => {

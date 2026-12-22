@@ -17,6 +17,13 @@
       <!-- 건 카타(스토리 모드에서 요원을 쓰러뜨릴 때마다) 동안에만 보이는 1·2·3·4 버튼 -->
       <div id="kata-keys" role="group" aria-label="건 카타 버튼"></div>
     </div>
+    <!-- 로비·도시: AI 플레이어의 대결 신청(수락·거절)과 신청 켜기/끄기 -->
+    <div id="duel-card" class="duel-card" role="alertdialog" aria-labelledby="duel-who" hidden>
+      <b id="duel-who"></b>
+      <div class="duel-row"><button id="duel-yes" class="primary" type="button">수락 (Y)</button><button id="duel-no" type="button">거절 (U)</button></div>
+      <i id="duel-time"></i>
+    </div>
+    <button id="duel-toggle" class="duel-toggle" type="button" aria-pressed="true" hidden></button>
     <p id="coin-toast" class="coin-toast" hidden></p>
     <p id="live" class="sr-only" aria-live="polite"></p>
   </main>
@@ -58,9 +65,11 @@
       <p id="load-status" role="status">에셋을 불러오는 중…</p>
       <button id="retry-btn" type="button" hidden>다시 시도</button>
       <div class="row">
+        <button id="lobby-btn" class="primary" type="button" disabled>로비로 들어가기</button>
         <button id="single-btn" class="primary" type="button" disabled>싱글 플레이 (vs AI · 스토리)</button>
         <button id="setup-btn" class="primary" type="button" disabled>2인 대결</button>
         <button id="ranked-btn" class="primary" type="button" disabled>랭크전 (2:2)</button>
+        <button id="zombie-btn" class="primary" type="button" disabled>좀비 모드 (1~4인)</button>
         <button id="training-btn" type="button" disabled>건 카타 수련장</button>
         <button id="mod-btn" type="button">총기 개조 <span class="coin-badge" id="menu-coins"></span></button>
         <button id="balance-btn" type="button">밸런스 조정</button>
@@ -113,7 +122,32 @@
       <ul id="ranked-player" class="slot-list"></ul>
       <div class="row">
         <button id="ranked-start-btn" class="primary" type="button">시작</button>
-        <button id="ranked-back-btn" type="button" data-pad-cancel>메인 메뉴</button>
+        <button id="ranked-back-btn" type="button" data-pad-cancel>나가기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 로비·도시에서 열리는 창(석상·무기고·대화·잠시 멈춤). 내용은 src/ui/hub.js -->
+  <section id="screen-hub" class="screen overlay" hidden>
+    <div class="card">
+      <h2 id="hub-title" tabindex="-1"></h2>
+      <div id="hub-body" class="hub-body"></div>
+      <div id="hub-row" class="row"></div>
+    </div>
+  </section>
+
+  <section id="screen-zombie" class="screen" hidden>
+    <div class="card single-card">
+      <h2 tabindex="-1">좀비 모드</h2>
+      <p class="hint">밤의 고속도로에서 버티세요. 좀비는 체력 50에 가까이 와서 할퀴기만 합니다. 웨이브마다 사람 수에 맞춰 3마리씩 늘어나고, 웨이브를 막아 내면 총알과 체력이 다시 차고 쓰러진 동료가 일어납니다.</p>
+      <div class="field-label">인원</div>
+      <div id="zombie-party" class="choices" role="group" aria-label="인원"></div>
+      <div id="zombie-level-title" class="field-label">AI 동료 실력</div>
+      <div id="zombie-level" class="choices" role="group" aria-label="AI 동료 실력"></div>
+      <ul id="zombie-slots" class="slot-list"></ul>
+      <div class="row">
+        <button id="zombie-start-btn" class="primary" type="button">시작</button>
+        <button class="menu-btn" type="button" data-pad-cancel>나가기</button>
       </div>
     </div>
   </section>
@@ -130,7 +164,7 @@
       <p id="narrow-warning" class="warning" hidden>화면이 좁아 조작 패널이 작습니다. 가로 화면·더 큰 화면이나 키보드를 사용하세요.</p>
       <div class="row">
         <button id="start-btn" class="primary" type="button">시작</button>
-        <button id="back-btn" type="button" data-pad-cancel>메인 메뉴</button>
+        <button id="back-btn" type="button" data-pad-cancel>나가기</button>
       </div>
     </div>
   </section>
@@ -146,6 +180,8 @@
       <div class="single-grid">
         <ul id="single-player" class="slot-list"></ul>
         <section id="free-setup" class="ai-setup team-isb" aria-labelledby="ai-setup-title">
+          <div class="field-label">맵</div>
+          <div id="free-maps" class="choices maps" role="group" aria-label="맵"></div>
           <b id="ai-setup-title">AI · ISB팀</b>
           <p class="hint">AI 캐릭터는 요원 1·요원 2 중에서 경기마다 무작위로 정해집니다. AI는 언제나 플레이어를 조준하고, 날아오는 탄을 움직여 피합니다.</p>
           <div class="field-label">난이도</div>
@@ -184,7 +220,7 @@
       </div>
       <div class="row">
         <button id="single-start-btn" class="primary" type="button">시작</button>
-        <button class="menu-btn" type="button" data-pad-cancel>메인 메뉴</button>
+        <button class="menu-btn" type="button" data-pad-cancel>나가기</button>
       </div>
     </div>
   </section>
@@ -198,7 +234,7 @@
         <button id="skip-stage-btn" type="button" hidden>다음 스테이지로 건너뛰기</button>
         <button class="restart-btn" type="button">다시 시작</button>
         <button class="setup-again-btn" type="button">캐릭터 선택</button>
-        <button class="menu-btn" type="button">메인 메뉴</button>
+        <button class="menu-btn" type="button">로비로 나가기</button>
         <button class="mute-toggle" type="button" aria-pressed="false">음소거</button>
       </div>
       <p id="save-status" class="hint" role="status"></p>
@@ -227,7 +263,7 @@
       <div class="row">
         <button class="primary restart-btn" type="button">재대결</button>
         <button class="setup-again-btn" type="button">캐릭터 선택</button>
-        <button class="menu-btn" type="button" data-pad-cancel>메인 메뉴</button>
+        <button class="menu-btn" type="button" data-pad-cancel>로비로</button>
       </div>
     </div>
   </section>
@@ -253,7 +289,7 @@
       <div class="mod-head">
         <h2 tabindex="-1">총기 개조 작업실</h2>
         <span class="coin-count" id="mod-coins" aria-live="polite"></span>
-        <button class="mod-close-btn" type="button" data-pad-cancel>메인 메뉴</button>
+        <button class="mod-close-btn" type="button" data-pad-cancel>나가기</button>
       </div>
       <div class="mod-grid">
         <div class="mod-left">

@@ -267,7 +267,7 @@ const BUILD = {
     p.prop('statue', l.x, l.y + 850, 0, Math.PI / 2, {}, [160, 160, 420]);
     for (const [i, s] of [-1, 1].entries()) p.sign(l.x + s * 1050, l.y + 700, 420, 420, 540, Math.PI / 2, { poster: ADS[i * 2][0], title: ADS[i * 2][1], sub: ADS[i * 2][2], glow: true, stand: true });
     p.spot('door', l.x, l.y + 470, 0, '로비로 들어가기', { r: 260, to: 'lobby' });
-    p.landmarks.lobby = { x: l.x, y: l.y + 640, name: '로비' };
+    p.landmarks.lobby = { x: l.x + 760, y: l.y + 900, name: '로비' };
   },
   police(p, l) {
     const m = building(p, l.x, l.y - 330, 1700, 1100, { door: 's', floors: 3, name: '경찰서', back: '#22428C', wall: '#DCE4F0', tower: ['office', '#DCE6F4'], doorWidth: 280 });

@@ -38,15 +38,16 @@ function makeNpc(n, extra) {
 /**
  * @param {'lobby'|'city'} kind
  * @param {object[]} picks 사람 1~4명의 선택
- * @param {{ seed?: number, saved?: { clock, needs, bag }, at?: string }} opts at: 도시에서 시작할 자리(landmarks의 이름)
+ * @param {{ seed?: number, saved?: object, at?: string, duels?: boolean }} opts saved: 지난번 hubSave의 값(자리·시각·가방), at: 도시에서 시작할 자리(landmarks의 이름, 없으면 지난번 자리)
  */
-export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, at = 'lobby', duels = true } = {}) {
+export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, at = null, duels = true } = {}) {
   const city = kind === 'city', plan = city ? cityPlan() : lobbyPlan(), rng = createRng(seed);
   const start = city ? plan.landmarks[at] ?? plan.landmarks.lobby : { x: 0, y: 900 };
   const players = picks.map((pick, i) => {
     const p = createPlayer({ id: `P${i + 1}`, team: 'earth', characterId: 'earth-arrow', weapon: 'pistol' }, { ...pick, endless: true });
-    p.x = p.previousX = start.x + (i - (picks.length - 1) / 2) * 110; p.y = p.previousY = start.y; p.aim = city ? Math.PI / 2 : -Math.PI / 2;
+    p.x = p.previousX = start.x + (i - (picks.length - 1) / 2) * 110; p.y = p.previousY = start.y; p.aim = city ? (start === plan.landmarks.lobby ? -Math.PI / 4 : -Math.PI / 2) : -Math.PI / 2;
     const old = saved.people?.[i];
+    if (old?.pos && !at) { [p.x, p.y, p.aim] = old.pos; p.previousX = p.x; p.previousY = p.y; }
     if (city) Object.assign(p, { unarmed: true, needs: { hunger: 100, thirst: 100, ...old?.needs }, bag: [...(old?.bag ?? [])], pick: 0 });
     return p;
   });
@@ -65,7 +66,7 @@ export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, a
 function setupLobby(match, hub) {
   for (let i = 0; i < 11; i++) {
     const a = (i / 11) * Math.PI * 2, n = i * 5 + 2, weapon = NPC_GUNS[i % NPC_GUNS.length];
-    hub.npcs.push(makeNpc(n, { x: Math.cos(a) * 1150, y: Math.sin(a) * 760, primary: weapon, weapon, goal: null, rest: hub.rng() * 3, speed: 170 + hub.rng() * 130 }));
+    hub.npcs.push(makeNpc(n, { x: Math.cos(a) * 1150, y: Math.sin(a) * 560 - 260, primary: weapon, weapon, goal: null, rest: hub.rng() * 3, speed: 170 + hub.rng() * 130 }));
   }
   hub.bags = BAGS.map((b, i) => {
     const p = createPlayer({ id: `BAG${i + 1}`, team: 'isb', characterId: 'earth-arrow', weapon: 'pistol' }, { ai: true, name: '샌드백', radius: 40 });
@@ -242,7 +243,7 @@ function board(match, hub, p, events) {
   car.riders.sort((a, b) => (a[0] === 'N') - (b[0] === 'N'));
   p.ride = car; p.sit = true; p.seated = null;
   events.push({ type: 'car-door', playerId: p.id });
-  if (car.riders[0] === p.id) tell(hub, p, '앞뒤·좌우로 운전, 발사 키는 경적(옆 사람을 태워요)', 3.5);
+  if (car.riders[0] === p.id) tell(hub, p, '이동 키로 운전 · 발사 키는 경적', 3);
 }
 function leaveCar(match, hub, p, events) {
   const car = hub.car, seat = car.riders.indexOf(p.id);
@@ -424,5 +425,16 @@ function updateBag(match, b, dt) {
 }
 
 /** 다음에 돌아왔을 때 이어질 것(시각·가방·배고픔) */
-export const hubSave = (match) => ({ clock: match.hub.clock, people: humansOf(match).map((p) => ({ needs: p.needs, bag: p.bag })) });
+export const hubSave = (match) => ({
+  clock: match.hub.clock,
+  people: humansOf(match).map((p) => ({ needs: p.needs, bag: p.bag, pos: (p.z ?? 0) > 60 || p.ride ? null : [p.seated?.x ?? p.x, p.seated?.y ?? p.y, p.aim] })),
+});
+/** 무기고에서 장비를 바꿨을 때 그 자리에서 새 장비로 갈아 끼운다 */
+export function refit(match, id, pick) {
+  const old = match.players.find((p) => p.id === id);
+  if (!old || match.hub.kind !== 'lobby') return;
+  const p = createPlayer({ id, team: 'earth', characterId: 'earth-arrow', weapon: 'pistol' }, { ...pick, endless: true });
+  for (const k of ['x', 'y', 'previousX', 'previousY', 'z', 'vz', 'aim', 'pitch']) if (old[k] !== undefined) p[k] = old[k];
+  match.players = match.players.map((q) => (q === old ? p : q));
+}
 export { WALK };

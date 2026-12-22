@@ -596,3 +596,27 @@ button.unequip { background: #fff; border-color: #D9443A; color: #B3261E; font-w
 .reveal-card.reveal-legend { max-width: 320px; border-color: #F5C518; background: linear-gradient(135deg, #111 0%, #3A2E00 35%, #F5C518 75%, #FFF 100%); color: #fff; box-shadow: 0 0 22px rgba(245, 197, 24, 0.9); }
 .reveal-card.reveal-legend .hint { color: #FFF6C8; }
 .shop-item.light-item { border-color: #F5C518; background: linear-gradient(135deg, #FFFBEA, #FFF 60%, #F2F2F2); box-shadow: 0 0 12px rgba(245, 197, 24, 0.55); }
+
+/* 로비·도시 창 */
+#screen-hub { z-index: 5; }
+#screen-hub .card.wide { width: min(1040px, 100%); }
+.hub-body { display: grid; gap: 10px; text-align: left; }
+.hub-modes, .hub-maps { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); display: grid; }
+.hub-say { margin: 0; font-size: 20px; font-weight: 700; text-align: center; }
+.hub-body > .hint { margin: 0; }
+.hub-party, .zombie-who, .armory-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.hub-party > button, .zombie-who > button, .armory-tabs > button { flex: 1; }
+.armory-now { padding: 8px 12px; border-radius: 10px; background: #eef6ff; font-weight: 700; }
+.armory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.armory-cell { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 128px; padding: 8px; border: 2px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; }
+.armory-cell.full { border: 2px solid var(--grade, #a8783a); background: #fff8ea; color: var(--ink); font-weight: 700; }
+.armory-cell img, .armory-tray img { width: 72px; height: 36px; object-fit: contain; }
+.armory-icon { font-size: 24px; line-height: 1.2; }
+button.small { min-height: 34px; padding: 2px 12px; font-size: 13px; }
+.armory-tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.armory-tray .choice { display: grid; justify-items: center; font-size: 14px; }
+.duel-card { position: fixed; top: 14px; left: 50%; z-index: 4; display: grid; gap: 8px; width: min(440px, calc(100vw - 32px)); padding: 12px 16px 14px; border: 3px solid #d9443a; border-radius: 16px; background: #fff; text-align: center; transform: translateX(-50%); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); overflow: hidden; }
+.duel-row { display: flex; justify-content: center; gap: 10px; }
+.duel-card i { position: absolute; left: 0; bottom: 0; height: 5px; background: #d9443a; }
+.duel-toggle { position: fixed; top: 12px; left: 12px; z-index: 3; min-height: 38px; padding: 4px 14px; border-radius: 19px; font-size: 14px; opacity: 0.92; }
+#zombie-slots { align-items: start; }

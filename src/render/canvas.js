@@ -3400,7 +3400,8 @@ export function createRenderer(canvas, wrap, assets) {
     drawEvadeLines(p, rect, time, reducedMotion);
     for (const t of [...v.tags].sort((a, b) => b.dist - a.dist)) drawTag(t);
     const kick = hud.kick[p.id] ?? 0;
-    if (p.alive) {
+    if (p.alive && p.unarmed) { // 도시: 총이 없어 조준점·총알 표시가 없다
+    } else if (p.alive) {
       const weapon = WEAPONS[p.weapon];
       const reloading = (weapon.trigger === 'release' && p.cooldown > 0) || (weapon.ownCooldown && (p.cooldowns[weapon.id] ?? 0) > 0)
         || (weapon.battery && p.battery <= 0) || (weapon.heat && p.overheat > 0);
@@ -3419,8 +3420,8 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.fillText('쓰러짐', rect.x + rect.w / 2, rect.y + rect.h * 0.42);
     }
     drawHurt(p, rect, hud.hurtFrom[p.id], time, reducedMotion);
-    drawRadar(match, p, rect);
-    scaled(rect.x, rect.y + rect.h, Math.max(1, Math.min(uiScale, 1.3, rect.w / 560)), () => drawStatus(p, rect));
+    if (!match.hub) drawRadar(match, p, rect);
+    if (!p.unarmed) scaled(rect.x, rect.y + rect.h, Math.max(1, Math.min(uiScale, 1.3, rect.w / 560)), () => drawStatus(p, rect));
     drawStunned(p, rect);
     drawShieldHud(p, rect);
     drawAbility(p, rect);
@@ -3428,7 +3429,7 @@ export function createRenderer(canvas, wrap, assets) {
     drawNoteHud(p, rect);
     if (match.ranked) drawRankedHud(match, p, rect);
     if (match.zombie) drawZombieHud(ctx, match, p, rect);
-    if (match.hub) drawHubHud(ctx, match, p, rect);
+    if (match.hub) drawHubHud(ctx, match, p, rect, uiScale);
     ctx.restore();
   }
 
@@ -3734,11 +3735,11 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.font = 'bold 20px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const w = ctx.measureText(text).width + 30;
+      const w = ctx.measureText(text).width + 30, top = match.zombie ? 92 : 18; // 좀비 모드는 웨이브 표시 아래에
       ctx.fillStyle = 'rgba(10,14,24,0.6)';
-      ctx.beginPath(); ctx.roundRect(ARENA_WIDTH / 2 - w / 2, 18, w, 38, 19); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(ARENA_WIDTH / 2 - w / 2, top, w, 38, 19); ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(text, ARENA_WIDTH / 2, 38);
+      ctx.fillText(text, ARENA_WIDTH / 2, top + 20);
     }
   }
 

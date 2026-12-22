@@ -92,6 +92,19 @@ export function saveBalance(values) {
   } catch { /* 저장 불가 환경은 무시 */ }
 }
 
+// ── 로비 무기고: 네 칸마다 넣어 둔 무기·파츠. [{ weapon } 또는 { part: 파츠 id }] 네 묶음(계정마다) ──
+const ARMORY_KEY = 'haha2.armory.v1';
+export function loadArmory(n = account) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(accountKey(ARMORY_KEY, n)));
+    if (Array.isArray(saved)) return [0, 1, 2, 3].map((i) => (Array.isArray(saved[i]) ? saved[i].filter((it) => typeof it?.weapon === 'string' || Number.isFinite(it?.part)) : []));
+  } catch { /* 깨진 저장은 빈 무기고로 */ }
+  return [[], [], [], []];
+}
+export function saveArmory(stores, n = account) {
+  try { localStorage.setItem(accountKey(ARMORY_KEY, n), JSON.stringify(stores)); } catch { /* 저장 불가 환경은 무시 */ }
+}
+
 const SINGLE_KEY = 'haha2.single.v1';
 
 /**

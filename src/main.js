@@ -1,8 +1,11 @@
-import { TICK, COUNTDOWN, TEAM_NAME, KATA, RANKED, FALLBACK_WEAPON } from './game/config.js';
+import { TICK, COUNTDOWN, TEAM_NAME, KATA, RANKED, FALLBACK_WEAPON, MAPS } from './game/config.js';
 import { createRankedMatch, RANKED_MODES } from './game/ranked.js';
 import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from './game/state.js';
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
+import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
+import { createHub, hubSave, answerDuel, greet, npcGun, refit, HUB } from './game/hub.js';
+import { createDuelCard } from './ui/hub.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
 import { createControls } from './input/pointer.js';
 import { createKataKeys, KATA_CODES } from './input/kata.js';
@@ -21,7 +24,7 @@ import { addWin, rankMessage } from './game/rank.js';
 import { unlock, setMuted, playEvents, updateEngine, updateBattleMusic, restartMusic } from './audio/synth.js';
 import {
   loadSettings, saveSettings, loadBalance, saveBalance, loadBalanceDefaults, saveBalanceDefaults, loadSingle, saveSingle, loadStory, saveStory,
-  loadStorySave, saveStorySave, clearStorySave, useAccount, lastAccount, currentAccount, loadRank, saveRank,
+  loadStorySave, saveStorySave, clearStorySave, useAccount, lastAccount, currentAccount, loadRank, saveRank, loadArmory, saveArmory,
 } from './storage/settings.js';
 import { MAP_SONG } from './audio/songs.js';
 import { applyOverrides, applyCustomDefaults, changedCount } from './game/balance.js';
@@ -39,11 +42,27 @@ applyOverrides(loadBalance());
 const loadout = defaultLoadout();
 // 스토리 모드 2인 협동의 P2(지구방위팀) 선택. 2인 대결의 P2(ISB팀) 선택과는 따로 둔다.
 const coopLoadout = { P2: { characterId: COOP_SLOT.characterId, weapon: COOP_SLOT.weapon, secondary: loadout.P2.secondary } };
-// 'versus'(2인 대결), 'single'(싱글 플레이, P2는 AI), 'training'(건 카타 수련장) 또는 'ranked'(랭크전 2:2)
+// 좀비 모드(1~4인)와 로비·도시를 함께 다닐 때의 P2~P4 선택. P1은 언제나 loadout.P1
+const party = {
+  get P1() { return loadout.P1; },
+  P2: { characterId: 'earth-pizza', weapon: FALLBACK_WEAPON, secondary: 'smg' }, P3: { characterId: 'codename-x', weapon: FALLBACK_WEAPON, secondary: 'uzi' }, P4: { characterId: 'codename-v', weapon: FALLBACK_WEAPON, secondary: 'spray' },
+};
+// 'versus'(2인 대결), 'single'(싱글 플레이, P2는 AI), 'training'(건 카타 수련장), 'ranked'(랭크전 2:2), 'zombie'(좀비 모드) 또는 'duel'(로비·도시에서 만난 AI 플레이어와 대결)
 let mode = 'versus';
 // 랭크전 설정(경기 종류·AI 난이도·모함 점령전 제한시간): 브라우저에 저장
 settings.ranked = { mode: 'tank', difficulty: 'normal', captureTime: RANKED.capture.time, ...settings.ranked };
 if (!RANKED_MODES[settings.ranked.mode]) settings.ranked.mode = 'tank';
+settings.zombie = { people: 1, level: 'normal', ai: [false, false, false], ...settings.zombie };
+if (!(settings.zombie.people >= 1 && settings.zombie.people <= MAX_PARTY)) settings.zombie.people = 1;
+settings.duels ??= true; // AI 플레이어의 대결 신청 받기
+settings.hubParty ??= 1; // 로비·도시를 함께 다니는 사람 수
+if (!MAPS[settings.versusMap]) settings.versusMap = 'wide';
+// 지금 대결하는 AI 플레이어 { name, design, weapon, map }
+let duel = null;
+// 로비·도시에서 떠날 때 저장해 둔 것(자리·시각·가방)과 마지막에 있던 곳. 네 무기고에 넣어 둔 것
+let hubSaved = {}, hubKind = 'lobby', stores = [[], [], [], []];
+// 전체 메뉴(예전 타이틀 화면)에서 들어왔으면 '나가기'는 전체 메뉴로, 아니면 로비로
+let inMenu = false;
 const single = loadSingle();
 // 스토리 모드 웨이브별 요원 밸런스
 const story = loadStory();
@@ -135,11 +154,11 @@ function storyPartner() {
 /** 스토리 모드에 데려갈 AI 동료(직접 고른 캐릭터·주무기). 이어하기·저장한 판은 저장할 때의 동료. */
 const storyAllies = () => (resumeFrom ? resumeFrom.allyPicks ?? [] : single.storyAllyPicks.slice(0, single.storyAllies));
 /** 이번 틱에 움직일 AI들: 스토리 모드는 지금 경기장의 요원 전원, 자유 대전은 1명 */
-const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : match?.ranked ? match.ranked.brains : ai ? [ai] : []);
+const brains = () => (match?.story ? [...match.story.brains, ...match.story.allyBrains] : match?.ranked ? match.ranked.brains : match?.zombie ? match.zombie.brains : ai ? [ai] : []);
 
 /** 아직 해금·구매하지 않은 주무기를 고른 채로 남아 있으면(예전 저장·기본값) 기본 권총으로 */
 function ownedPicks() {
-  for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2]) {
+  for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2, party.P2, party.P3, party.P4]) {
     if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = FALLBACK_WEAPON;
     // 사지 않은 전설 보조무기(구급상자·워프스톤)는 고른 목록에서 뺀다
     if (pick?.secondaries?.some((id) => !modStore().ownsWeapon(id))) {
@@ -150,8 +169,20 @@ function ownedPicks() {
   }
 }
 
+/** 만난 AI 플레이어와 1:1. 모습과 무기는 그 사람 것 그대로 */
+function createDuel() {
+  const m = createMatch({ P1: loadout.P1, P2: { ai: true, name: duel.name, secondary: duel.weapon === 'smg' ? 'uzi' : 'smg' } }, Date.now(), { wide: true, map: duel.map });
+  const foe = m.players.find((p) => p.ai);
+  Object.assign(foe, { characterId: `citizen:${duel.design}`, primary: duel.weapon, weapon: duel.weapon, battery: 0 });
+  return m;
+}
+/** 좀비 모드의 사람과 AI 동료 */
+const zombiePicks = () => Array.from({ length: settings.zombie.people }, (_, i) => ({ ...party[`P${i + 1}`], ai: i > 0 && !!settings.zombie.ai[i - 1] }));
+
 function startMatch() {
   unlock();
+  if (match?.hub) leaveHub();
+  inMenu = false;
   ownedPicks();
   if (!storyMode()) resumeFrom = null;
   // 스토리 설정에서 고른 시작 스테이지(이어하기·건너뛰기가 아니면): 그 스테이지 처음부터 체력 가득
@@ -163,27 +194,41 @@ function startMatch() {
   const endless = storyMode() && !resumeFrom && single.storyStart === 'endless';
   storyClean = storyMode() && !startAt && !endless && (resumeFrom ? resumeFrom.clean === true : true);
   match = mode === 'ranked' ? createRankedMatch(settings.ranked.mode, loadout.P1, { difficulty: settings.ranked.difficulty, captureTime: settings.ranked.captureTime })
+    : mode === 'zombie' ? createZombieMatch(zombiePicks(), { difficulty: settings.zombie.level })
+    : mode === 'duel' ? createDuel()
     : mode === 'training' ? createTrainingMatch(loadout.P1)
     : storyMode() ? createStoryMatch(resumeFrom?.pick ?? loadout.P1, story, Date.now(), resumeFrom ?? startAt, storyPartner(), storyAllies(), { endless, endlessMap: single.endlessMap, endlessDifficulty: single.endlessDifficulty, endlessCount: single.endlessCount })
     // 2인 대결은 준비 화면에서 고른 경기장(넓은 옥상·고공 요새)
-    : createMatch(mode === 'single' ? singleLoadout() : loadout, Date.now(), { wide: true, map: mode === 'versus' ? settings.versusMap ?? 'wide' : 'wide' });
-  inputs = createInputs(match.players);
+    : createMatch(mode === 'single' ? singleLoadout() : loadout, Date.now(), { wide: true, map: settings.versusMap });
+  play();
+}
+
+/** 사람 플레이어를 찾아 터치 패널을 만든다(무기를 바꾸면 다시 부른다) */
+function connectPlayers() {
   humans = match.players.filter((p) => !p.ai);
-  const aiPlayer = match.players.find((p) => p.ai);
-  ai = aiPlayer && !match.story && !match.training && !match.ranked ? createAI(aiPlayer.id, single.difficulty) : null;
-  clearKeys();
-  clearGamepads();
   const groups = { earth: document.querySelector('#controls-earth'), isb: document.querySelector('#controls-isb') };
   // 일시정지 버튼은 스토리 1인에서 패널 안으로 옮기므로, 패널을 새로 만들기 전에 제자리(두 패널 사이)로 돌려놓는다
   controlsEl.insertBefore(pauseBtn, groups.isb);
   // 스토리 모드 1인: 패널 하나가 화면 너비를 다 쓴다(이동키 왼쪽 끝, 발사키 오른쪽 끝, 무기 버튼은 발사키 옆)
-  const solo = (!!match.story && !match.story.coop) || !!match.ranked;
+  const solo = (!!match.story && !match.story.coop) || !!match.ranked || ((!!match.zombie || !!match.hub) && humans.length === 1);
   controlsEl.classList.toggle('solo', solo);
   // 스토리 모드 2인 협동의 P2는 지구방위팀이지만 조작 패널은 오른쪽(평소 P2 자리)에 둔다
-  controls = createControls(groups, humans, inputs, (p) => (p.team === 'earth' && p.id === 'P2' ? 'isb' : p.team), { wide: solo });
+  // 터치 패널은 두 개까지(세 번째 사람부터는 컨트롤러)
+  controls = createControls(groups, humans.slice(0, 2), inputs, (p) => (p.team === 'earth' && p.id === 'P2' ? 'isb' : p.team), { wide: solo, hub: match.hub?.kind });
   if (solo) groups.earth.querySelector('.panel-mid').append(pauseBtn);
   controlsEl.classList.toggle('training', !!match.training);
-  if (!match.story && !match.training && !match.ranked && aiPlayer) groups[aiPlayer.team].replaceChildren(aiPanel(aiPlayer.team, `${aiPlayer.id} · ${aiPlayer.name}`, `난이도 ${DIFFICULTY[single.difficulty].name}`));
+  return groups;
+}
+
+/** 만들어 둔 match를 화면에 띄우고 조작을 잇는다(경기·로비·도시 모두) */
+function play() {
+  inputs = createInputs(match.players);
+  const aiPlayer = match.players.find((p) => p.ai);
+  ai = aiPlayer && !match.story && !match.training && !match.ranked && !match.zombie && !match.hub ? createAI(aiPlayer.id, single.difficulty) : null;
+  clearKeys();
+  clearGamepads();
+  const groups = connectPlayers();
+  if (ai) groups[aiPlayer.team].replaceChildren(aiPanel(aiPlayer.team, `${aiPlayer.id} · ${aiPlayer.name}`, `난이도 ${DIFFICULTY[single.difficulty].name}`));
   renderer.reset();
   world?.reset();
   restartMusic();
@@ -195,11 +240,95 @@ function startMatch() {
   }
 }
 
+// ── 로비와 도시 ──
+/** 지금 있는 로비·도시의 자리와 가방을 저장하고 떠난다 */
+function leaveHub() {
+  if (!match?.hub) return;
+  hubSaved[match.hub.kind] = hubSave(match);
+  match = null;
+}
+/** 저장한 무기고 목록(파츠는 번호)을 화면에 쓰는 물건으로. 분해한 파츠·없는 무기는 뺀다 */
+function readStores() {
+  const store = modStore();
+  stores = loadArmory().map((list) => list.map((it) => (it.weapon ? it : { part: store.items.find((p) => p.id === it.part) })).filter((it) => it.part || store.ownsWeapon(it.weapon)));
+}
+/** 로비나 도시로 들어간다. at을 주면 도시의 그 자리에서, 없으면 지난번에 있던 자리에서 */
+function enterHub(kind = 'lobby', at = null) {
+  unlock();
+  if (!world) { openMenu(); return; } // 3D를 쓸 수 없는 기기는 예전 메뉴로
+  leaveHub();
+  ownedPicks();
+  inMenu = false; resumeFrom = null; hubKind = kind;
+  if (kind === 'lobby') readStores();
+  const picks = Array.from({ length: settings.hubParty }, (_, i) => party[`P${i + 1}`]);
+  match = createHub(kind, picks, { saved: hubSaved[kind], at: at ?? (kind === 'city' && !hubSaved.city ? 'lobby' : null), duels: settings.duels });
+  match.hub.stores = stores;
+  play();
+  screens.announce(kind === 'city' ? '도시에 나왔습니다. 총은 쓸 수 없습니다.' : '로비에 들어왔습니다. 가운데 석상에서 모드와 맵을 고르세요.');
+}
+/** '나가기': 전체 메뉴에서 왔으면 전체 메뉴로, 아니면 있던 로비·도시로 */
+function goHome() {
+  if (inMenu && !match) { screens.show('menu'); return; }
+  enterHub(hubKind);
+}
+function openMenu() { leaveHub(); match = null; inMenu = true; screens.show('menu'); }
+/** 창을 열기 전에 로비·도시를 멈춘다 */
+function holdHub() { cancelAllInput(); match.phase = 'paused'; mouse.release(); }
+/** 석상·포스터에서 고른 모드로. go면 바로 시작, 아니면 준비 화면 */
+function chooseMode(state, go) {
+  if (state.mode === 'city') { enterHub('city', 'lobby'); return; }
+  if (state.map) settings.versusMap = state.map;
+  settings.hubMode = state.mode; saveSettings(settings);
+  mode = { versus: 'versus', zombie: 'zombie', ranked: 'ranked', training: 'training' }[state.mode] ?? 'single';
+  if (mode === 'single') {
+    single.mode = state.mode === 'free' ? 'free' : 'story';
+    if (state.mode === 'endless') { single.storyStart = 'endless'; if (state.endlessMap) single.endlessMap = state.endlessMap; } else if (state.mode === 'story' && single.storyStart === 'endless') single.storyStart = 'rooftop';
+    saveSingle(single);
+  }
+  if (go || mode === 'training') { resumeFrom = null; startMatch(); } else showSetup();
+}
+/** 수락한(또는 내가 신청한) 대결을 시작한다. 맵은 무작위 */
+function startDuel(foe) {
+  const maps = Object.keys(MAPS);
+  duel = { ...foe, map: maps[Math.floor(Math.random() * maps.length)] };
+  mode = 'duel';
+  startMatch();
+}
+function answer(yes) {
+  if (!match?.hub?.ask) return;
+  const foe = answerDuel(match, yes);
+  if (foe) startDuel(foe); else if (match.phase === 'paused') resume();
+}
+function toggleDuels() {
+  settings.duels = !settings.duels; saveSettings(settings);
+  if (match?.hub) { match.hub.duels = settings.duels; if (!settings.duels && match.hub.ask) answerDuel(match, false); }
+  screens.announce(`AI 플레이어 대결 신청 ${settings.duels ? '켜짐' : '꺼짐'}`);
+  return settings.duels;
+}
+/** 로비·도시에서 상호작용한 것에 맞는 창을 연다 */
+function useSpot(spot) {
+  if (spot.kind === 'door') { if (spot.to === 'city') enterHub('city', 'lobby'); else enterHub('lobby'); return; }
+  if (spot.kind === 'menu') { openMenu(); return; }
+  if (spot.kind === 'workshop') { leaveHub(); screens.openWorkshop(); return; }
+  if (spot.kind === 'poster') { chooseMode({ mode: spot.mode }, false); return; }
+  holdHub();
+  if (spot.kind === 'statue') screens.hub.statue({ mode: settings.hubMode ?? 'free', map: settings.versusMap, endlessMap: single.endlessMap });
+  if (spot.kind === 'armory') {
+    screens.hub.armory(spot.armory, loadout, stores, (key, value) => {
+      loadout.P1 = { ...loadout.P1, [key]: value };
+      refit(match, 'P1', loadout.P1);
+      connectPlayers();
+    });
+  }
+  if (spot.kind === 'npc') { const q = match.players.find((p) => p.id === spot.npc); if (q) screens.hub.talk(q, npcGun(q)); else resume(); }
+}
+
 function pause() {
   if (!active()) return;
   mouse?.release();
   cancelAllInput();
   match.phase = 'paused';
+  if (match.hub) { screens.hub.pause({ kind: match.hub.kind, duels: settings.duels, party: settings.hubParty }); return; }
   const next = match.story && !match.story.endless && nextStageOf(match.story.stage);
   screens.showPause(!!match.story && !match.story.endless, next ? `${STAGES[next].num}스테이지 ${STAGES[next].name}로 건너뛰기` : null);
 }
@@ -225,6 +354,7 @@ function skipStage() {
 }
 
 function resume() {
+  if (match.hub) { match.phase = 'playing'; screens.show('game'); return; }
   // 컷씬·킬캠·건 카타 중에 멈췄으면 카운트다운 없이 그 장면으로 돌아간다
   if (match.cutscene || match.killcam || match.gunkata) {
     match.phase = match.cutscene ? 'cutscene' : match.killcam ? 'killcam' : 'gunkata';
@@ -279,13 +409,18 @@ function continueStory() {
 
 function showSetup() {
   unlock();
+  if (mode === 'duel') { goHome(); return; }
+  if (match?.hub) leaveHub();
   ownedPicks();
   match = null;
   resumeFrom = null;
+  if (mode === 'zombie') { screens.showZombie(settings.zombie, party, pickParty, (value) => { settings.zombie = value; saveSettings(settings); }); return; }
   if (mode === 'ranked') { screens.showRanked(settings.ranked, loadout); return; }
-  if (mode === 'single') screens.showSingle(SLOTS[0], loadout, single, story, coopLoadout);
-  else screens.showReady(SLOTS, loadout, settings.versusMap ?? 'wide');
+  if (mode === 'single') screens.showSingle(SLOTS[0], loadout, single, story, coopLoadout, settings.versusMap);
+  else screens.showReady(SLOTS, loadout, settings.versusMap);
 }
+/** 좀비 모드 준비 화면의 선택 */
+function pickParty(id, key, value) { if (id === 'P1') loadout.P1 = { ...loadout.P1, [key]: value }; else party[id] = { ...party[id], [key]: value }; }
 
 /** 계정 고르기: 그 계정의 랭크·코인·배낭·산 무기·스토리 저장으로 바꾼다(다른 계정에는 영향 없음) */
 function selectAccount(n) {
@@ -297,7 +432,9 @@ function selectAccount(n) {
   ownedPicks();
   screens.setContinue(loadStorySave());
   screens.setAccount(n, rank);
-  screens.show('menu');
+  // 처음 시작하면 로비로 들어간다
+  hubSaved = {}; hubKind = 'lobby';
+  enterHub('lobby');
 }
 
 /**
@@ -351,9 +488,26 @@ const screens = createScreens({
   onContinue: continueStory,
   onClearSave() { clearStorySave(); resumeFrom = null; screens.setContinue(null); },
   onAccount: selectAccount,
-  onAccounts() { match = null; screens.showAccounts(currentAccount()); },
+  onAccounts() { leaveHub(); match = null; screens.showAccounts(currentAccount()); },
   onMap(id) { settings.versusMap = id; saveSettings(settings); },
-  onMenu() { match = null; screens.show('menu'); },
+  onMenu: goHome,
+  onLobby() { enterHub('lobby'); },
+  onZombie() { mode = 'zombie'; showSetup(); },
+  hub: {
+    onResume: () => resume(),
+    onStart: (state) => chooseMode(state, true),
+    onSetup: (state) => chooseMode(state, false),
+    onStores(list) { stores = list; saveArmory(list.map((s) => s.map((it) => (it.weapon ? { weapon: it.weapon } : { part: it.part.id })))); if (match?.hub) match.hub.stores = list.map((s) => [...s]); },
+    onDuel: (npc) => startDuel({ name: npc.name, design: npc.design, weapon: npcGun(npc) }),
+    onGreet(npc) { greet(match, npc); resume(); },
+    onAnswer: answer,
+    onDuels: toggleDuels,
+    onParty(n) { settings.hubParty = n; saveSettings(settings); enterHub(hubKind); },
+    onTravel(to) { if (to === 'home') enterHub('city', 'home'); else enterHub('lobby'); },
+    onWorkshop() { leaveHub(); screens.openWorkshop(); },
+    onFullMenu: openMenu,
+    onMute: () => toggle('muted'),
+  },
   onPause: pause,
   onResume: resume,
   onRetryLoad: boot,
@@ -396,6 +550,16 @@ const togglePause = () => {
   if (match?.phase === 'paused' && performance.now() - lockPausedAt < 400) return;
   return match?.phase === 'paused' ? resume() : pause();
 };
+// 로비·도시: Y 대결 수락, U 거절, T 대결 신청 켜기/끄기
+const duelCard = createDuelCard({ onAnswer: answer, onToggle: toggleDuels });
+window.addEventListener('keydown', (e) => {
+  if (!match?.hub || match.phase !== 'playing' || e.repeat) return;
+  if (e.code === 'KeyY') answer(true);
+  else if (e.code === 'KeyU') answer(false);
+  else if (e.code === 'KeyT') toggleDuels();
+});
+/** 컨트롤러 Back(View) 단추: 온 대결 신청을 창으로 연다 */
+const openAsk = () => { if (match?.hub?.ask && match.phase === 'playing') { const q = match.hub.ask; holdHub(); screens.hub.ask(q); } };
 attachKeyboard(() => (active() ? humanInputs() : null), togglePause);
 // 마우스: 게임 화면을 누르면 포인터를 잠그고 P1의 고개를 돌린다(Esc로 풀면 일시정지)
 const mouse = attachMouse(document.querySelector('#arena'), () => (active() && humans[0] ? inputs[humans[0].id] : null));
@@ -417,7 +581,7 @@ function frame(now) {
   const frameMs = Math.min(now - last, MAX_FRAME_MS);
   last = now;
   // 컨트롤러는 이벤트가 없어 매 프레임 읽는다(Start는 경기 밖에서도 일시정지 풀기에 쓴다).
-  pollGamepads(humans, active() ? inputs : null, togglePause);
+  pollGamepads(humans, active() ? inputs : null, togglePause, openAsk);
   // 경기 밖(메뉴·준비·일시정지·결과·밸런스 화면)에서는 컨트롤러로 버튼을 고른다(A 선택, B 취소).
   pollPadMenu(!active(), frameMs / 1000);
   if (active()) {
@@ -435,9 +599,15 @@ function frame(now) {
       renderer.addEvents(events, match);
       world?.addEvents(events, match);
       playEvents(events);
+      if (match.hub) {
+        const used = events.find((e) => e.type === 'use');
+        if (used) { useSpot(used.spot); break; }
+        if (events.some((e) => e.type === 'duel-ask')) screens.announce(`${match.hub.ask.name}이(가) 대결을 신청했습니다. Y 수락, U 거절.`);
+        continue;
+      }
       for (const e of events) {
         if (e.type === 'wave') {
-          screens.announce(e.endless ? `연속 플레이 ${e.endless}웨이브 시작` : `${waveLabel(e.wave)} 시작`);
+          screens.announce(e.zombie ? `좀비 모드 ${e.zombie}웨이브 시작` : e.endless ? `연속 플레이 ${e.endless}웨이브 시작` : `${waveLabel(e.wave)} 시작`);
         }
         // 연속 플레이: 웨이브를 깰 때마다 랭크 1레벨·1코인. 바로 저장되므로 중간에 그만둬도 남는다
         if (e.type === 'wave-clear' && e.endless) {
@@ -449,6 +619,11 @@ function frame(now) {
           coinToast(`${e.endless}웨이브 돌파! ${rankMessage(result)}`);
           endlessRankMsg = rankMessage(result);
         }
+        // 좀비 모드: 연속 플레이와 같이 웨이브마다 1코인
+        if (e.type === 'wave-clear' && e.zombie && e.zombie % ENDLESS.reward === 0) {
+          const coins = modStore().addCoins(1);
+          coinToast(`좀비 ${e.zombie}웨이브 돌파! 코인 +1 (가진 코인 ${coins})`);
+        }
         if (e.type === 'endless-reward') {
           const coins = modStore().addCoins(1);
           coinToast(`${e.cleared}웨이브 돌파! 코인 +1 (가진 코인 ${coins}) · ${endlessRankMsg}`);
@@ -458,7 +633,7 @@ function frame(now) {
           const coins = modStore().addCoins(1);
           coinToast(`스테이지 클리어! 코인 +1 (가진 코인 ${coins})`);
         }
-        if (e.type === 'wave-clear') screens.announce(e.endless ? `연속 플레이 ${e.endless}웨이브 클리어` : `${waveLabel(e.wave)} 클리어`);
+        if (e.type === 'wave-clear') screens.announce(e.zombie ? `좀비 모드 ${e.zombie}웨이브를 막아 냈습니다` : e.endless ? `연속 플레이 ${e.endless}웨이브 클리어` : `${waveLabel(e.wave)} 클리어`);
         if (e.type === 'stage') {
           screens.announce({
             sky: '3스테이지 하늘. 라이트닝을 타고 공중전! 체력이 모두 회복되었습니다.',
@@ -480,6 +655,7 @@ function frame(now) {
         }
         if (e.type !== 'down') continue;
         const p = match.players.find((pl) => pl.id === e.playerId);
+        if (!p || p.zombie) continue;
         screens.announce(`${TEAM_NAME[p.team]} ${p.id} ${p.name} 쓰러짐`);
       }
       if (match.phase === 'result') {
@@ -495,7 +671,7 @@ function frame(now) {
         const ended = match;
         const ranked = awardRank(ended);
         // 2인 대결: 이긴 사람이 승리 포즈(3D 화면이 그 사람을 비춘다)를 취한 뒤 결과 화면
-        const winnerPlayer = mode === 'versus' && !ended.story && ended.players.find((p) => p.team === ended.winner);
+        const winnerPlayer = ['versus', 'duel'].includes(mode) && !ended.story && ended.players.find((p) => p.team === ended.winner);
         if (winnerPlayer) {
           ended.victory = { id: winnerPlayer.id, t: 0 };
           screens.announce(`${winnerPlayer.id} ${winnerPlayer.name} 승리! 승리 포즈!`);
@@ -510,6 +686,7 @@ function frame(now) {
   // 건 카타 동안에는 조작 패널 대신 1·2·3·4 버튼, 눌러야 할 버튼은 빛난다
   controlsEl.classList.toggle('kata', !!match?.gunkata);
   kataKeys.sync(match?.phase === 'gunkata' ? glowingKey(match.gunkata) : null);
+  duelCard.sync(match?.hub, match?.phase === 'playing', HUB.askTime);
   if (match?.victory) match.victory.t += frameMs / 1000;
   if (match) {
     if (world) {
@@ -520,7 +697,7 @@ function frame(now) {
     } else {
       renderer.draw(match, inputs, frameMs / 1000, now / 1000, settings.reducedMotion);
     }
-    controls.sync(match.players, match.tick * TICK);
+    controls.sync(match.hub?.people ?? match.players, match.tick * TICK);
   }
   updateEngine(match?.phase === 'playing' ? match.jet : null);
   // 신나는 전투 음악: 카운트다운부터 경기·컷씬 동안. 일시정지·결과·메뉴에서는 작아지며 멈춘다.

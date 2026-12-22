@@ -810,6 +810,19 @@ export function playEvents(events) {
     if (e.type === 'drift') gunshot({ filter: 3000, q: 0.3, decay: 0.35, thump: 0, volume: 0.7 }); // 눈더미: 퍽(눈보라)
     if (e.type === 'splash') { gunshot({ filter: 900, q: 0.3, decay: 0.9, thump: 60, volume: 1.4 }); slide(500, 120, 0.6, 'sine', 0.6); } // 풍덩
     if (e.type === 'evade') { gunshot({ filter: 1800, q: 0.5, decay: 0.4, thump: 0, volume: 0.7 }); slide(700, 300, 0.4, 'triangle', 0.35); } // 슬라이딩: 바닥을 쓸며 '쉬이익'
+    // 좀비·로비·도시
+    if (e.type === 'zombie-claw') { gunshot({ filter: 1100, q: 1.2, decay: 0.16, thump: 90, volume: 0.8 }); slide(190, 70, 0.4, 'sawtooth', 0.5); } // 으르렁 할퀴기
+    if (e.type === 'take') [660, 990].forEach((f, i) => tone(f, 0.05, 'sine', i * 0.06));
+    if (e.type === 'eat') [0, 0.16, 0.32].forEach((d) => gunshot({ filter: 1700, q: 1.4, decay: 0.07, thump: 0, volume: 0.6 }, d)); // 아삭아삭
+    if (e.type === 'drink') [420, 360, 440, 380].forEach((f, i) => tone(f, 0.06, 'sine', i * 0.13)); // 꿀꺽꿀꺽
+    if (e.type === 'click') tone(1200, 0.03, 'square');
+    if (e.type === 'sleep') [523, 440, 349, 262, 523, 659, 784].forEach((f, i) => tone(f, 0.18, 'sine', i * 0.16));
+    if (e.type === 'car-door') { gunshot({ filter: 420, q: 0.7, decay: 0.12, thump: 110, volume: 0.9 }); tone(160, 0.05, 'square', 0.04); }
+    if (e.type === 'car-call') { [880, 880].forEach((f, i) => tone(f, 0.06, 'square', i * 0.12)); slide(120, 320, 0.5, 'sawtooth', 0.35); }
+    if (e.type === 'car-home') slide(700, 1900, 0.35, 'sine', 0.4);
+    if (e.type === 'car-bump') gunshot({ filter: 300, q: 0.5, decay: 0.25, thump: 100, volume: 1.1 });
+    if (e.type === 'honk') { tone(415, 0.32, 'square'); tone(523, 0.32, 'square'); }
+    if (e.type === 'duel-ask') [784, 988, 1175].forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.1));
     if (e.type === 'jump') slide(900, 250, 0.6, 'triangle', 0.6); // 뛰어내림
     if (e.type === 'chute') { gunshot({ filter: 1800, q: 0.6, decay: 0.25, thump: 0, volume: 0.8 }); slide(300, 180, 0.4, 'sine', 0.5); } // 낙하산 펴짐(펄럭)
     if (e.type === 'swap' && !playRecorded('swap')) { tone(1200, 0.03, 'square'); tone(900, 0.04, 'square', 0.05); } // 철컥
