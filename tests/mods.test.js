@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PRIMARY_IDS } from '../src/game/config.js';
 import {
   GRADES, PART_SLOTS, MOD_WEAPONS, canMount, seededRng, rollGrade, rollItem, designOf, nameOf, createModStore, SHOP, SHOP_BY_ID, SHOP_PRICE, STARTER_COINS,
 } from '../src/game/mods.js';
@@ -181,4 +182,13 @@ test('전설 무기 개조: 산 뒤에만 작업실에 나오고, 붙일 수 있
   store.items.push(scope);
   assert.ok(store.equip('energyrifle', scope.id));
   assert.equal(createModStore(storage).equipped('energyrifle').scope.id, 900, '다시 열어도 장착 그대로');
+});
+
+test('무기고에서 들 수 있는 무기: 해금한 주무기와 쓸 수 있는 보조무기만(권총·리볼버는 보조무기로는 늘 쓸 수 있다)', () => {
+  const store = createModStore(memory(), { starterCoins: 50 });
+  for (const id of PRIMARY_IDS) assert.equal(store.ownsPrimary(id), false, id);
+  assert.ok(store.ownsSecondary('pistol') && store.ownsSecondary('revolver') && store.ownsSecondary('smg'));
+  assert.ok(!store.ownsSecondary('medkit') && !store.ownsSecondary('warpstone') && !store.ownsSecondary('crossbow'));
+  assert.ok(store.unlockWeapon('crossbow') && store.unlockWeapon('revolver'));
+  assert.ok(store.ownsPrimary('crossbow') && store.ownsPrimary('revolver') && !store.ownsPrimary('pistol') && !store.ownsPrimary('smg'));
 });

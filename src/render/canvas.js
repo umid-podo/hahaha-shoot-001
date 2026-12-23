@@ -286,14 +286,14 @@ export function createRenderer(canvas, wrap, assets) {
     if (p.weapon === 'instakill') drawMegaCannon(p, time, reducedMotion);
     if (p.weapon === 'dualrpg') drawDualRpg(p);
     if (p.weapon === 'jsniper') drawSniperRifle(p);
-    // 아킴보 석궁: 권총형 석궁 두 자루를 조준 방향으로 겨눈 모습으로 덧그린다
+    // 크로스보우: 조준 방향으로 겨눈 모습으로 덧그린다
     if (p.weapon === 'crossbow') {
-      const { img: bow } = assets['akimbo-crossbow'];
+      const { img: bow } = assets.crossbow;
       ctx.save();
       ctx.translate(p.x + Math.cos(p.aim) * 30, p.y - 4 + Math.sin(p.aim) * 30);
       ctx.rotate(p.aim);
       if (Math.cos(p.aim) < 0) ctx.scale(1, -1); // 왼쪽을 겨눠도 뒤집혀 보이지 않게
-      ctx.drawImage(bow, -30, -30, 80, 60);
+      ctx.drawImage(bow, -34, -28, 90, 56);
       ctx.restore();
     }
 
@@ -3556,7 +3556,7 @@ export function createRenderer(canvas, wrap, assets) {
     ctx.restore();
   }
 
-  /** 조준키 능력(카타나 반사·총칼 돌진·얼음광선): 조준점 아래에 준비·남은 쿨타임. 총칼은 지금 총 모드인지 칼 모드인지도 */
+  /** 조준키 능력(카타나 반사·총검 돌진·얼음광선): 조준점 아래에 준비·남은 쿨타임. 총검은 지금 총 모드인지 칼 모드인지도 */
   function drawAbility(p, rect) {
     if (!p.alive) return;
     const w = WEAPONS[p.weapon];

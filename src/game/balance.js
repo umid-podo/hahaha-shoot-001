@@ -63,7 +63,7 @@ export const SECTIONS = [
       param('즉사기', '유도 각도(도, 180이면 무조건 명중)', ['weapons', 'instakill', 'homing'], { max: 180, step: 1 }),
       param('즉사기', '사용 가능 시각(전투 시작 후)', ['weapons', 'instakill', 'readyAfter'], { max: 600, step: 1, unit: SEC }),
       param('즉사기', '쿨타임(쏜 뒤 다시 쓸 때까지)', ['weapons', 'instakill', 'interval'], { min: 0.5, max: 600, step: 0.5, unit: SEC }),
-      ...gun('crossbow', [['두 화살 간격', ['arrowGap'], { max: 120, step: 1 }]]),
+      ...gun('crossbow'),
       ...gun('flamethrower', [
         ['불꽃이 날아가는 시간(사거리)', ['flame', 'life'], { min: 0.05, max: 3, step: 0.05, unit: SEC }],
         ['흩어지는 각도(도)', ['flame', 'spread'], { max: 90, step: 1 }],
@@ -85,8 +85,8 @@ export const SECTIONS = [
         ['돌진 속도(초당)', ['lunge', 'speed'], { min: 200, max: 8000, step: 50 }],
         ['돌진 쿨타임', ['lunge', 'cooldown'], { min: 0.1, max: 30, step: 0.1, unit: SEC }],
       ]),
-      param('총칼', '베는 거리', ['weapons', 'bayonet', 'slash', 'range'], { min: 30, max: 1000, step: 5 }),
-      param('총칼', '베는 부채꼴 각도(도)', ['weapons', 'bayonet', 'slash', 'arc'], { min: 10, max: 360, step: 5 }),
+      param('총검', '베는 거리', ['weapons', 'bayonet', 'slash', 'range'], { min: 30, max: 1000, step: 5 }),
+      param('총검', '베는 부채꼴 각도(도)', ['weapons', 'bayonet', 'slash', 'arc'], { min: 10, max: 360, step: 5 }),
       ...gun('pumpshotgun', [
         ['총알 개수', ['pellets'], { min: 1, max: 30 }],
         ['부채꼴 각도(도)', ['spread'], { max: 180, step: 1 }],

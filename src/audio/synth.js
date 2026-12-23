@@ -236,7 +236,7 @@ const REAL = {
   gunship: { body: 4200, decay: 0.12, boom: 95, crack: 0.8, wet: 0.4, volume: 0.8 },
   // 강습 건쉽 게틀링: 아주 빠른 연사라 짧고 날카롭게
   gsgatling: { body: 6200, decay: 0.06, boom: 130, crack: 1.1, wet: 0.25, volume: 0.6 },
-  // 우지(짧고 단단하게)·스프레이(가볍고 날카로운 5점사)·만년서리(맑고 차갑게)·총칼(묵직한 한 발)·리볼버(굵고 큰 한 발)
+  // 우지(짧고 단단하게)·스프레이(가볍고 날카로운 5점사)·만년서리(맑고 차갑게)·총검(묵직한 한 발)·리볼버(굵고 큰 한 발)
   uzi: { body: 4900, decay: 0.09, boom: 150, crack: 0.9, wet: 0.3, volume: 0.8, mech: 0.03 },
   spray: { body: 6100, decay: 0.07, boom: 165, crack: 1, wet: 0.3, volume: 0.75 },
   frostburst: { body: 7600, decay: 0.1, boom: 170, crack: 1.3, wet: 0.7, volume: 0.8 },

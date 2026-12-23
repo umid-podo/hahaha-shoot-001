@@ -137,7 +137,7 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       evade.innerHTML = p.flier ? '<small>내려가기</small><span>▼</span>' : '<small>슬라이딩</small><span></span>';
       evade.setAttribute('aria-label', `${p.id} 슬라이딩(몸을 낮춰 미끄러짐, 땅에서만)`);
       evade.disabled = false;
-      // 조준: 누르고 있는 동안 줌인(카타나 반사·총칼 돌진·얼음광선은 누르는 순간)
+      // 조준: 누르고 있는 동안 줌인(카타나 반사·총검 돌진·얼음광선은 누르는 순간)
       const ads = actionButton('ads-btn', () => { frame.touchAds = true; });
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) ads.addEventListener(type, () => { frame.touchAds = false; });
       ads.innerHTML = hub === 'city' ? '<small>차 부르기</small><span>🚗</span>' : '<small>조준</small><span>⊕</span>';

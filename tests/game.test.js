@@ -923,29 +923,25 @@ test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 2발
   assert.equal(c.match.stats.P1.weapons.shotgun.hits, 1);
 });
 
-test('아킴보 석궁(모든 캐릭터 주무기): 0.7초마다 화살 2개가 나란히, 탄속 4500(원래 1500의 3배), 한 발 12', () => {
+test('크로스보우: 누를 때마다 강한 화살 한 발(75), 쏠 때마다 1.1초 동안 다시 건다', () => {
   const { match, inputs, P1, P2 } = playing({ P1: { weapon: 'crossbow' } });
-  assert.equal(P1.weapon, 'crossbow');
   P1.x = P1.previousX = 300; P2.x = P2.previousX = 300; P2.radius = 60;
   inputs.P1.aim = UP;
   inputs.P1.aiming = true;
   const first = step(match, inputs);
   assert.equal(shots(first, 'P1'), 1);
-  const arrows = match.projectiles.filter((b) => b.weapon === 'crossbow');
-  assert.equal(arrows.length, 2);
-  assert.ok(Math.abs(Math.abs(arrows[0].x - arrows[1].x) - WEAPONS.crossbow.arrowGap) < 1e-6, '나란히');
-  assert.ok(arrows.every((b) => Math.abs(b.vy + 1500 * BULLET_SPEED_SCALE) < 1e-6), '같은 방향·탄속');
-  assert.equal(shots(run(match, inputs, 1.4 - TICK / 2), 'P1'), 2, '0.7초 간격');
+  assert.equal(match.projectiles.filter((b) => b.weapon === 'crossbow').length, 1, '한 발');
+  assert.equal(shots(run(match, inputs, 1.5), 'P1'), 0, '누르고 있어도 한 번만');
+  assert.equal(P2.hp, MAX_HP - 75);
   inputs.P1.aiming = false;
-  run(match, inputs, 1);
-  assert.equal(P2.hp, MAX_HP - 12 * 6, '세 번 쏴서 6발 적중');
+  run(match, inputs, 0.1);
+  inputs.P1.aiming = true;
+  assert.equal(shots(run(match, inputs, 0.2), 'P1'), 1, '다시 건 뒤 다시 누르면 또 한 발');
 });
 
-test('아킴보 석궁은 숨겨진 무기(쌍권총 2번)이고, 모든 일반 캐릭터가 주무기로 쓸 수 있다', () => {
-  assert.ok(PRIMARY_IDS.includes('crossbow'), '경기에서는 주무기로 인정');
-  assert.equal(WEAPONS.crossbow.hidden, true, '목록에는 안 보임');
-  assert.equal(WEAPONS.crossbow.unlockFrom, 'dual');
-  assert.equal(WEAPONS.crossbow.unlockTaps, 2);
+test('크로스보우는 10코인으로 해금하는 보통 주무기이고, 아킴보 석궁은 없다', () => {
+  assert.ok(PRIMARY_IDS.includes('crossbow'));
+  assert.ok(!Object.values(WEAPONS).some((w) => w.hidden || w.name.includes('아킴보')));
   for (const c of CHARACTERS.filter((ch) => !ch.weapon && !ch.loadout)) { // 무기 구성이 정해진 강습 건쉽은 빼고
     const { P1 } = playing({ P1: { characterId: c.id, weapon: 'crossbow' } });
     assert.equal(P1.weapon, 'crossbow', c.name);

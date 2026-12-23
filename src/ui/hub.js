@@ -30,8 +30,6 @@ const MODE_INFO = {
 };
 /** 길 안내로 고를 수 있는 명소 */
 const GUIDES = { home: '우리 집', lobby: '로비', mall: '쇼핑몰', harbor: '항구', arboretum: '수목원', grandcafe: '대형 카페', school: '학교', skytower: '대형 빌딩', airport: '공항', hotel: '호텔', police: '경찰서', fire: '소방서', hospital: '병원', park: '공원' };
-/** 산(또는 공짜) 무기인지 */
-const owned = (id) => modStore().ownsWeapon(id);
 
 export function createHubPanels({ show, slotItem, handlers }) {
   const title = $('#hub-title'), body = $('#hub-body'), row = $('#hub-row'), card = $('#screen-hub .card');
@@ -70,11 +68,14 @@ export function createHubPanels({ show, slotItem, handlers }) {
     const same = (a, b) => (a.weapon ? a.weapon === b.weapon : a.part?.id === b.part?.id);
     let tab = 'weapon';
     const say = (text) => { info.textContent = text; };
-    function use(it) {
+    /** 그 무기를 들 수 있는 칸: 해금한 주무기, 쓸 수 있는 보조무기(권총·리볼버는 둘 다 될 수 있다) */
+    const roles = (id) => [...(store.ownsPrimary(id) ? ['weapon'] : []), ...(store.ownsSecondary(id) ? ['secondary'] : [])];
+    function use(it, role) {
       if (it.weapon) {
-        if (PRIMARY_IDS.includes(it.weapon) && !(SECONDARY_IDS.includes(it.weapon))) onPick('weapon', it.weapon);
+        if (!roles(it.weapon).includes(role)) return;
+        if (role === 'weapon') onPick('weapon', it.weapon);
         else { const list = [it.weapon, ...(loadout.P1.secondaries ?? [loadout.P1.secondary]).filter((id) => id !== it.weapon)].slice(0, 3); onPick('secondaries', list); onPick('secondary', list[0]); }
-        say(`${nameOf(it)}을(를) 들었어요.`);
+        say(`${nameOf(it)}을(를) ${role === 'weapon' ? '주무기' : '보조무기'}로 들었어요.`);
       } else {
         const list = Object.keys(MOD_WEAPONS).filter((w) => canMount(w, it.part.slot)), w = list.includes(loadout.P1.weapon) ? loadout.P1.weapon : null;
         if (w) { store.equip(w, it.part.id); say(`${WEAPONS[w].name}에 ${nameOf(it)}을(를) 달았어요.`); } else say(`지금 든 ${WEAPONS[loadout.P1.weapon].name}에는 달 수 없는 파츠예요.`);
@@ -85,15 +86,17 @@ export function createHubPanels({ show, slotItem, handlers }) {
       grid.replaceChildren(...Array.from({ length: ARMORY_SLOTS }, (_, i) => {
         const it = shelf[i], cell = el('div', `armory-cell${it ? ' full' : ''}`);
         if (!it) { cell.append(el('small', '', '빈 칸')); return cell; }
+        const can = it.weapon ? roles(it.weapon) : [];
+        cell.classList.toggle('locked', !!it.weapon && !can.length);
         if (it.part) cell.style.setProperty('--grade', GRADE[it.part.grade].color);
-        cell.append(iconOf(it), el('span', '', nameOf(it)), it.weapon && !owned(it.weapon) ? el('small', '', '전시용 · 사면 들 수 있어요') : button(it.weapon ? '들기' : '달기', () => use(it), 'small'), button('빼기', () => { shelf.splice(i, 1); handlers.onStores(stores); render(); }, 'small'));
+        cell.append(iconOf(it), el('span', '', nameOf(it)), ...(it.part ? [button('달기', () => use(it), 'small')] : can.length ? can.map((r) => button(r === 'weapon' ? '주무기로 들기' : '보조무기로 들기', () => use(it, r), 'small')) : [el('small', '', '🔒 전시용 · 해금하면 쓸 수 있어요')]), button('빼기', () => { shelf.splice(i, 1); handlers.onStores(stores); render(); }, 'small'));
         return cell;
       }));
       const all = tab === 'weapon' ? ALL_WEAPONS.map((weapon) => ({ weapon })) : store.items.map((part) => ({ part }));
       const free = all.filter((it) => !stores.some((s) => s.some((o) => same(o, it))));
       tray.replaceChildren(...(free.length ? free.slice(0, 80).map((it) => {
         const b = button('', () => { if (shelf.length >= ARMORY_SLOTS) { say('이 무기고는 가득 찼어요. 다른 무기고를 쓰거나 하나를 빼세요.'); return; } shelf.push(it); handlers.onStores(stores); say(`${nameOf(it)}을(를) 넣었어요.`); render(); }, 'choice');
-        b.append(iconOf(it), el('span', '', nameOf(it)), el('small', '', it.part ? `${SLOT[it.part.slot].name} · ${GRADE[it.part.grade].name}` : `${PRIMARY_IDS.includes(it.weapon) ? '주무기' : '보조무기'}${owned(it.weapon) ? '' : ' · 전시용'}`));
+        b.append(iconOf(it), el('span', '', nameOf(it)), el('small', '', it.part ? `${SLOT[it.part.slot].name} · ${GRADE[it.part.grade].name}` : `${PRIMARY_IDS.includes(it.weapon) ? '주무기' : '보조무기'}${roles(it.weapon).length ? '' : ' · 🔒 전시용'}`));
         return b;
       }) : [el('p', 'hint', tab === 'weapon' ? '모든 무기를 무기고에 전시했어요!' : '아직 파츠가 없어요. 총기 개조 작업실에서 뽑을 수 있어요.')]));
       const p = loadout.P1;
@@ -110,7 +113,7 @@ export function createHubPanels({ show, slotItem, handlers }) {
     render();
     const gear = el('details', 'hub-gear'), ul = el('ul', 'slot-list'); gear.append(el('summary', '', '캐릭터·주무기·보조무기 모두 보기(주무기 사기)'), ul);
     ul.append(slotItem({ id: 'P1', team: 'earth' }, loadout, (id, key, value) => { onPick(key, value); render(); }, '내 장비'));
-    open(ARMORIES[index].name, [picked, el('div', 'field-label', `보관함 (${ARMORY_SLOTS}칸)`), grid, info, el('div', 'field-label', '넣을 물건(아직 사지 않은 무기도 전시할 수 있어요)'), showAll, tabs, tray, gear], [], { wide: true });
+    open(ARMORIES[index].name, [picked, el('div', 'field-label', `보관함 (${ARMORY_SLOTS}칸)`), grid, info, el('div', 'field-label', '넣을 물건(해금하지 않은 무기는 전시만 할 수 있어요)'), showAll, tabs, tray, gear], [], { wide: true });
   }
 
   /** AI 플레이어와 대화 */

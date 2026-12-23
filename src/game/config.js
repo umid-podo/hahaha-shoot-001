@@ -189,12 +189,11 @@ export const TICK = 1 / 60;
  * ownCooldown: 쿨타임(interval)을 이 무기만 따로 센다(단검·샷건). 쿨타임 중에도 다른 무기는 바로 쏠 수 있다.
  * dash: 쏘는 대신 조준 방향으로 dash.speed(초당)로 돌진해 상대 몸에 닿으면 damage를 준다(단검).
  * pellets·spread: 한 번에 pellets발을 spread도 부채꼴로 고르게 쏜다(샷건).
- * arrows·arrowGap: 한 번에 arrows발을 arrowGap 간격으로 나란히 쏜다(아킴보 석궁).
+ * arrows·arrowGap: 한 번에 arrows발을 arrowGap 간격으로 나란히 쏜다(라이트닝 기관포).
  * instakill: 거대한 레이저. 조준 방향에서 가장 가까운 상대 쪽으로 최대 homing도까지 휘어(180이면 어디를 겨눠도 명중),
  *   닿으면 damage 피해(기본 9999 = 즉사)를 준다. 엄폐물·무적은 무시한다. 경기 시작 readyAfter초 뒤부터 쓸 수 있고,
  *   쏜 뒤 interval초(쿨타임)가 지나면 다시 쓸 수 있다(제작자 전용).
  *   beamWidth는 레이저 굵기(명중 판정 여유).
- * hidden: 선택 목록에 보이지 않는 숨겨진 무기. unlockFrom 무기 버튼을 빠르게 unlockTaps번 누르면 그 자리에 나타난다.
  * flame: 화염방사기. 한 발이 flame.life초만 날아가다 사라지는 불꽃 덩어리이고, 쏠 때마다 ±flame.spread/2도 안에서 흩어진다(짧은 사거리).
  * bounces: 엄폐물·경기장 끝에 닿으면 그만큼 튕겨 나간다(에너지 돌격소총). 튕길 때도 엄폐물은 깎인다.
  * energy: 푸른 에너지 볼트를 쏘는 에너지 무기(탄 모양·총구 빛이 푸르다). alternate: 두 자루를 번갈아 쏜다(에너지 쌍권총).
@@ -226,12 +225,8 @@ export const WEAPONS = {
     id: 'rpg', name: 'RPG', interval: 1, damage: 40, speed: 900, burst: 1, semi: true, mag: 1, reload: 1, total: 16, bloom: 0, zoom: 1.8, // 탄퍼짐 없음
     splash: { damage: 10, radius: 120 }, // 유도 없이 똑바로 날아간다
   },
-  // 아킴보 석궁(숨겨진 무기): 권총 손잡이가 달린 작은 석궁 두 자루. 연사는 조금 느리지만 탄속이 빠르고 화살 2개가 나란히 날아간다.
-  // 무기 선택에서 쌍권총 버튼을 빠르게 2번 누르면 나타난다.
-  crossbow: {
-    id: 'crossbow', name: '아킴보 석궁', interval: 0.7, damage: 12, speed: 1500, burst: 1, arrows: 2, arrowGap: 26, mag: 6, reload: 1.8, total: 60, bloom: 2,
-    hidden: true, unlockFrom: 'dual', unlockTaps: 2,
-  },
+  // 크로스보우: 조준경 달린 컴파운드 석궁. 한 발씩 걸어 쏘는 강한 화살(탄퍼짐 없음), 쏠 때마다 시위를 다시 건다
+  crossbow: { id: 'crossbow', name: '크로스보우', interval: 0.3, damage: 75, speed: 1500, burst: 1, semi: true, mag: 1, reload: 1.1, total: 24, bloom: 0, zoom: 3 },
   // 3점사 소총: 방아쇠를 당길 때마다 3발을 빠르게 연달아(점사, 누를 때마다 한 번). 가까울수록 피해가 줄고 멀수록 늘어난다(falloff)
   burstrifle: {
     id: 'burstrifle', name: '3점사 소총', interval: 0.3, damage: 12, speed: 820, burst: 3, burstGap: 0.07, mag: 30, reload: 2, total: 180, bloom: 0,
@@ -301,12 +296,12 @@ export const WEAPONS = {
   },
   // ── 새 주무기 ──
   /**
-   * 총칼: 총열 아래 긴 칼날을 단 소총. 처음엔 총 모드로 탄퍼짐 없는 강력한 총알(damage)을 쏘고, 그 총알이 상대에게 명중하면 칼 모드로 바뀐다.
+   * 총검: 총열 아래 긴 칼날을 단 소총. 처음엔 총 모드로 탄퍼짐 없는 강력한 총알(damage)을 쏘고, 그 총알이 상대에게 명중하면 칼 모드로 바뀐다.
    * 칼 모드에서는 앞쪽 slash.arc도 부채꼴·slash.range 거리 안을 slash.interval초마다 베고, 칼이 명중하면 다시 총 모드가 된다(반복).
    * 조준키를 누르면 바라보는 쪽(옆·뒤로 움직이고 있으면 그쪽)으로 lunge.time초 동안 돌진한다. 공중에서도 위아래 어느 방향으로든 된다(쿨타임 lunge.cooldown초).
    */
   bayonet: {
-    id: 'bayonet', name: '총칼', interval: 0.45, damage: 45, speed: 1500, burst: 1, bloom: 0, mag: 5, reload: 1.6, total: 40, zoom: 1.2,
+    id: 'bayonet', name: '총검', interval: 0.45, damage: 45, speed: 1500, burst: 1, bloom: 0, mag: 5, reload: 1.6, total: 40, zoom: 1.2,
     bayonet: true, slash: { range: 230, arc: 110, interval: 0.35 }, lunge: { speed: 2600, time: 0.3, cooldown: 1.5 },
   },
   // 산탄총(주무기): 펌프액션. 누르고 있으면 펌프질하며 쏜다. 한 번에 pellets발이 spread도 부채꼴로(유도 없음)
@@ -543,7 +538,7 @@ export const TRIGGER_BUFFER = 0.15;
 export const RULES = { swapTime: 0.4, bulletLife: 2, throwRange: 600, dashRange: 900, spreadScale: 100, headshotBonus: 15 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
 /**
- * 준비 화면에서 고르는 주무기·보조무기(숨겨진 무기 포함, 목록에는 hidden이 아닌 것만 보인다). 경기 중에는 고른 주무기·보조무기 사이만 바꾸고,
+ * 준비 화면에서 고르는 주무기·보조무기. 경기 중에는 고른 주무기·보조무기 사이만 바꾸고,
  * 수류탄은 아이템 버튼으로 바로 던진다.
  */
 export const PRIMARY_IDS = ['rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',

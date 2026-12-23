@@ -1,4 +1,4 @@
-// 손글씨 메모(2026-12) 개선: 헤드샷·탄퍼짐·빛의 무기·총칼·개틀링 충전·무기 해금·뽑기 전설 무기
+// 손글씨 메모(2026-12) 개선: 헤드샷·탄퍼짐·빛의 무기·총검·개틀링 충전·무기 해금·뽑기 전설 무기
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
@@ -56,9 +56,9 @@ test('헤드샷: 머리 높이를 맞히면 15 더, 저격총은 즉사. 몸통�
   assert.ok(!ev.some((e) => e.type === 'headshot'));
 }));
 
-test('탄퍼짐: 점사소총·쌍권총·저격총·RPG 빼고 모든 무기가 흩어지고, 탄퍼짐 정도(%)로 조절된다', () => {
+test('탄퍼짐: 점사소총·쌍권총·저격총·RPG·크로스보우 빼고 모든 무기가 흩어지고, 탄퍼짐 정도(%)로 조절된다', () => {
   for (const id of ['burstrifle', 'dual', 'sniper', 'rpg']) assert.equal(WEAPONS[id].bloom, 0, `${id} 탄퍼짐 없음`);
-  for (const id of PRIMARY_IDS.filter((w) => !['burstrifle', 'dual', 'sniper', 'rpg', 'baekya', 'bayonet', 'flamethrower'].includes(w))) {
+  for (const id of PRIMARY_IDS.filter((w) => !['burstrifle', 'dual', 'sniper', 'rpg', 'baekya', 'bayonet', 'flamethrower', 'crossbow'].includes(w))) {
     assert.ok(WEAPONS[id].bloom > 0, `${id} 탄퍼짐`);
   }
   const angles = (scale) => withRule(RULES, 'spreadScale', scale, () => {
@@ -108,7 +108,7 @@ test('빛의 무기(백야·섬광성신): 닿은 자리에 노란 마법진, 0.
   assert.equal(evs.filter((e) => e.type === 'magic-circle').length, 0, '아무것에도 안 닿으면 없음');
 }));
 
-test('총칼: 처음엔 45 피해의 흔들림 없는 총알, 명중하면 칼 모드, 칼이 명중하면 다시 총 모드. 조준키로 돌진(쿨타임 1.5초, 공중에서도)', () => {
+test('총검: 처음엔 45 피해의 흔들림 없는 총알, 명중하면 칼 모드, 칼이 명중하면 다시 총 모드. 조준키로 돌진(쿨타임 1.5초, 공중에서도)', () => {
   const w = WEAPONS.bayonet;
   assert.equal(w.damage, 45);
   assert.equal(w.bloom, 0);
@@ -134,7 +134,7 @@ test('총칼: 처음엔 45 피해의 흔들림 없는 총알, 명중하면 칼 �
   assert.ok(step(match, inputs).some((e) => e.type === 'lunge'), '1.5초 뒤 다시');
 });
 
-test('새 주무기 7가지(총칼·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 모두 쏘아 맞힌다', () => noSpread(() => {
+test('새 주무기 7가지(총검·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 모두 쏘아 맞힌다', () => noSpread(() => {
   for (const id of ['pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol']) {
     assert.ok(PRIMARY_IDS.includes(id));
     const { match, inputs, P2 } = playing({ weapon: id });

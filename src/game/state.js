@@ -93,9 +93,9 @@ export function createPlayer(slot, pick = {}, weaponPool = PRIMARY_IDS) {
     aim: initialAim(slot.team),
     hp: maxHp, maxHp, alive: true, hurt: 0,
     // ammo: 무기별 남은 총알(없으면 가득), reload: 장전 중이면 { weapon, t(남은 초), total }
-    // reserve: 무기별 예비 총알(없으면 total만큼 가득), endless: 예비 총알 무제한(주무기 하나만 쓰는 스토리 요원·동료), blade: 총칼이 칼 모드인지
+    // reserve: 무기별 예비 총알(없으면 total만큼 가득), endless: 예비 총알 무제한(주무기 하나만 쓰는 스토리 요원·동료), blade: 총검이 칼 모드인지
     ammo: {}, reserve: {}, endless: pick.endless ?? !!pick.primaryOnly, reload: null, blade: false,
-    // ads: 조준키로 줌인 중, reflect: 카타나 반사 남은 초, slowed: 느려진 남은 초(slowFactor배), lunge: 총칼 돌진 중, grapple: 그래플러로 끌려가는 중
+    // ads: 조준키로 줌인 중, reflect: 카타나 반사 남은 초, slowed: 느려진 남은 초(slowFactor배), lunge: 총검 돌진 중, grapple: 그래플러로 끌려가는 중
     ads: false, reflect: 0, slowed: 0, lunge: null, grapple: null,
     // z: 발 높이(점프·고지대), vz: 위로 가는 속도
     z: character.flier ? FLIGHT.hoverAlt : 0, vz: 0,

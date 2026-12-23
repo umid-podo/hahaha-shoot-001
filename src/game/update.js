@@ -440,7 +440,7 @@ function damage(match, victim, amount, shot, events, from = null, head = false) 
   events.push({ type: 'hit', x: victim.x, y: victim.y, team: shot.team, damage: amount, victimId: victim.id, ownerId: shot.ownerId, weapon: shot.weapon, ...(head ? { headshot: true } : {}) });
   if (match.ranked) rankedDamage(match, attacker, victim, dealt, events);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
-  // 샷건·석궁처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
+  // 샷건·라이트닝처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
   const tracker = shot.group ?? shot;
   if (ws) {
     ws.damage += dealt;
@@ -523,7 +523,7 @@ export function falloffDamage(weapon, amount, dist) {
 export const grounded = (match, p) => (p.vz ?? 0) <= 0 && (p.z ?? 0) <= groundAt(match, p.x, p.y, p.z ?? 0) + 0.5;
 
 /**
- * 조준키(줌인)를 새로 눌렀을 때 무기마다 다른 능력: 카타나 반사, 총칼 돌진, 만년서리 얼음광선. 나머지 무기는 줌인만 한다.
+ * 조준키(줌인)를 새로 눌렀을 때 무기마다 다른 능력: 카타나 반사, 총검 돌진, 만년서리 얼음광선. 나머지 무기는 줌인만 한다.
  */
 function aimAbility(match, p, input, events) {
   const w = WEAPONS[p.weapon];
@@ -553,7 +553,7 @@ function aimAbility(match, p, input, events) {
   }
 }
 
-/** 총칼 돌진 한 틱: 정한 방향으로 곧장(공중에서는 위아래로도). 벽·엄폐물에는 걸을 때처럼 막힌다 */
+/** 총검 돌진 한 틱: 정한 방향으로 곧장(공중에서는 위아래로도). 벽·엄폐물에는 걸을 때처럼 막힌다 */
 function updateLunge(match, p, dt) {
   const l = p.lunge, t = Math.min(dt, l.t);
   const flat = Math.hypot(l.dx, l.dy);
@@ -873,7 +873,7 @@ function fire(match, p, events) {
   const ws = weaponStats(match, p.id, weapon.id);
   if (ws) ws.shots++;
   if (weapon.battery) p.battery--;
-  // 총칼의 칼 모드: 총알을 쓰지 않고 앞을 벤다. 명중하면 총 모드로 돌아간다
+  // 총검의 칼 모드: 총알을 쓰지 않고 앞을 벤다. 명중하면 총 모드로 돌아간다
   if (weapon.bayonet && p.blade) {
     if (slashKatana(match, p, weapon, events)) { p.blade = false; events.push({ type: 'bayonet-mode', playerId: p.id, blade: false }); }
     return;
@@ -911,7 +911,7 @@ function fire(match, p, events) {
       spawnProjectile(match, p, angle, weapon.id, { group });
     }
   } else if (weapon.arrows) {
-    // 아킴보 석궁: 같은 방향으로 나란히
+    // 라이트닝 기관포: 같은 방향으로 나란히
     const n = Math.max(1, Math.round(weapon.arrows));
     const aim = p.aim + spreadAngle(match, p, weapon);
     for (let i = 0; i < n; i++) {
@@ -1684,7 +1684,7 @@ export function step(match, inputs, dt = TICK) {
       // 얼음광선: 피해 없이 얼린다
       if (b.freeze) { stun(victim, 'freeze', b.freeze, events); events.push({ type: 'frozen', playerId: victim.id, x: victim.x, y: victim.y, time: b.freeze }); if (!b.damage) continue; }
       if (w?.slow) { victim.slowed = Math.max(victim.slowed ?? 0, w.slow.time); victim.slowFactor = w.slow.factor; }
-      // 총칼: 총알이 명중하면 칼 모드로
+      // 총검: 총알이 명중하면 칼 모드로
       const owner = w?.bayonet && match.players.find((q) => q.id === b.ownerId);
       if (owner && !owner.blade) { owner.blade = true; events.push({ type: 'bayonet-mode', playerId: owner.id, blade: true }); }
       // 헤드샷: 저격총은 즉사, 나머지는 RULES.headshotBonus만큼 더

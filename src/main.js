@@ -162,8 +162,8 @@ function ownedPicks() {
   for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2, party.P2, party.P3, party.P4]) {
     if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = FALLBACK_WEAPON;
     // 사지 않은 전설 보조무기(구급상자·워프스톤)는 고른 목록에서 뺀다
-    if (pick?.secondaries?.some((id) => !modStore().ownsWeapon(id))) {
-      pick.secondaries = pick.secondaries.filter((id) => modStore().ownsWeapon(id));
+    if (pick?.secondaries?.some((id) => !modStore().ownsSecondary(id))) {
+      pick.secondaries = pick.secondaries.filter((id) => modStore().ownsSecondary(id));
       if (!pick.secondaries.length) pick.secondaries = ['smg'];
       pick.secondary = pick.secondaries[0];
     }
@@ -317,6 +317,7 @@ function useSpot(spot) {
   if (spot.kind === 'armory') {
     screens.hub.armory(spot.armory, loadout, stores, (key, value) => {
       loadout.P1 = { ...loadout.P1, [key]: value };
+      ownedPicks(); // 해금하지 않은 무기는 어떤 길로도 들 수 없다
       refit(match, 'P1', loadout.P1);
       connectPlayers();
     });

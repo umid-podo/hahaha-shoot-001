@@ -55,13 +55,14 @@ function weaponText(w) {
   if (w.pellets) return `누른 뒤 떼면 부채꼴로 ${w.pellets}발 · 한 발 ${w.damage}`;
   const splash = w.splash ? ` · 폭발 범위 ${w.splash.damage}` : '', note = w.note ? ` · ${w.note}` : '';
   if (w.trigger === 'release') return `누른 뒤 떼면 발사 · 쿨타임 ${sec(w.interval)}초 · 한 발 ${w.damage}${splash}${note}`;
-  const shots = w.burst > 1 ? `${w.burst}점사 ` : '', arrows = w.arrows ? `화살 ${w.arrows}개 나란히 ` : '';
-  return `${every} ${shots}${arrows}· 한 발 ${w.damage}${splash}`;
+  const shots = w.burst > 1 ? `${w.burst}점사 ` : '';
+  return `${every} ${shots}· 한 발 ${w.damage}${splash}`;
 }
 
 /** 그림이 있는 무기 */
 const WEAPON_ICON = {
-  crossbow: 'assets/ui/akimbo-crossbow.svg',
+  crossbow: 'assets/weapons/crossbow.webp',
+  bayonet: 'assets/weapons/bayonet.webp',
   // 전설 무기: 사용자가 준 디자인 그림
   energyrifle: 'assets/weapons/energy-rifle.jpg',
   energydual: 'assets/weapons/energy-dual.jpg',
@@ -122,7 +123,7 @@ export function secretChoiceButton(base, secrets, currentId, label, onPick) {
 }
 
 /**
- * ids 중 보이는 무기마다 숨겨진 무기가 딸린 선택 버튼. 전설 무기(상점 구매·뽑기)는 얻은 뒤에만 고를 수 있고,
+ * ids의 무기마다 선택 버튼. 전설 무기(상점 구매·뽑기)는 얻은 뒤에만 고를 수 있고,
  * 아직 없으면 자물쇠 버튼(누를 수 없음, 상점 가격·뽑기 안내)으로 보인다.
  * 해금 무기(전설이 아닌 모든 주무기)는 처음엔 자물쇠 버튼이고, 누른 뒤 한 번 더 누르면 10코인을 내고 해금해 바로 고른다.
  */
@@ -156,13 +157,12 @@ export function weaponButtons(WEAPONS, ids, currentId, onPick) {
       btn.append(name, info);
       return btn;
     }
-    const secrets = ids.map((h) => WEAPONS[h]).filter((s) => s.hidden && s.unlockFrom === id);
-    const btn = secretChoiceButton(w, secrets, currentId, weaponLabel, (picked) => onPick(picked.id));
+    const btn = choiceButton(weaponLabel(w), currentId === id, () => onPick(id));
     if (w.legendary) btn.classList.add('legendary');
     if (w.light) btn.classList.add('light');
     return btn;
   };
-  return ids.filter((id) => !WEAPONS[id].hidden).map(make);
+  return ids.map(make);
 }
 
 /**

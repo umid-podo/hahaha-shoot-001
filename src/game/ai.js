@@ -339,7 +339,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     ai.charge = null;
     return;
   }
-  // 조준키 능력: 총칼은 칼 모드일 때 상대에게 돌진, 만년서리는 얼음광선, 카타나는 상대가 겨누고 있으면 반사. 난이도가 높을수록 자주
+  // 조준키 능력: 총검은 칼 모드일 때 상대에게 돌진, 만년서리는 얼음광선, 카타나는 상대가 겨누고 있으면 반사. 난이도가 높을수록 자주
   const gap = Math.hypot(target.x - me.x, target.y - me.y);
   const ability = (weapon.lunge && me.blade && gap > weapon.slash.range && !(me.cooldowns.lunge > 0))
     || (weapon.beam && !(me.cooldowns.beam > 0) && !blockedAt(match, me, me.x, target)) || (weapon.reflect && !(me.cooldowns.reflect > 0) && target.fireHeld);

@@ -390,7 +390,7 @@ button.choice.secret span { font-size: 11px; }
 .weapon-picks { display: grid; gap: 4px; }
 .weapon-picks .field-label { margin-top: 2px; font-size: 13px; }
 
-/* 무기 선택 버튼 안의 무기 그림(아킴보 석궁) */
+/* 무기 선택 버튼 안의 무기 그림 */
 button.choice img.weapon-icon { width: 56px; height: 42px; object-fit: contain; }
 
 /* 싱글 플레이 모드 고르기(자유 대전 · 스토리 모드)와 스토리 모드 웨이브별 요원 밸런스 */
@@ -613,6 +613,9 @@ button.unequip { background: #fff; border-color: #D9443A; color: #B3261E; font-w
 .armory-cell { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 128px; padding: 8px; border: 2px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 14px; text-align: center; }
 .armory-cell.full { border: 2px solid var(--grade, #a8783a); background: #fff8ea; color: var(--ink); font-weight: 700; }
 .armory-cell img, .armory-tray img { width: 72px; height: 36px; object-fit: contain; }
+.armory-cell button { word-break: keep-all; padding-inline: 6px; }
+.armory-cell.locked { border-color: var(--line); background: #f1f1ef; color: var(--muted); }
+.armory-cell.locked img { filter: grayscale(1) opacity(0.6); }
 .armory-icon { font-size: 24px; line-height: 1.2; }
 button.small { min-height: 34px; padding: 2px 12px; font-size: 13px; }
 .armory-tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }

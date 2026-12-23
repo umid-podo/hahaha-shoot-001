@@ -1,5 +1,5 @@
 // 1인칭 3D 키보드 조작. forward/back은 앞뒤, left/right는 옆걸음, turnLeft/turnRight는 고개 돌리기(마우스로도 돌린다),
-// lookUp/lookDown은 위·아래 보기, jump는 점프(꾹 누를수록 높이), fire는 발사(누르고 있으면 연사), swap은 주무기 ↔ 보조무기 전환, item은 수류탄 던지기, evade는 슬라이딩(땅에서만), ads는 조준(줌인·카타나 반사·총칼 돌진·얼음광선).
+// lookUp/lookDown은 위·아래 보기, jump는 점프(꾹 누를수록 높이), fire는 발사(누르고 있으면 연사), swap은 주무기 ↔ 보조무기 전환, item은 수류탄 던지기, evade는 슬라이딩(땅에서만), ads는 조준(줌인·카타나 반사·총검 돌진·얼음광선).
 export const KEYMAP = {
   P1: {
     forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', turnLeft: 'KeyZ', turnRight: 'KeyC',
@@ -13,7 +13,7 @@ export const KEYMAP = {
   },
 };
 const FIRE_HINT = '누르고 있으면 연사(권총·리볼버·저격총·RPG·점사소총은 쏠 때마다 다시 누르기)';
-const AIM_HINT = '조준(줌인 · 카타나는 총알 반사 · 총칼은 돌진 · 만년서리는 얼음광선 · 리볼버는 줌인 중 연사)';
+const AIM_HINT = '조준(줌인 · 카타나는 총알 반사 · 총검은 돌진 · 만년서리는 얼음광선 · 리볼버는 줌인 중 연사)';
 export const KEY_LABELS = {
   P1: `W/S 앞뒤 · A/D 옆걸음 · 마우스(화면을 눌러 잠금) 또는 Z/C 고개 돌리기 · 마우스 위아래 또는 R/V 위·아래 보기 · F·왼쪽 클릭 ${FIRE_HINT} · E·휠 무기 전환(주무기→보조무기 1·2·3) · 1~4 무기 칸 바로 고르기 · 오른쪽 클릭·X ${AIM_HINT} · Q 수류탄 · Space 점프(꾹 누를수록 높이·멀리) · 왼쪽 Shift·휠 클릭 슬라이딩(땅에서만, 쿨타임 1초)`,
   P2: `↑/↓ 앞뒤 · ←/→ 고개 돌리기 · ,/. 옆걸음 · PageUp/PageDown 위·아래 보기 · Enter ${FIRE_HINT} · 오른쪽 Shift 무기 전환 · 숫자패드 1~4 무기 칸 · N ${AIM_HINT} · / 수류탄 · 오른쪽 Ctrl 점프(꾹 누를수록 높이·멀리) · M 슬라이딩(땅에서만, 쿨타임 1초)`,
