@@ -1,4 +1,5 @@
 import { CAR_COLORS } from './vehicles.js';
+import { buildMall } from './mall.js';
 
 /**
  * 도시 구역의 모습: 상점가·주택가·공원·집·쇼핑몰·로비 건물·경찰서·소방서·호텔·병원·공항.
@@ -155,51 +156,10 @@ export const BUILD = {
     // 울타리(남쪽 가운데는 차가 드나들게 열어 둔다)
     for (const [fx, fy, fw, fh] of [[l.x, l.y - 1270, 2540, 12], [l.x - 1270, l.y, 12, 2540], [l.x + 1270, l.y, 12, 2540], [l.x - 1140, l.y + 1270, 260, 12], [l.x + 760, l.y + 1270, 1020, 12]]) p.box(fx, fy, fw, fh, 0, 90, { color: '#F8F8F4' });
   },
-  mall(p, l, rng) {
-    // 도시 한가운데의 3층 대형 쇼핑몰: 가운데는 뻥 뚫린 홀과 에스컬레이터
-    const { x, y } = l, w = 5500, h = 2050, F = 470, look = { color: '#EDEAE4' }, tile = { paint: 'marble' };
-    p.boxes.push({ x, y, w: l.w - 40, h: l.h - 40, base: 0, top: 2, floor: true, paint: 'paving' }, { x, y, w, h, base: 2, top: 5, floor: true, ...tile });
-    for (let f = 0; f < 3; f++) p.walls(x, y, w, h, f * F, (f + 1) * F, f === 2 ? { color: '#D8DCE2' } : look, { doors: f ? [] : [{ side: 'n', at: -900, width: 420, tall: 330 }, { side: 'n', at: 900, width: 420, tall: 330 }, { side: 's', at: -900, width: 420, tall: 330 }, { side: 's', at: 900, width: 420, tall: 330 }, { side: 'w', at: 0, width: 420, tall: 330 }, { side: 'e', at: 0, width: 420, tall: 330 }], glass: f === 0 ? ['n', 's', 'e', 'w'] : f === 1 ? ['n', 's'] : [] });
-    // 가운데 구멍(홀)과 에스컬레이터 네 대
-    const hole = [x - 1500, y - 330, x + 1500, y + 330];
-    p.slab(x - w / 2, y - h / 2, x + w / 2, y + h / 2, F, tile, [hole]); p.slab(x - w / 2, y - h / 2, x + w / 2, y + h / 2, F * 2, tile, [hole]);
-    p.slab(x - w / 2, y - h / 2, x + w / 2, y + h / 2, F * 3, { color: '#C9CED6' }, [[x - 1200, y - 260, x + 1200, y + 260]]);
-    p.boxes.push({ x, y, w: 2400, h: 520, base: F * 3 - 20, top: F * 3, glass: true });
-    p.solid(x, y, 2400, 520, F * 3 - 20, F * 3 + 4);
-    for (const f of [0, 1]) for (const s of [-1, 1]) {
-      const b = f * F;
-      p.stairs(x + s * 1080, y + s * 160 * (f ? -1 : 1), 840, 180, b, b + F, 'x', f ? -s : s, { color: '#4A4F58', escalator: true });
-    }
-    // 위층 에스컬레이터는 홀을 가로지르는 구름다리에 닿고, 다리에서 남북 3층으로 이어진다
-    for (const s of [-1, 1]) {
-      p.floorPiece(x + s * 530 - 130, y - 330, x + s * 530 + 130, y + 330, F * 2, tile);
-      p.box(x + s * 396, y, 8, 660, F * 2, F * 2 + 86, { glass: true });
-      p.box(x + s * 664, y + s * 130, 8, 400, F * 2, F * 2 + 86, { glass: true });
-    }
-    // 홀 난간(에스컬레이터와 구름다리가 닿는 곳은 비운다)
-    for (const s of [-1, 1]) {
-      p.box(x, y + s * 334, 3000, 8, F, F + 86, { glass: true });
-      for (const [u, w2] of [[-1080, 840], [0, 800], [1080, 840]]) p.box(x + u, y + s * 334, w2, 8, F * 2, F * 2 + 86, { glass: true });
-    }
-    p.prop('fountain', x, y, 0, 0, { big: true }, [420, 420, 70]);
-    for (const s of [-1, 1]) for (const e of [-1, 1]) { p.prop('plant', x + s * 420, y + e * 250, 0, 0, { big: true, detail: true }, [70, 70, 140]); }
-    // 층마다 남북으로 가게 자리: 1층 먹을 것, 2층 옷과 장난감, 3층 식당가
-    const row = (f, side, i, name, back, list, kind) => {
-      const cx = x - 2200 + i * 880, cy = y + side * 740, z = f * F, face = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      if (f === 0 && (i === 1 || i === 4) && Math.abs(Math.abs(cx - x) - 900) < 440) { /* 문 앞은 비운다 */ return; }
-      if (i) p.box(cx - 440, y + side * 760, 14, 500, z, z + F - 30, { color: '#F6F3EC', wall: true });
-      p.sign(cx, y + side * 500, z + F - 95, 780, 90, face, { text: name, back, glow: true });
-      p.boxes.push({ x: cx, y: y + side * 512, w: 840, h: 10, base: z + F - 150, top: z + F - 30, color: back });
-      const m = { depth: 500, width: 840, in: face + Math.PI, out: face, name, to: (u, v) => [cx + v * side, y + side * (500 + u)] };
-      if (kind === 'food') { for (const v of [-0.26, 0.26]) shelfAt(p, m, 220, m.width * v, list, v > 0 ? 3 : 0, z); shelfAt(p, m, 420, 0, list, 1, z); } else if (kind === 'eat') { counterAt(p, m, 380, 0, z, 420); for (const [k, v] of [-120, 0, 120].entries()) { const [a, b] = m.to(380, v); goods(p, list[k % list.length], a, b, z + 112); } for (const v of [-0.3, 0.3]) { const [a, b] = m.to(150, m.width * v); p.prop('table', a, b, z, 0, { detail: true }, [110, 110, 74]); for (const s of [-1, 1]) { p.prop('chair', a + s * 100, b, z, s > 0 ? Math.PI : 0, { detail: true }); p.spot('seat', a + s * 100, b, z, '앉기', { r: 100, turn: s > 0 ? Math.PI : 0 }); } } } else { for (const v of [-0.26, 0.26]) shelfAt(p, m, 230, m.width * v, list, v > 0 ? 2 : 0, z); const [a, b] = m.to(430, 0); p.prop(kind, a, b, z, m.in + Math.PI / 2, { detail: true, seed: i + f * 7 }, [240, 60, 150]); }
-      if (rng() < 0.75) { const [a, b] = m.to(460, 220); p.clerks.push({ x: a, y: b, z, turn: face, at: name }); }
-    };
-    const G = [['과일 나라', '#3E8A4A', ['apple', 'banana', 'juice']], ['빵 굽는 마을', '#C9803A', ['bread', 'donut', 'cake']], ['시원한 음료', '#2F8FC4', ['water', 'cola', 'juice', 'milk']], ['김밥과 샌드위치', '#8A5A2E', ['sandwich', 'hotdog', 'water']], ['우유 창고', '#6FA8DC', ['milk', 'icecream', 'bubbletea']], ['달콤 상자', '#C9507E', ['cake', 'donut', 'icecream']]];
-    const S = [['멋쟁이 옷장', '#7A4BB0', ['hat', 'umbrella'], 'rack'], ['장난감 왕국', '#E0A02E', ['teddy', 'robot', 'ball'], 'rack'], ['책 읽는 고래', '#3A5C9C', ['book', 'gift'], 'bookcase'], ['꽃과 선물', '#4E9A5A', ['flowers', 'gift', 'balloon'], 'rack'], ['둥둥 악기', '#8A6A3A', ['guitar', 'balloon'], 'bookcase'], ['운동장', '#C8453A', ['ball', 'umbrella'], 'rack']];
-    const T = [['버거 별', '#D9443A', ['burger', 'cola', 'burger']], ['우주 피자', '#B5402A', ['pizza', 'juice', 'pizza']], ['라면 연구소', '#A8562E', ['ramen', 'water', 'ramen']], ['초밥 바다', '#2F6FB4', ['sushi', 'water', 'sushi']], ['핫도그 기차', '#E08A2E', ['hotdog', 'cola', 'hotdog']], ['버블티 숲', '#5A8A4A', ['bubbletea', 'coffee', 'cake']]];
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const k = (i + (s > 0 ? 3 : 0)) % 6; row(0, s, i, ...G[k], 'food'); row(1, s, i, S[k][0], S[k][1], S[k][2], S[k][3]); row(2, s, i, ...T[k], 'eat'); }
-    for (const [i, s] of [-1, 1].entries()) { p.sign(x + s * 900, y + (h / 2 + 24) , 430, 620, 110, Math.PI / 2, { text: '중앙 쇼핑몰', back: '#C8453A', glow: true }); p.sign(x + s * 900, y - (h / 2 + 24), 430, 620, 110, -Math.PI / 2, { text: '중앙 쇼핑몰', back: '#C8453A', glow: true }); const ad = ADS[i]; for (const e of [-1, 1]) p.sign(x + s * 2100, y + e * (h / 2 + 18), 1130, 900, 420, e > 0 ? Math.PI / 2 : -Math.PI / 2, { poster: ad[0], title: ad[1], sub: ad[2], glow: true }); }
-    p.landmarks.mall = { x: x - 900, y: y + h / 2 + 120, name: '중앙 쇼핑몰' };
+  mall(p, l) {
+    // 도시 한가운데의 대형 쇼핑몰(두 줄 세 칸): 쇼핑몰 맵과 같은 건물이다(mall.js)
+    p.boxes.push({ x: l.x, y: l.y, w: l.w - 40, h: l.h - 40, base: 0, top: 2, floor: true, paint: 'paving' });
+    buildMall(p, l.x, l.y - 850);
   },
   lobby(p, l) {
     // 도시 외곽의 로비 건물(문으로 들어가면 로비)

@@ -368,7 +368,9 @@ export function applyMap(match, id) {
   } else if (id in ARENAS) {
     ({ highs, pads, covers } = layouts.get(id));
   }
-  match.nav = ARENAS[id]?.nav ? {} : null;
+  const nav = ARENAS[id]?.nav;
+  match.nav = nav ? (nav === true ? {} : { F: nav.F, levels: nav.levels, links: nav.links }) : null;
+  match.solidCeilings = !!ARENAS[id]?.solid;
   match.highs = [...highs, ...extra.highs].map(copyHigh);
   match.pads = [...pads, ...extra.pads].map((p) => ({ r: PAD.r, power: PAD.power, h: 0, ...p }));
   match.covers = [...(match.covers ?? []), ...[...covers, ...extra.covers].map((c) => ({ ...c, hp: COVER.hp }))];

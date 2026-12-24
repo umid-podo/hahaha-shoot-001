@@ -3121,6 +3121,7 @@ export function createRenderer(canvas, wrap, assets) {
     // 고지대(옅은 네모)
     ctx.fillStyle = 'rgba(255,214,94,0.28)';
     for (const g of match.highs ?? []) {
+      if (g.hidden && (g.bridge || (g.base ?? 0) > (p.z ?? 0) + 180 || g.height < (p.z ?? 0) + 60)) continue; // 건물 안에서는 지금 있는 층의 벽만
       ctx.beginPath();
       [[g.x - g.w / 2, g.y - g.h / 2], [g.x + g.w / 2, g.y - g.h / 2], [g.x + g.w / 2, g.y + g.h / 2], [g.x - g.w / 2, g.y + g.h / 2]].forEach(([x, y], i) => {
         const [sx, sy] = toScreen(x, y);

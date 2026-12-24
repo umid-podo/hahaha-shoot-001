@@ -60,4 +60,15 @@ Object.assign(PROPS, {
     const c = ['#C8453A', '#2F6FB4', '#3E8A5A', '#E0A02E', '#8A93A0', '#B0562E', '#7A4BB0'];
     for (let i = 0; i < 6; i++) for (let k = 0; k < 3; k++) for (let h = 0; h < 2 + ((i * 3 + k) % 3); h++) g.add(at(box(284, 118, 128, W(c[(i * 5 + k * 3 + h) % 7])), -720 + i * 292, 360 + h * 121, -136 + k * 136));
   },
+  planterbox(g, o) { // 짙은 갈색의 긴 화분에 우거진 잎(앞은 짧은 쪽이 아니라 긴 쪽이 +X·-X로 눕는다)
+    const L = o.long, c = W('#3A271C'); g.add(at(box(L, 62, 100, c), 0, 31, 0), at(box(L + 8, 8, 108, W('#2A1B13')), 0, 60, 0), at(box(L - 16, 6, 84, W('#4A3626')), 0, 64, 0));
+    for (let i = 0; i < L / 26; i++) { const x = -L / 2 + 20 + i * 26, h = 50 + rnd(i + L + o.x) * 70, z = (rnd(i * 3 + 1) - 0.5) * 50; g.add(at(cone(17, h, W(['#3E7A46', '#5A9A4E', '#2F5E3A'][i % 3]), 5), x, 62 + h / 2, z, { rz: (rnd(i + 5) - 0.5) * 0.7, rx: (rnd(i + 9) - 0.5) * 0.7 })); if (i % 3 === 0) g.add(at(leaf(24 + rnd(i) * 14, i % 2 ? '#4C8A48' : '#3A6E40'), x, 84 + rnd(i + 2) * 34, z)); }
+  },
+  yellowpost(g) { const y = W('#F2C21A'); g.add(at(cyl(9, 9, 92, y, 12), 0, 46, 0), at(ball(9, y, 12, 8), 0, 92, 0), at(cyl(9.6, 9.6, 12, black, 12), 0, 66, 0)); },
+  blacklamp(g) { g.add(at(cyl(7, 11, 470, black, 10), 0, 235, 0), at(cyl(18, 22, 24, black, 10), 0, 12, 0), at(box(120, 8, 8, black), 0, 466, 0)); for (const s of [-1, 1]) g.add(at(cyl(16, 26, 26, black, 12), s * 56, 452, 0), at(cyl(20, 20, 4, G('#FFE9C0', '#E8B860'), 12), s * 56, 438, 0)); },
+  chainfence(g, o) { // 철망 울타리: 길이는 Z를 따라
+    const L = o.long, m = mat('#9AA3AB', { rough: 0.5, metal: 0.6 }); for (let z = -L / 2; z <= L / 2; z += 150) g.add(at(cyl(5, 5, 210, m, 8), 0, 105, z));
+    for (const y of [8, 204]) g.add(at(box(5, 5, L, m), 0, y, 0));
+    for (let z = -L / 2 + 40; z < L / 2; z += 40) for (const s of [-1, 1]) g.add(at(box(1.6, 270, 1.6, m), 0, 106, z, { rx: s * 0.75 }));
+  },
 });

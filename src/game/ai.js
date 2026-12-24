@@ -206,7 +206,7 @@ function wanderDir(ai, match, me, target, dt) {
   const dist = Math.hypot(gx, gy);
   // 높은 벽이 가로막으면(미로·성벽) 벽을 돌아가는 길로
   if (match.nav && dist > 60 && lineBlocked(match, me.x, me.y, (me.z ?? 0) + 30, ai.wanderX, ai.wanderY, (me.z ?? 0) + 30)) {
-    const way = navDir(match, me.x, me.y, needsClearShot ? target : { x: ai.wanderX, y: ai.wanderY });
+    const way = navDir(match, me.x, me.y, needsClearShot ? target : { x: ai.wanderX, y: ai.wanderY, z: me.z }, me.z);
     if (way) return way;
   }
   return dist < 10 ? [0, 0] : [gx / dist, gy / dist];

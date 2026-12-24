@@ -182,34 +182,6 @@ function icebreaker(group, match, tools) {
   return { moving: [lamp], update(m, time, still, dt) { snow.update(time, still, dt); lamp.visible = still || Math.sin(time * 3) > -0.2; } };
 }
 
-/** 대형쇼핑몰: 대리석 바닥, 유리 천장으로 드는 햇빛, 늘어진 현수막과 등, 층마다 화분 */
-function mall(group, match, tools) {
-  const { B, W, D, cx, cz } = measure(match), H = match.ceiling;
-  tools.setFog(3800, 15000);
-  group.add(floor('marble', W + 200, D + 200, [cx, 0, cz]));
-  const steel = mat('#D9DEE4', { metal: 0.7, rough: 0.3 }), gold = mat('#D9B25A', { metal: 0.7, rough: 0.3 }), glow = mat('#FFF1CC', { emissive: '#FFE1A0' });
-  // 바닥 무늬(둥근 별)와 양탄자
-  for (const [r, c] of [[620, '#B98A4A'], [580, '#F0E9DC'], [430, '#8C5A3A'], [400, '#E4D8C4']]) group.add(at(cyl(r, r, 1.4, mat(c, { rough: 0.25 }), 48), cx, 1 + (620 - r) * 0.004, cz));
-  for (let i = 0; i < 8; i++) group.add(at(box(700, 1.5, 60, mat(i % 2 ? '#B98A4A' : '#8C5A3A', { rough: 0.3 })), cx, 3.2, cz, { ry: (i * Math.PI) / 8 }));
-  // 유리 지붕의 뼈대와 하늘빛 판
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(W + 300, D + 300), new THREE.MeshBasicMaterial({ color: '#CFE8F8', side: THREE.DoubleSide, fog: false }));
-  group.add(at(sky, cx, H + 30, cz, { rx: Math.PI / 2 }));
-  for (let x = B.minX; x <= B.maxX; x += 290) group.add(at(box(18, 46, D, steel), x, H + 4, cz));
-  for (let z = B.minY; z <= B.maxY; z += 290) group.add(at(box(W, 30, 14, steel), cx, H + 6, z));
-  // 현수막·매단 등
-  const signs = ['BIG SALE', 'NEW OPEN', '50% OFF', 'WEEKEND'], banners = [];
-  for (let i = 0; i < 8; i++) {
-    const tex = tools.canvasTexture(256, 640, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); const c = [['#E8503A', '#8E1F2F'], ['#2F6FB4', '#16305E'], ['#E0A22A', '#A3541E'], ['#54B06A', '#1E5A46']][i % 4]; q.addColorStop(0, c[0]); q.addColorStop(1, c[1]); g.fillStyle = q; g.fillRect(0, 0, w, h); g.fillStyle = '#FFF6DC'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; signs[i % 4].split(' ').forEach((t, k) => g.fillText(t, w / 2, 250 + k * 74)); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 8; g.strokeRect(20, 20, w - 40, h - 40); });
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(190, 470), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }));
-    const a = (i / 8) * Math.PI * 2 + 0.39; at(b, cx + Math.cos(a) * 1250, H - 320, cz + Math.sin(a) * 880, { ry: -a + Math.PI / 2 }); group.add(b); banners.push(b);
-  }
-  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, x = cx + Math.cos(a) * 1500, z = cz + Math.sin(a) * 1050; group.add(at(cyl(2, 2, 260, steel, 5), x, H - 130, z), at(ball(42, glow), x, H - 290, z)); }
-  for (const [r, y] of [[300, H - 260], [220, H - 330], [130, H - 390]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 9, 8, 48), gold); group.add(at(t, cx, y, cz, { rx: Math.PI / 2 })); for (let i = 0; i < r / 12; i++) { const a = (i / (r / 12)) * Math.PI * 2; group.add(at(ball(10, glow, 8, 6), cx + Math.cos(a) * r, y - 18, cz + Math.sin(a) * r)); } }
-  // 1층 화분 야자수
-  for (const [x, z] of [[-1300, -1050], [1300, 1050], [-1300, 1050], [1300, -1050], [-900, 0], [900, 0]]) { const px = cx + x * 1.05, pz = cz + z; if (!isFree(match, px, pz, 60)) continue; group.add(at(cyl(54, 42, 60, mat('#EDE7DB', { rough: 0.4 }), 18), px, 30, pz)); palm(group, px, 50, pz, 1.1, x); }
-  return { moving: banners, update(m, time, still) { if (!still) banners.forEach((b, i) => { b.userData.z ??= b.rotation.z; b.rotation.z = b.userData.z + Math.sin(time * 0.8 + i) * 0.02; }); } };
-}
-
 /** 마리나 베이 샌즈: 만의 물, 불 켜진 도시, 대관람차와 유람선, 레이저 빛기둥 */
 function sands(group, match, tools) {
   const { B, W, D, cx, cz } = measure(match);
@@ -326,7 +298,7 @@ function highway(group, match, tools) {
   } };
 }
 
-export const STAGE_BUILDERS = { rampart, icegrave, battlefield, icebreaker, mall, sands, maze, highway };
+export const STAGE_BUILDERS = { rampart, icegrave, battlefield, icebreaker, sands, maze, highway };
 
 /** 무대마다 하늘과 빛(sky.js SKIES와 같은 꼴) */
 const moon = (yaw, pitch, size = 18) => ({ yaw, pitch, color: '#BFD2FF', disc: '#F4F7FF', size });
@@ -347,9 +319,9 @@ export const STAGE_SKIES = {
     sky: { stops: [[0, '#A9C6DC'], [0.55, '#D2E2EC'], [0.85, '#EEF4F8'], [1, '#F6FAFC']], ground: '#EAF1F5', light: { yaw: 0.4, pitch: 0.42, color: '#FFFFFF', size: 34 }, clouds: { color: '#FFFFFF', shade: '#C9D8E4', count: 40, from: 0.2, to: 0.48, size: 90, opacity: 0.7 } },
     sun: { color: '#FFF6E8', intensity: 2.2, dir: [0.5, 0.66, 0.45] }, hemi: ['#E8F2FA', '#BFD0DE', 1.1], env: 0.6, fog: '#EDF3F7',
   },
-  mall: {
-    sky: { stops: [[0, '#FFFFFF'], [0.6, '#E8EEF2'], [1, '#CFC8BC']], ground: '#B8AE9C', light: { yaw: 0.6, pitch: 1.3, color: '#FFFFFF', size: 90 } },
-    sun: { color: '#FFF6E4', intensity: 2.3, dir: [0.3, 1, 0.24] }, hemi: ['#FFFFFF', '#C2B49C', 1.7], env: 0.8, fog: '#E4DED2',
+  mall: { // 해 질 녘의 쇼핑몰: 안은 약간 어둡고 등불이 은은하다
+    sky: { stops: [[0, '#1B2A5A'], [0.55, '#5A5E96'], [0.84, '#D98A72'], [1, '#FFC08A']], ground: '#3A3A44', light: { yaw: 2.2, pitch: 0.12, color: '#FFB27A', disc: '#FFE3C2', size: 30 }, clouds: { color: '#F2B49A', shade: '#4A4470', count: 34, from: 0.28, to: 0.47, size: 56, opacity: 0.7 }, city: '#FFB070' },
+    sun: { color: '#FFC496', intensity: 1.1, dir: [-0.5, 0.55, 0.66] }, hemi: ['#F4E2CC', '#9A8874', 1.2], env: 0.26, fog: '#6A5A6E',
   },
   sands: {
     sky: { stops: [[0, '#0A1030'], [0.5, '#2A2A66'], [0.8, '#7A4A8C'], [0.94, '#E07A7A'], [1, '#FFB48A']], ground: '#1E2440', light: moon(2.2, 0.55), stars: 500, clouds: { color: '#C98AB0', shade: '#3A2A5C', count: 30, from: 0.32, to: 0.47, size: 50, opacity: 0.5 }, city: '#FFB070' },

@@ -143,7 +143,7 @@ export function stepZombie(match, p, dt, events, hurt) {
     let best = Infinity;
     for (const q of match.players) { if (q.zombie || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < best) { best = d; target = q; } }
     p.targetId = target?.id ?? null; p.think = 0.6;
-    p.heading = target && best > 420 ? navDir(match, p.x, p.y, target) : null;
+    p.heading = target && (best > 420 || (match.nav?.levels && Math.abs((target.z ?? 0) - (p.z ?? 0)) > 150)) ? navDir(match, p.x, p.y, target, p.z) : null;
   }
   const stuck = p.freeze > 0 || p.shock > 0;
   let jump = false;
@@ -155,7 +155,7 @@ export function stepZombie(match, p, dt, events, hurt) {
     if (p.claw && p.swipe <= ZOMBIE.swing / 2) { p.claw = false; if (near) hurt(target, ZOMBIE.damage, p); }
     if (near && p.bite <= 0) { p.bite = ZOMBIE.rest; p.swipe = ZOMBIE.swing; p.claw = true; events.push({ type: 'zombie-claw', playerId: p.id, x: p.x, y: p.y }); }
     if (!near || d > 96) {
-      let [ax, ay] = p.heading && d > 420 ? p.heading : [dx / d, dy / d];
+      let [ax, ay] = p.heading && (d > 420 || Math.abs(up) > 150) ? p.heading : [dx / d, dy / d];
       // 서로 겹치지 않게 밀어낸다
       for (const q of match.players) {
         if (q === p || !q.zombie || !q.alive) continue;

@@ -13,6 +13,8 @@ import './cityprops.js';
 import { cityPlan, WALK, BLOCK, ROAD, PITCH, COLS, ROWS, SHORE } from '../game/city.js';
 import { ARMORIES, RACKS, LOBBY, BAGS } from '../game/lobby.js';
 import { hourOf } from '../game/hub.js';
+import { mallPlan } from '../game/arenas.js';
+import { MALL } from '../game/mall.js';
 
 /** 로비와 도시의 3D 모습. 벽·바닥·가구는 설계도(game/plan.js)에 적힌 대로 그린다 */
 const rnd = (n) => { const v = Math.sin(n * 78.233 + 4.1) * 43758.5453; return v - Math.floor(v); };
@@ -38,7 +40,7 @@ function construct(plan, shell, detail, far = shell) {
     if (b.ramp) { stairs(g, b); continue; }
     if (b.glass) { const q = new THREE.BoxGeometry(b.w, H, b.h); q.translate(b.x, y, b.y); glass.push(q); if (H > 100) for (const e of [b.base + 6, b.top - 6]) g.add(at(box(b.w + 3, 12, b.h + 3, mat('#3A4048', { rough: 0.5, metal: 0.5 })), b.x, e, b.y)); continue; }
     if (b.floor) {
-      if (b.round) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), surface(b.paint, b.tint)); m.scale.set(b.w, b.h, 1); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); } else if (b.paint) g.add(tiledFloor(b.paint, b.w, b.h, [b.x, b.top, b.y], { tint: b.tint })); else { const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat(b.color, { rough: 0.75, metal: 0.02 })); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); }
+      if (b.round) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), surface(b.paint, b.tint)); m.scale.set(b.w, b.h, 1); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); } else if (b.paint) g.add(tiledFloor(b.paint, b.w, b.h, [b.x, b.top, b.y], { tint: b.tint })); else { const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat(b.color, { rough: b.rough ?? 0.75, metal: 0.02 })); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); }
       continue;
     }
     if (b.paint) {
@@ -50,7 +52,7 @@ function construct(plan, shell, detail, far = shell) {
         for (const s of [-1, 1]) g.add(at(box(b.w + 16, 46, 16, rail), b.x, b.top + 20, b.y + s * b.h / 2), at(box(16, 46, b.h + 16, rail), b.x + s * b.w / 2, b.top + 20, b.y));
         if (k > 0.35) g.add(at(cyl(80, 80, 130, mat('#8A5A3A', { rough: 0.9 }), 14), b.x + b.w * 0.2, b.top + 120, b.y - b.h * 0.2), at(cone(92, 50, mat('#5E3E2A', { rough: 0.9 }), 14), b.x + b.w * 0.2, b.top + 210, b.y - b.h * 0.2)); else g.add(at(box(190, 90, 150, rail), b.x - b.w * 0.2, b.top + 45, b.y), at(cyl(4, 5, 260, rail, 6), b.x - b.w * 0.2, b.top + 220, b.y));
       }
-    } else g.add(at(box(b.w, H, b.h, mat(b.color, { rough: 0.8, metal: 0.02, ...(b.glow ? { emissive: b.glow } : {}) })), b.x, y, b.y));
+    } else g.add(at(box(b.w, H, b.h, mat(b.color, { rough: b.rough ?? 0.8, metal: 0.02, ...(b.glow ? { emissive: b.glow } : {}) })), b.x, y, b.y));
   }
   for (const q of plan.props) (q.detail ? detail : shell).add(makeProp(q));
   for (const s of plan.signs) {
@@ -58,6 +60,20 @@ function construct(plan, shell, detail, far = shell) {
     if (s.stand) shell.add(at(box(24, 330, 24, mat('#3A4048')), s.x, 100, s.y - 12)); // 세워 둔 간판의 다리
   }
   return glass;
+}
+/** 바닥에 은은하게 번지는 등불 빛 */
+let warmPool = null;
+function addPools(group, list, cell) {
+  if (!list?.length) return;
+  if (!warmPool) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 1, 32, 32, 31); q.addColorStop(0, 'rgba(255,206,140,.62)'); q.addColorStop(0.45, 'rgba(255,180,100,.24)'); q.addColorStop(1, 'rgba(255,170,90,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    warmPool = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 });
+  }
+  const zones = new Map();
+  for (const p of list) { const q = new THREE.PlaneGeometry(p.r * 2, p.r * 2); q.rotateX(-Math.PI / 2); q.translate(p.x, p.z + 2, p.y); const k = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`; if (!zones.has(k)) zones.set(k, []); zones.get(k).push(q); }
+  for (const z of zones.values()) { const m = new THREE.Mesh(mergeGeometries(z), warmPool); m.renderOrder = 1; group.add(m); }
 }
 /** 칸마다 나눠 합친 유리 */
 function addGlass(group, list, cell) {
@@ -131,7 +147,7 @@ function kitOf(tpl) {
   const glass = construct(tpl, shell, detail, far);
   for (const c of tpl.parked) { const v = makeVehicle(c.kind, c.color); v.position.set(c.x, 0, c.y); v.rotation.y = -c.turn; shell.add(v); }
   fuse(shell, { cell: tpl.w > 3000 ? 3600 : 0 }); fuse(detail, { cell: 1800, cast: false }); fuse(far);
-  addGlass(shell, glass, 3600);
+  addGlass(shell, glass, 3600); addPools(detail, tpl.pools, 1800);
   const pieces = (g) => g.children.map((m) => {
     m.updateMatrix(); if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     const q = m.geometry.boundingSphere.clone().applyMatrix4(m.matrix);
@@ -231,17 +247,22 @@ export function buildCity(group, match, tools) {
   // 밤에 건물 안으로 들어가면 켜지는 실내등(사람을 따라온다)
   const indoor = new THREE.PointLight('#FFE6BC', 0, 1900, 2); group.add(indoor);
   const covered = (p) => m0.highs.some((h) => !h.wall && (h.base ?? 0) > (p.z ?? 0) + 150 && (h.base ?? 0) < (p.z ?? 0) + 700 && Math.abs(p.x - h.x) < h.w / 2 && Math.abs(p.y - h.y) < h.h / 2), m0 = match;
+  const mallLot = plan.lots.find((l) => l.zone === 'mall'), inMall = (p) => !p.ride && Math.abs(p.x - mallLot.x) < MALL.w / 2 && Math.abs(p.y - (mallLot.y - 850)) < MALL.h / 2;
+  let dim = 0; // 쇼핑몰 안에서는 하늘빛을 줄이고 등불 빛으로
   const o = new THREE.Object3D();
   let last = -1, tick = 0, taken = -1, eyeX = 0, eyeY = 0;
   for (const t of new Set(plan.places.map((q) => q.tpl))) kitOf(t); // 들어올 때 한꺼번에 만든다
   return { moving: [...group.children], update(m, time, still) {
     const hub = m.hub, people = hub.people ?? m.players.filter((p) => !p.npc);
     // 하늘과 빛은 0.25초마다
-    if (Math.abs(hub.clock - last) > 0.25) {
+    const wish = people.some(inMall) ? 1 : 0, turning = Math.abs(wish - dim) > 0.001;
+    if (turning) dim += Math.sign(wish - dim) * Math.min(Math.abs(wish - dim), 0.05);
+    if (turning || Math.abs(hub.clock - last) > 0.25) {
       last = hub.clock;
       const k = lookAt(hourOf(hub.clock)), u = dome.material.uniforms;
       setVec(u.top, k.top); setVec(u.low, k.low); setVec(u.sunCol, k.sun); u.sunDir.value.set(...k.dir); u.night.value = k.night; u.day.value = k.day ? 1 : 0;
-      tools.light({ sun: k.sun, power: k.power, dir: k.dir, up: k.up, down: k.down, hemi: k.hemi, env: 0.5 - k.night * 0.28, fog: k.fog });
+      const warm = (hex, to) => `#${c1.set(hex).lerp(c2.set(to), dim).getHexString()}`, env = 0.5 - k.night * 0.28;
+      tools.light({ sun: k.sun, power: k.power * (1 - dim * 0.65), dir: k.dir, up: warm(k.up, '#F0DCC4'), down: warm(k.down, '#8A7864'), hemi: k.hemi + (1.15 - k.hemi) * dim, env: env + (0.16 - env) * dim, fog: k.fog });
       const on = k.night > 0.3;
       lampMat.color.set(on ? '#FFE2A0' : '#8A8F94'); beams.visible = lit = on; for (const q of places) if (q.sets.lamps?.userData.pool) q.sets.lamps.userData.pool.visible = on; poolMat.opacity = 0.75 * k.night; beamMat.opacity = 0.7 * k.night;
       glowSigns(0.12 + k.night * 0.75);
@@ -252,7 +273,7 @@ export function buildCity(group, match, tools) {
     const jump = Math.hypot(people[0].x - eyeX, people[0].y - eyeY) > 400;
     if (tick++ % 12 === 0 || jump || taken !== hub.taken.size) {
       const guest = people.find((p) => !p.ride && covered(p));
-      indoor.intensity = guest ? 420000 * (0.25 + dome.material.uniforms.night.value) : 0;
+      indoor.intensity = guest ? 420000 * (inMall(guest) ? 0.5 : 0.25 + dome.material.uniforms.night.value) : 0;
       if (guest) indoor.position.set(guest.x, (guest.z ?? 0) + 250, guest.y);
       taken = hub.taken.size; eyeX = people[0].x; eyeY = people[0].y;
       stream(people); hills.position.set(eyeX, 0, eyeY);
@@ -274,6 +295,32 @@ export function buildCity(group, match, tools) {
     // 1분마다 한 대가 활주로를 달려 날아오른다
     const f = (still ? 0 : time) % 60, run = Math.min(1, f / 9), x = R.x - R.w / 2 + 500 + run * run * (R.w - 900) + Math.max(0, f - 9) * 1500, up = Math.max(0, f - 7) ** 2 * 34;
     jet.visible = f < 26; jet.position.set(x, Math.min(up, 6000), R.y); jet.rotation.set(0, 0, Math.min(0.28, Math.max(0, f - 6.6) * 0.12));
+  } };
+}
+
+// ── 대형쇼핑몰 맵: 도시의 쇼핑몰과 같은 설계도 ──
+export function buildMallStage(group, match, tools) {
+  const plan = mallPlan(), B = match.bounds, cx = (B.minX + B.maxX) / 2, cy = (B.minY + B.maxY) / 2, x = cx, y = B.minY + MALL.back + MALL.h / 2;
+  tools.setFog(4200, 17000);
+  const shell = new THREE.Group(), detail = new THREE.Group();
+  shell.add(tiledFloor('asphalt', 26000, 22000, [cx, 0, cy], { tint: '#A4A7AD' }), tiledFloor('paving', MALL.w + 700, MALL.h + 700, [x, 1, y], { tint: '#C9C6BE' }));
+  const glass = construct(plan, shell, detail);
+  for (const c of plan.parked) { const v = makeVehicle(c.kind, c.color); v.position.set(c.x, 0, c.y); v.rotation.y = -c.turn; shell.add(v); }
+  // 진열된 물건
+  const byItem = new Map(); for (const s of plan.spots) if (s.kind === 'item') { if (!byItem.has(s.item)) byItem.set(s.item, []); byItem.get(s.item).push([s.x, s.z, s.y, rnd(s.x) * 6, 1.25]); }
+  // 길 건너 저녁 도시
+  for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, r = 1 + rnd(i) * 0.25, h = 1300 + rnd(i + 7) * 2600, b = tools.cityBuilding(900 + rnd(i + 3) * 500, h, 900 + rnd(i + 5) * 500, i); b.position.set(cx + Math.cos(a) * 8600 * r, 0, cy + Math.sin(a) * 7200 * r); shell.add(b); }
+  const wood = []; for (let i = 0; i < 22; i++) { const s = i % 2 ? 1 : -1, u = (Math.floor(i / 2) / 10 - 0.5) * (B.maxX - B.minX); wood.push([cx + u, 0, s > 0 ? B.maxY + 260 : B.minY - 260, i, 1.1]); }
+  fuse(shell, { cell: 3000 }); fuse(detail, { cell: 1800, cast: false });
+  addGlass(shell, glass, 3600); addPools(detail, plan.pools, 1800);
+  const goods = [...byItem].map(([id, list]) => scatter(itemGeometry(id), SOLID, list, false));
+  // 따뜻한 등 네 개: 홀과 양쪽 전시장, 유리 탑
+  const lights = [[x, 640, y, 1.1, 3000], [x - 2900, 560, y, 0.9, 2700], [x + 2900, 560, y, 0.9, 2700], [x + MALL.tower.x, 700, y + MALL.h / 2 + 420, 0.8, 2200]].map(([a, h, b, k, r]) => { const l = new THREE.PointLight('#FFD2A0', k * 420000, r, 2); l.position.set(a, h, b); return l; });
+  group.add(shell, detail, scatter(merged((g) => tree(g, 0, 0, 0, 1.5, 3, '#4F7A3C')), SOLID, wood), ...goods, ...lights);
+  glowSigns(0.6);
+  return { moving: [...group.children], update(m0) {
+    const eyes = m0.players.filter((p) => !p.ai && !p.zombie);
+    for (const m of detail.children) { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); const q = m.geometry.boundingSphere; m.visible = !eyes.length || Math.min(...eyes.map((p) => Math.hypot(p.x - q.center.x, p.y - q.center.z))) - q.radius < 2600; }
   } };
 }
 
