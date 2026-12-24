@@ -14,6 +14,7 @@ import { cityPlan, CITY, CELL, laneOf, onLoop, onRoad, WALK, PITCH, ROAD, VEHICL
 import { CAR_COLORS } from './vehicles.js';
 import { ITEMS } from './plan.js';
 import { citizenName } from './names.js';
+import { setupFun, updateFun, funSpots, rideLabel, dockUseful, useFun, leaveFun, restPlace, tell } from './fun.js';
 
 /** 하루의 길이(초): 10분에 낮과 밤이 한 바퀴 돈다 */
 export const DAY = 600;
@@ -91,13 +92,18 @@ function findRoute(hub, loopOf, min, max) {
   }
   return null;
 }
+/** 화산 섬의 둥근 산책길 위의 자리 하나 */
+function findStroll(hub, min, max) {
+  for (let i = 0; i < 12; i++) { const loop = hub.plan.strolls[Math.floor(hub.rng() * hub.plan.strolls.length)], s = hub.rng() * loop.length, [x, y] = onLoop(loop, s), d = farFrom(hub.people, x, y); if (d >= min && d <= max) return { loop, s, x, y }; }
+  return null;
+}
 function placeCar(hub, c, min) {
   const at = findRoute(hub, laneFor, min, HUB.carSight - 800);
   if (!at || hub.cars.some((q) => q !== c && q.loop && Math.hypot(q.x - at.x, q.y - at.y) < 1100)) return;
   Object.assign(c, at, { v: c.cruise, dir: onLoop(at.loop, at.s)[2] });
 }
 function placeWalker(hub, q, min) {
-  const at = findRoute(hub, (lot) => walkFor(lot, hub.rng() < 0.5 ? 14 : 164), min, HUB.walkSight - 400);
+  const at = findRoute(hub, (lot) => walkFor(lot, hub.rng() < 0.5 ? 14 : 164), min, HUB.walkSight - 400) ?? findStroll(hub, Math.min(min, 1200), HUB.walkSight - 400);
   if (at) Object.assign(q, at, { previousX: at.x, previousY: at.y, z: 0 });
 }
 
@@ -116,6 +122,7 @@ function setupCity(match, hub) {
   }
   const h = plan.carHome;
   hub.car = { kind: 'cabrio', x: h.x, y: h.y, dir: h.turn, v: 0, riders: [], leave: 0, steer: 0, roll: 0, look: 0 };
+  setupFun(hub);
   nearby(match, hub);
 }
 
@@ -150,8 +157,6 @@ function nearby(match, hub) {
 
 export const say = (npc, text, t = 3) => { npc.say = text; npc.sayT = t; };
 const humansOf = (match) => match.players.filter((p) => !p.npc);
-/** 화면 가운데 잠깐 뜨는 안내 */
-const tell = (hub, p, text, t = 2.6) => { hub.note[p.id] = { text, t }; };
 
 /** 매 틱(step 앞부분) */
 export function updateHub(match, inputs, dt, events) {
@@ -162,6 +167,7 @@ export function updateHub(match, inputs, dt, events) {
     nearby(match, hub);
     updateTraffic(match, hub, dt, people);
     updateOwnCar(match, hub, inputs, dt, events);
+    updateFun(match, hub, inputs, dt, events);
     for (const [id, t] of hub.taken) if (t - dt <= 0) hub.taken.delete(id); else hub.taken.set(id, t - dt);
   }
   for (const q of hub.npcs) { if (q.sayT > 0 && (q.sayT -= dt) <= 0) q.say = ''; q.wave = Math.max(0, (q.wave ?? 0) - dt); q.previousX = q.x; q.previousY = q.y; if (q.ride || q.off) continue; if (q.follow) followPlayer(match, hub, q, dt); else if (city) walkCity(hub, q, dt, people); else walkLobby(match, hub, q, dt, people); }
@@ -180,6 +186,7 @@ export function updateHub(match, inputs, dt, events) {
 
 /** 가까이 있는 것 중 바라보는 쪽에 있는 하나 */
 function findSpot(match, hub, p) {
+  if (p.fun || p.ride?.kind === 'boat' || p.ride?.kind === 'kart') { const label = rideLabel(hub, p); return label && { kind: 'leave', label }; }
   if (p.ride) return { kind: 'leave', label: p.ride.riders[0] === p.id ? '차에서 내리기' : '내리기' };
   if (p.seated) return { kind: 'stand', label: '일어나기' };
   let best = null, score = Infinity;
@@ -191,11 +198,13 @@ function findSpot(match, hub, p) {
     score = s; best = spot;
   };
   for (const s of hub.spots) {
+    if (s.kind === 'dock' && !dockUseful(hub, s)) continue;
     if (Math.abs(s.x - p.x) > s.r || Math.abs(s.y - p.y) > s.r) continue;
     if (s.kind === 'item') { if (!hub.taken.has(s.id)) look(s.x, s.y, s.z - 80, s.r + 40, { ...s, label: `${ITEMS[s.item].name} 가져가기` }); } else look(s.x, s.y, s.z, s.r, s);
   }
   for (const q of match.players) if (q.npc && !q.dummy && !q.ride) look(q.x, q.y, q.z ?? 0, 190, { kind: 'npc', npc: q.id, label: `${q.name}에게 말 걸기` });
   if (hub.car && hub.car.riders.length < HUB.car.seats && !(hub.car.leave > 0)) look(hub.car.x, hub.car.y, 0, 330, { kind: 'car', label: hub.car.riders.length ? '차에 함께 타기' : '내 차 타기' });
+  if (hub.boats) funSpots(hub, p, look);
   return best;
 }
 
@@ -214,6 +223,8 @@ function interact(match, hub, p, events) {
     Object.assign(p, { x: s.to.x, y: s.to.y, previousX: s.to.x, previousY: s.to.y, z: s.to.z, vz: 0 });
     tell(hub, p, s.text); events.push({ type: 'lift', playerId: p.id });
   } else if (s.kind === 'car') board(match, hub, p, events);
+  else if (s.kind === 'leave' && p.ride !== hub.car) leaveFun(match, hub, p, events);
+  else if (hub.boats && useFun(match, hub, p, s, events)) return;
   else if (s.kind === 'leave') leaveCar(match, hub, p, events);
   else events.push({ type: 'use', playerId: p.id, spot: s });
 }
@@ -239,7 +250,7 @@ export function standUp(p) { if (!p.seated) return; Object.assign(p, { x: p.seat
 /** 도시에서 사람 한 명: 총 대신 가방, 배고픔·목마름, 차 부르기 */
 function cityPerson(match, hub, p, f, dt, events) {
   p.hp = p.maxHp;
-  if (p.turnTo !== undefined && p.seated) { f.aim = p.turnTo; p.turnTo = undefined; }
+  if (p.turnTo !== undefined && !p.fun) { f.aim = p.turnTo; p.turnTo = undefined; }
   const press = f.firePress || (f.aiming && !p.usedHeld);
   p.usedHeld = f.aiming;
   f.firePress = false; f.aiming = false;
@@ -253,13 +264,13 @@ function cityPerson(match, hub, p, f, dt, events) {
   if (weak && !p.weak) tell(hub, p, p.needs.hunger <= 0 ? '배가 너무 고파요. 쇼핑몰에서 음식을 찾아 먹어요' : '목이 너무 말라요. 쇼핑몰에서 음료를 마셔요', 4);
   p.weak = weak;
   if (p.seated && (Math.hypot(f.moveAxis, f.moveY) > 0.4 || f.jump)) standUp(p);
-  else if (f.jump && !p.ride) tell(hub, p, '도시에서는 점프할 수 없어요', 1.4);
+  else if (f.jump && !p.ride && !p.fun) tell(hub, p, '도시에서는 점프할 수 없어요', 1.4);
   f.jump = f.jumpHeld = false;
-  if (press && p.ride?.riders[0] === p.id) honk(match, hub, p, events);
+  if (press && p.ride?.riders[0] === p.id) { if (p.ride === hub.car) honk(match, hub, p, events); else events.push({ type: p.ride.kind === 'boat' ? 'boat-horn' : 'honk', playerId: p.id }); }
   else if (press) useHand(hub, p, events);
-  if (summon && !p.ride) callCar(match, hub, p, events);
+  if (summon && !p.ride && !p.fun) callCar(match, hub, p, events);
   // 달리는 차에 부딪히면 옆으로 밀려난다
-  if (!p.ride && (p.z ?? 0) < 120) for (const c of [...hub.cars, hub.car]) {
+  if (!p.ride && !p.fun && (p.z ?? 0) < 120) for (const c of [...hub.cars, hub.car, ...hub.karts, ...hub.rivals]) {
     const v = VEHICLES[c.kind] ?? VEHICLES.sport, dx = p.x - c.x, dy = p.y - c.y;
     if (Math.abs(dx) > 600 || Math.abs(dy) > 600) continue;
     const co = Math.cos(c.dir), si = Math.sin(c.dir), u = dx * co + dy * si, w = -dx * si + dy * co, U = v.w / 2 + 30, W = v.h / 2 + 30;
@@ -439,7 +450,7 @@ function updateAsk(match, hub, dt, events, people) {
   if (!hub.duels || (hub.askTimer -= dt) > 0) return;
   const p = people[0], near = match.players.filter((q) => q.npc && !q.dummy && !q.ride && !q.clerk && Math.hypot(q.x - p.x, q.y - p.y) < 1800 && Math.abs((q.z ?? 0) - (p.z ?? 0)) < 60);
   hub.askTimer = HUB.askEvery[0] + hub.rng() * (HUB.askEvery[1] - HUB.askEvery[0]);
-  if (!near.length || p.ride || p.seated) return;
+  if (!near.length || p.ride || p.seated || p.fun) return;
   const q = near[Math.floor(hub.rng() * near.length)];
   q.follow = p.id; q.wantsDuel = true; say(q, '나랑 한판 붙자!', HUB.askTime);
   hub.ask = { npc: q.id, name: q.name, design: q.design, weapon: npcGun(q), t: HUB.askTime };
@@ -475,7 +486,7 @@ function updateBag(match, b, dt) {
 /** 다음에 돌아왔을 때 이어질 것(시각·가방·배고픔) */
 export const hubSave = (match) => ({
   clock: match.hub.clock,
-  people: humansOf(match).map((p) => ({ needs: p.needs, bag: p.bag, pos: (p.z ?? 0) > 60 || p.ride ? null : [p.seated?.x ?? p.x, p.seated?.y ?? p.y, p.aim] })),
+  people: humansOf(match).map((p) => ({ needs: p.needs, bag: p.bag, pos: p.fun || p.ride ? restPlace(match.hub, p) : (p.z ?? 0) > 60 ? null : [p.seated?.x ?? p.x, p.seated?.y ?? p.y, p.aim] })),
 });
 /** 무기고에서 장비를 바꿨을 때 그 자리에서 새 장비로 갈아 끼운다 */
 export function refit(match, id, pick) {

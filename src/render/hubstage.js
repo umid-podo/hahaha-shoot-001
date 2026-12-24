@@ -14,6 +14,7 @@ import { cityPlan, WALK, BLOCK, ROAD, PITCH, COLS, ROWS, SHORE } from '../game/c
 import { ARMORIES, RACKS, LOBBY, BAGS } from '../game/lobby.js';
 import { hourOf } from '../game/hub.js';
 import { MALL } from '../game/mall.js';
+import { buildIsland } from './islandrides.js';
 
 /** 로비와 도시의 3D 모습. 벽·바닥·가구는 설계도(game/plan.js)에 적힌 대로 그린다 */
 const rnd = (n) => { const v = Math.sin(n * 78.233 + 4.1) * 43758.5453; return v - Math.floor(v); };
@@ -147,7 +148,7 @@ const curb = () => mat('#C2C6CC', { rough: 0.9, metal: 0 });
 function kitOf(tpl) {
   if (kits.has(tpl)) return kits.get(tpl);
   const shell = new THREE.Group(), detail = new THREE.Group(), far = new THREE.Group();
-  if (tpl.zone !== 'bridge') {
+  if (tpl.zone !== 'bridge' && tpl.zone !== 'island') {
     shell.add(tiledFloor('paving', tpl.w + WALK * 2, tpl.h + WALK * 2, [0, 1.2, 0], { tint: '#D9D6CF' }));
     for (const s of [-1, 1]) shell.add(at(box(tpl.w + WALK * 2, 9, 10, curb()), 0, 2, s * (tpl.h / 2 + WALK)), at(box(10, 9, tpl.h + WALK * 2, curb()), s * (tpl.w / 2 + WALK), 2, 0));
   }
@@ -172,7 +173,7 @@ export function buildCity(group, match, tools) {
   const dome = makeDome(); group.add(dome);
   // ── 바닥: 들판·도로·바다 ──
   const ground = new THREE.Group();
-  ground.add(tiledFloor('grass', W + 40000, SHORE + 20000, [cx, -14, SHORE / 2 - 10000], { tint: '#8FA878' }), tiledFloor('asphalt', W, SHORE, [cx, 0, SHORE / 2], { tint: '#A4A7AD' }), tiledFloor('water', W + 40000, 22000, [cx, -62, SHORE + 11000], { tint: '#8FD0EC' }));
+  ground.add(tiledFloor('grass', W + 40000, SHORE + 20000, [cx, -14, SHORE / 2 - 10000], { tint: '#8FA878' }), tiledFloor('asphalt', W, SHORE, [cx, 0, SHORE / 2], { tint: '#A4A7AD' }), tiledFloor('water', W + 40000, 52000, [cx, -62, SHORE + 26000], { tint: '#8FD0EC' }));
   ground.add(at(box(W + 40000, 70, 30, mat('#A9A69C', { rough: 0.95, metal: 0 })), cx, -36, SHORE - 14));
   const metal = mat('#C9D2DA', { rough: 0.5, metal: 0.4 });
   for (const [a, b] of plan.rails) { ground.add(at(box(b - a, 8, 10, metal), (a + b) / 2, 84, SHORE - 20), at(box(b - a, 6, 8, metal), (a + b) / 2, 48, SHORE - 20)); }
@@ -243,6 +244,7 @@ export function buildCity(group, match, tools) {
   group.add(own);
   const beamMat = poolMat.clone(), beams = new THREE.InstancedMesh(new THREE.PlaneGeometry(620, 300).rotateX(-Math.PI / 2).translate(480, 9, 0), beamMat, cars.length + 1);
   beams.frustumCulled = false; group.add(beams);
+  const island = buildIsland(group, match, tools);
   // 우리 집 TV
   const screens = [0, 1, 2].map((i) => tools.canvasTexture(256, 144, (g, w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, ['#1E4AA0', '#7A2E8A', '#0E3A2A'][i]); q.addColorStop(1, ['#8FD0F6', '#F28C5A', '#6AD08A'][i]); g.fillStyle = q; g.fillRect(0, 0, w, h); g.fillStyle = '#FFF'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText(['오늘의 날씨 맑음', '총 게임 결승전!', '좀비 다큐멘터리'][i], w / 2, 80); }));
   const tvSpot = plan.tv, tv = new THREE.Mesh(new THREE.PlaneGeometry(216, 118), new THREE.MeshBasicMaterial({ map: screens[0] }));
@@ -298,6 +300,7 @@ export function buildCity(group, match, tools) {
     hub.cars.forEach((c, i) => { if (cars[i]) drive(cars[i], c, i); });
     drive(own, hub.car, cars.length); beams.instanceMatrix.needsUpdate = true;
     if (!(hub.car.riders.length || hub.car.v)) { o.scale.setScalar(0); o.updateMatrix(); beams.setMatrixAt(cars.length, o.matrix); }
+    island(m, time, still, people);
     tv.visible = hub.tv; tv.material.map = screens[Math.floor(time / 5) % 3];
     // 1분마다 한 대가 활주로를 달려 날아오른다
     const f = (still ? 0 : time) % 60, run = Math.min(1, f / 9), x = R.x - R.w / 2 + 500 + run * run * (R.w - 900) + Math.max(0, f - 9) * 1500, up = Math.max(0, f - 7) ** 2 * 34;

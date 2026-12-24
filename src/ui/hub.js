@@ -30,7 +30,7 @@ const MODE_INFO = {
   ranked: '탱크 쟁탈전·모함 점령전·단검 배틀', training: '1·2·3·4로 맞받아치기 연습', city: '집·쇼핑몰·자동차가 있는 도시로',
 };
 /** 길 안내로 고를 수 있는 명소 */
-const GUIDES = { home: '우리 집', lobby: '로비', mall: '쇼핑몰', harbor: '항구', arboretum: '수목원', grandcafe: '대형 카페', school: '학교', skytower: '대형 빌딩', airport: '공항', hotel: '호텔', police: '경찰서', fire: '소방서', hospital: '병원', park: '공원' };
+const GUIDES = { home: '우리 집', lobby: '로비', mall: '쇼핑몰', harbor: '항구', island: '화산 섬 놀이공원', arboretum: '수목원', grandcafe: '대형 카페', school: '학교', skytower: '대형 빌딩', airport: '공항', hotel: '호텔', police: '경찰서', fire: '소방서', hospital: '병원', park: '공원' };
 
 export function createHubPanels({ show, slotItem, handlers }) {
   const title = $('#hub-title'), body = $('#hub-body'), row = $('#hub-row'), card = $('#screen-hub .card');

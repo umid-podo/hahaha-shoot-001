@@ -2245,12 +2245,19 @@ export function createWorld3D(canvas, wrap, assets) {
     cam.lookAt(p.x + fx * 1400, cy + fy * 1400 + up * 0.6, p.y + fz * 1400);
   }
 
+  const rideF = new THREE.Vector3(), rideU = new THREE.Vector3(), rideS = new THREE.Vector3(), rideLook = new THREE.Vector3();
   /** 1인칭 카메라: 플레이어 p의 눈. 쓰러졌으면 몸 위에서 내려다본다. */
   function firstPerson(cam, p, match, time, reducedMotion, dt) {
     if (p.flier) { thirdPerson(cam, p, match); return; }
+    if (p.view) { // 놀이기구: 탈것이 기운 대로 함께 기운다
+      const { f, u, yaw, pitch } = p.view, F = rideF.set(f[0], f[2], f[1]), U = rideU.set(u[0], u[2], u[1]), S = rideS.crossVectors(F, U), look = rideLook.copy(F).multiplyScalar(Math.cos(yaw) * Math.cos(pitch)).addScaledVector(S, Math.sin(yaw) * Math.cos(pitch)).addScaledVector(U, Math.sin(pitch));
+      cam.position.set(p.x, p.z, p.y).addScaledVector(U, EYE - 44);
+      cam.up.copy(U); cam.lookAt(look.add(cam.position)); cam.up.set(0, 1, 0);
+      return;
+    }
     if (p.ride) { // 자동차: 뒤쪽 위에서 따라간다(고개를 돌리면 그쪽을 본다)
-      const c = p.ride, pitch = p.pitch ?? 0, far = 700 + Math.min(260, Math.abs(c.v) * 0.09), x = c.x - Math.cos(p.aim) * far, z = c.y - Math.sin(p.aim) * far;
-      const y = Math.max(60, 300 - pitch * 420);
+      const c = p.ride, pitch = p.pitch ?? 0, far = ({ boat: 820, kart: 420 }[c.kind] ?? 700) + Math.min(260, Math.abs(c.v) * 0.09), x = c.x - Math.cos(p.aim) * far, z = c.y - Math.sin(p.aim) * far;
+      const y = Math.max(60, (c.kind === 'kart' ? 210 : 300) - pitch * 420);
       cam.position.set(x, y, z);
       cam.lookAt(c.x + Math.cos(p.aim) * 260, 120 + pitch * 200, c.y + Math.sin(p.aim) * 260);
       return;

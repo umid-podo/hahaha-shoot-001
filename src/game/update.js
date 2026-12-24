@@ -1516,7 +1516,7 @@ export function step(match, inputs, dt = TICK) {
       stepZombie(match, p, dt, events, (victim, amount, z) => { if (!invulnerable(victim)) damage(match, victim, amount, { ownerId: z.id, weapon: 'zombie', team: z.team }, events, z); });
       continue;
     }
-    if (p.npc || p.ride || p.seated) continue; // 도시·로비의 AI 플레이어(hub.js가 움직인다)
+    if (p.npc || p.ride || p.seated || p.fun) continue; // 도시·로비의 AI 플레이어(hub.js가 움직인다)
     const input = inputs[p.id];
     updateHeal(p, dt, events);
     // 반자동 무기용: 발사 버튼을 새로 누른 순간(TRIGGER_BUFFER초 동안 기억). 조준키도 새로 누른 순간을 본다

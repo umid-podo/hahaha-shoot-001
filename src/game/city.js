@@ -3,6 +3,7 @@ import { createRng } from './state.js';
 import { VEHICLES } from './vehicles.js';
 import { BUILD, SHOPS } from './cityblocks.js';
 import { PLACES } from './cityplaces.js';
+import { islandTemplate, STROLLS, ISLAND } from './island.js';
 
 /**
  * 도시: 가로 20칸·세로 15칸(예전 6×5의 10배)의 구역과 그 사이 도로. 가운데는 대형 쇼핑몰과 고층 상점가, 바깥으로 갈수록 아파트와 주택가다.
@@ -13,7 +14,9 @@ import { PLACES } from './cityplaces.js';
 export const COLS = 20, ROWS = 15, BLOCK = 2600, ROAD = 1000, WALK = 190, PITCH = BLOCK + ROAD;
 /** 남쪽 바닷가(마지막 도로의 남쪽 끝). 항구의 부두만 그 너머로 나간다 */
 export const SHORE = ROWS * PITCH + ROAD;
-export const CITY = { minX: 60, maxX: COLS * PITCH + ROAD - 60, minY: 60, maxY: SHORE + 2560 };
+/** 남쪽 바다 건너 화산 섬의 가운데. 항구에서 보트로만 갈 수 있다 */
+export const ISLE = { x: 34600, y: SHORE + 22500 };
+export const CITY = { minX: 60, maxX: COLS * PITCH + ROAD - 60, minY: 60, maxY: ISLE.y + ISLAND.r + 2600 };
 /** 벽과 물건을 나눠 담는 칸 크기 */
 export const CELL = 1200;
 const blockAt = (c, r) => ({ x: c * PITCH + ROAD + BLOCK / 2, y: r * PITCH + ROAD + BLOCK / 2 });
@@ -89,6 +92,10 @@ export function cityPlan() {
     stamp(p, tpl, x, y, null);
     p.crossings.push({ x, y, axis, top: 430 });
   });
+  const isle = islandTemplate(), n = p.places.length;
+  stamp(p, isle, ISLE.x, ISLE.y, null);
+  for (const l of isle.lamps) p.lamps.push({ x: l.x + ISLE.x, y: l.y + ISLE.y, turn: l.turn, n });
+  p.strolls = STROLLS.map((r) => ({ x: ISLE.x, y: ISLE.y, r, length: Math.PI * 2 * r }));
   streets(p, rng);
   shore(p);
   for (const g of p.highs) cells(p.grid, g, g.x - g.w / 2, g.x + g.w / 2, g.y - g.h / 2, g.y + g.h / 2);
@@ -109,7 +116,8 @@ function stamp(p, tpl, x, y, lot) {
   for (const c of tpl.clerks) p.clerks.push(move(c));
   for (const t of tpl.trees) p.trees.push({ ...move(t), n });
   for (const [id, m] of Object.entries(tpl.landmarks)) { let k = id, i = 2; while (p.landmarks[k]) k = `${id}${i++}`; p.landmarks[k] = { ...move(m), zone: id }; }
-  for (const k of ['runway', 'pool', 'carHome', 'tv']) if (tpl[k]) p[k] = move(tpl[k]);
+  if (tpl.seaWalls) p.seaWalls = tpl.seaWalls.map(move);
+  for (const k of ['runway', 'pool', 'carHome', 'tv', 'boatDock']) if (tpl[k]) p[k] = move(tpl[k]);
 }
 
 /** 도로 둘레: 가로등·가로수(육교 계단이 놓인 곳은 비운다) */
@@ -142,6 +150,7 @@ export const LANE = WALK + 150;
 export function laneOf(lot) { const a = lot.w / 2 + LANE, b = lot.h / 2 + LANE; return { x: lot.x, y: lot.y, a, b, length: (a + b) * 4 }; }
 /** 네모 길에서 s만큼 간 자리와 방향(시계 방향: 도로 오른쪽으로 달린다) */
 export function onLoop(loop, s) {
+  if (loop.r) { const q = s / loop.r; return [loop.x + Math.cos(q) * loop.r, loop.y + Math.sin(q) * loop.r, q + Math.PI / 2]; } // 둥근 산책길
   const { x, y, a, b } = loop, L = loop.length;
   s = ((s % L) + L) % L;
   if (s < 2 * a) return [x - a + s, y - b, 0];

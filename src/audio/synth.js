@@ -837,6 +837,12 @@ export function playEvents(events) {
     if (e.type === 'car-home') slide(700, 1900, 0.35, 'sine', 0.4);
     if (e.type === 'car-bump') gunshot({ filter: 300, q: 0.5, decay: 0.25, thump: 100, volume: 1.1 });
     if (e.type === 'honk') { tone(415, 0.32, 'square'); tone(523, 0.32, 'square'); }
+    if (e.type === 'boat-horn') { tone(196, 0.55, 'sawtooth'); tone(247, 0.55, 'sawtooth'); }
+    if (e.type === 'kart-start') { slide(90, 260, 0.45, 'sawtooth', 0.6); gunshot({ filter: 500, q: 0.6, decay: 0.2, thump: 80, volume: 0.6 }); }
+    if (e.type === 'lap') (e.best ? [784, 988, 1175, 1568] : [784, 988]).forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.1));
+    if (e.type === 'ride-bar') { gunshot({ filter: 900, q: 1.2, decay: 0.08, thump: 60, volume: 0.7 }); tone(300, 0.04, 'square', 0.1); } // 안전바: 철컥
+    if (e.type === 'ride-start') [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.14, 'triangle', i * 0.12));
+    if (e.type === 'ride-fall') { gunshot({ filter: 700, q: 0.3, decay: 1.6, thump: 0, volume: 1 }); slide(1100, 420, 1.3, 'sine', 0.5); } // 쏴아 내려간다
     if (e.type === 'duel-ask') [784, 988, 1175].forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.1));
     if (e.type === 'jump') slide(900, 250, 0.6, 'triangle', 0.6); // 뛰어내림
     if (e.type === 'chute') { gunshot({ filter: 1800, q: 0.6, decay: 0.25, thump: 0, volume: 0.8 }); slide(300, 180, 0.4, 'sine', 0.5); } // 낙하산 펴짐(펄럭)
