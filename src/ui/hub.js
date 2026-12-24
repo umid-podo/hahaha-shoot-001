@@ -2,6 +2,7 @@ import { WEAPONS, MAPS, PRIMARY_IDS, SECONDARY_IDS, CHARACTERS } from '../game/c
 import { modStore, SLOT, GRADE, MOD_WEAPONS, canMount } from '../game/mods.js';
 import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS } from '../game/lobby.js';
 import { ENDLESS_MAPS } from '../game/story.js';
+import { ZOMBIE_MAPS } from '../game/zombie.js';
 import { LANDMARK } from '../render/modehud.js';
 import { choiceButton, weaponIcon } from './widgets.js';
 
@@ -168,11 +169,12 @@ export function createDuelCard({ onAnswer, onToggle }) {
 
 /** 좀비 모드 준비: 인원 1~4명, 자리마다 사람 또는 AI 동료 */
 export function createZombieSetup({ show, slotItem, onStart }) {
-  const party = $('#zombie-party'), list = $('#zombie-slots'), level = $('#zombie-level');
+  const party = $('#zombie-party'), maps = $('#zombie-maps'), list = $('#zombie-slots'), level = $('#zombie-level');
   $('#zombie-start-btn').addEventListener('click', onStart);
   return function openZombie(setup, loadout, onPick, onChange) {
     const render = () => {
       party.replaceChildren(...[1, 2, 3, 4].map((n) => choiceButton(labelled(n === 1 ? '혼자' : `${n}인`, `1웨이브 좀비 ${3 * n}마리`), setup.people === n, () => { setup.people = n; onChange(setup); render(); })));
+      maps.replaceChildren(...ZOMBIE_MAPS.map((m) => choiceButton(labelled(m.name, m.info), setup.map === m.id, () => { setup.map = m.id; onChange(setup); render(); })));
       level.replaceChildren(...[['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움']].map(([id, n]) => choiceButton(n, setup.level === id, () => { setup.level = id; onChange(setup); })));
       const bots = setup.ai.slice(0, setup.people - 1).some(Boolean);
       level.hidden = $('#zombie-level-title').hidden = !bots;

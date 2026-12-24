@@ -20,9 +20,10 @@ import { structureHit, groundAt } from '../game/terrain.js';
 import { modStore } from '../game/mods.js';
 import { viewRects } from './views.js';
 import { STAGE_BUILDERS, STAGE_SKIES } from './stages.js';
-import { buildCity, buildLobby, buildMallStage, HUB_SKIES } from './hubstage.js';
-Object.assign(SKIES, STAGE_SKIES, HUB_SKIES);
-Object.assign(STAGE_BUILDERS, { city: buildCity, lobby: buildLobby, mall: buildMallStage });
+import { buildCity, buildLobby, HUB_SKIES } from './hubstage.js';
+import { PLAN_STAGES, PLAN_SKIES } from './planstages.js';
+Object.assign(SKIES, STAGE_SKIES, HUB_SKIES, PLAN_SKIES);
+Object.assign(STAGE_BUILDERS, { city: buildCity, lobby: buildLobby, ...PLAN_STAGES });
 
 /**
  * 1인칭 3D 화면(three.js). 게임 상태(경기장 위에서 본 2D 좌표)를 그대로 읽어 3D로 그린다.

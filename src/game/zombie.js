@@ -1,5 +1,5 @@
 /**
- * 좀비 모드(1~4인): 가로등이 켜진 밤 고속도로에서 몰려오는 좀비를 막는다.
+ * 좀비 모드(1~4인): 가로등이 켜진 밤 고속도로나 고른 맵에서 몰려오는 좀비를 막는다.
  * 좀비는 체력 50, 근접 공격(할퀴기)만 한다. 웨이브마다 인원수 × 3마리씩 늘어난다(1명이면 3·6·9…마리, 4명이면 12·24·36…마리).
  * 웨이브 하나가 한 판이라 웨이브를 깨면 모든 총알이 다시 차고, 쓰러진 동료가 일어난다. 사람이 모두 쓰러지면 끝난다.
  */
@@ -7,7 +7,9 @@ import { createPlayer, createMatchWith, addStats } from './state.js';
 import { createAI } from './ai.js';
 import { move, updateJump } from './update.js';
 import { groundAt } from './terrain.js';
-import { navDir } from './nav.js';
+import { navDir, canWalk } from './nav.js';
+import { applyMap, MAP_IDS } from './maps.js';
+import { MAPS, ARENA_WIDTH, ARENA_HEIGHT } from './config.js';
 import { refillAmmo } from './ammo.js';
 import { VEHICLES, CAR_COLORS } from './vehicles.js';
 
@@ -38,10 +40,24 @@ function highwayLayout() {
   return { highs, covers };
 }
 
+/** 고를 수 있는 곳: 밤의 고속도로와 2인 대결의 모든 맵 */
+export const ZOMBIE_MAPS = [{ id: 'highway', name: '밤의 고속도로', info: '버려진 차와 중앙분리대 사이에서 길 양쪽에서 오는 좀비를 막는다' }, ...Object.values(MAPS).filter((m) => MAP_IDS.includes(m.id))];
+
+/** 고른 맵의 가운데 시작 자리: 건물이 없는 바닥을 찾아 나란히 선다 */
+function gather(match) {
+  const n = match.players.length;
+  match.players.forEach((p, i) => {
+    const x = ARENA_WIDTH / 2 + (i - (n - 1) / 2) * 150;
+    let y = ARENA_HEIGHT / 2;
+    for (const dy of [0, 120, -120, 240, -240, 360, -360]) if (groundAt(match, x, ARENA_HEIGHT / 2 + dy, 0) === 0) { y = ARENA_HEIGHT / 2 + dy; break; }
+    p.x = p.previousX = x; p.y = p.previousY = y; p.z = groundAt(match, x, y, 0);
+  });
+}
+
 /**
  * @param {object[]} picks 사람(과 AI 동료) 1~4명의 선택. { characterId, weapon, secondaries, ai }
  */
-export function createZombieMatch(picks = [{}], { seed = Date.now(), difficulty = 'normal' } = {}) {
+export function createZombieMatch(picks = [{}], { seed = Date.now(), difficulty = 'normal', map = 'highway' } = {}) {
   const team = picks.slice(0, MAX_PARTY);
   const players = team.map((pick, i) => {
     const p = createPlayer({ id: `P${i + 1}`, team: 'earth', characterId: 'earth-arrow', weapon: 'rifle' }, { ...pick, endless: false });
@@ -49,13 +65,19 @@ export function createZombieMatch(picks = [{}], { seed = Date.now(), difficulty 
     return p;
   });
   const match = createMatchWith(players, seed);
-  const { highs, covers } = highwayLayout();
-  Object.assign(match, {
-    jet: null, jetTimer: Infinity, wide: true, map: 'highway', bounds: { ...BOUNDS }, highs, pads: [], nav: { low: 400 },
-    covers: covers.map((c) => ({ ...c, hp: 400 })),
-  });
+  Object.assign(match, { jet: null, jetTimer: Infinity });
+  if (map !== 'highway' && MAP_IDS.includes(map)) {
+    match.covers = [];
+    applyMap(match, map);
+    match.nav ??= { low: 400 };
+    for (const c of match.covers) c.hp = Math.max(c.hp, 400);
+    gather(match);
+  } else {
+    const { highs, covers } = highwayLayout();
+    Object.assign(match, { wide: true, map: 'highway', bounds: { ...BOUNDS }, highs, pads: [], nav: { low: 400 }, covers: covers.map((c) => ({ ...c, hp: 400 })) });
+  }
   match.zombie = {
-    wave: 0, cleared: 0, people: team.length, phase: 'rest', timer: 2.5, waiting: 0, total: 0, kills: 0, spawnTimer: 0, serial: 0, down: {}, breather: ZOMBIE.breather,
+    wave: 0, cleared: 0, people: team.length, phase: 'rest', timer: 2.5, waiting: 0, total: 0, kills: 0, spawnTimer: 0, serial: 0, missed: 0, down: {}, breather: ZOMBIE.breather,
     brains: players.filter((p) => p.ai).map((p, i) => createAI(p.id, difficulty, seed + i * 977)),
   };
   for (const b of match.zombie.brains) b.goal = (m, me) => regroup(m, me);
@@ -81,19 +103,26 @@ function startWave(match, events) {
   events.push({ type: 'wave', wave: z.wave, zombie: z.wave, count: z.total });
 }
 
-/** 길 양 끝이나 갓길에서, 아무도 가까이 없는 자리로 들어온다 */
-function spawnZombie(match) {
-  const z = match.zombie, rng = match.rng, B = match.bounds, alive = people(match).filter((p) => p.alive);
+/** 길 양 끝이나 갓길(다른 맵에서는 사방)에서, 아무도 가까이 없고 사람에게 걸어갈 수 있는 자리로 들어온다 */
+function entrance(match) {
+  const rng = match.rng, B = match.bounds, alive = people(match).filter((p) => p.alive);
   let spot = null, best = -1;
-  for (let i = 0; i < 10; i++) {
+  const road = match.map === 'highway', tries = road ? 10 : 30;
+  for (let i = 0; i < tries; i++) {
     const near = alive[Math.floor(rng() * alive.length)] ?? { x: 0, y: 0 };
-    const x = Math.max(B.minX + 40, Math.min(B.maxX - 40, near.x + (rng() < 0.5 ? -1 : 1) * (1300 + rng() * 900))), y = B.minY + 40 + rng() * (B.maxY - B.minY - 80);
-    if (groundAt(match, x, y) > 0) continue;
+    const far = 1300 + rng() * 900, turn = rng() * Math.PI * 2, clampX = (v) => Math.max(B.minX + 60, Math.min(B.maxX - 60, v));
+    const x = clampX(near.x + (road ? (turn < Math.PI ? -far : far) : Math.cos(turn) * far)), y = road ? B.minY + 40 + rng() * (B.maxY - B.minY - 80) : Math.max(B.minY + 60, Math.min(B.maxY - 60, near.y + Math.sin(turn) * far));
+    if (groundAt(match, x, y, 0) > 0 || (!road && !canWalk(match, x, y, { x: ARENA_WIDTH / 2, y: ARENA_HEIGHT / 2 }))) continue;
     const gap = Math.min(...alive.map((p) => Math.hypot(p.x - x, p.y - y)));
     if (gap > best) { best = gap; spot = { x, y }; }
     if (gap > 1200) break;
   }
-  if (!spot) return;
+  return spot;
+}
+
+function spawnZombie(match) {
+  const z = match.zombie, rng = match.rng, spot = entrance(match);
+  if (!spot) return false;
   // 쓰러져 사라진 좀비의 번호를 다시 쓴다(3D 모습을 새로 만들지 않게)
   let n = 0;
   const used = new Set(match.players.map((p) => p.id));
@@ -104,6 +133,7 @@ function spawnZombie(match) {
   match.players.push(p);
   delete match.stats[p.id];
   addStats(match, p);
+  return true;
 }
 
 /** 매 틱(step 앞부분): 웨이브 진행·좀비 들여보내기·쓰러진 좀비 치우기 */
@@ -117,8 +147,7 @@ export function updateZombies(match, dt, events) {
   }
   z.spawnTimer -= dt;
   if (z.waiting > 0 && z.spawnTimer <= 0 && standing(match) < ZOMBIE.crowd) {
-    spawnZombie(match);
-    z.waiting--;
+    if (spawnZombie(match) || ++z.missed > 60) { z.waiting--; z.missed = 0; }
     z.spawnTimer = ZOMBIE.spawnGap;
   }
   if (z.waiting > 0 || standing(match) > 0) return;
@@ -144,6 +173,14 @@ export function stepZombie(match, p, dt, events, hurt) {
     for (const q of match.players) { if (q.zombie || !q.alive) continue; const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < best) { best = d; target = q; } }
     p.targetId = target?.id ?? null; p.think = 0.6;
     p.heading = target && (best > 420 || (match.nav?.levels && Math.abs((target.z ?? 0) - (p.z ?? 0)) > 150)) ? navDir(match, p.x, p.y, target, p.z) : null;
+  }
+  // 먼 곳에서 구조물에 끼어 나아가지 못하면 다른 자리에서 다시 들어온다(웨이브가 끝나지 않는 일이 없게)
+  p.trail ??= { x: p.x, y: p.y, t: 0 };
+  if ((p.trail.t += dt) > 4) {
+    const lost = target && Math.hypot(p.x - p.trail.x, p.y - p.trail.y) < 140 && (Math.hypot(target.x - p.x, target.y - p.y) > 420 || Math.abs((target.z ?? 0) - (p.z ?? 0)) > 220);
+    p.trail = { x: p.x, y: p.y, t: 0, misses: lost ? (p.trail.misses ?? 0) + 1 : 0 };
+    const spot = p.trail.misses > 1 ? entrance(match) : null;
+    if (spot) { Object.assign(p, spot, { z: 0, vz: 0, previousX: spot.x, previousY: spot.y, rising: 0.7, heading: null, think: 0, trail: undefined }); return; }
   }
   const stuck = p.freeze > 0 || p.shock > 0;
   let jump = false;

@@ -319,10 +319,6 @@ export const STAGE_SKIES = {
     sky: { stops: [[0, '#A9C6DC'], [0.55, '#D2E2EC'], [0.85, '#EEF4F8'], [1, '#F6FAFC']], ground: '#EAF1F5', light: { yaw: 0.4, pitch: 0.42, color: '#FFFFFF', size: 34 }, clouds: { color: '#FFFFFF', shade: '#C9D8E4', count: 40, from: 0.2, to: 0.48, size: 90, opacity: 0.7 } },
     sun: { color: '#FFF6E8', intensity: 2.2, dir: [0.5, 0.66, 0.45] }, hemi: ['#E8F2FA', '#BFD0DE', 1.1], env: 0.6, fog: '#EDF3F7',
   },
-  mall: { // 해 질 녘의 쇼핑몰: 안은 약간 어둡고 등불이 은은하다
-    sky: { stops: [[0, '#1B2A5A'], [0.55, '#5A5E96'], [0.84, '#D98A72'], [1, '#FFC08A']], ground: '#3A3A44', light: { yaw: 2.2, pitch: 0.12, color: '#FFB27A', disc: '#FFE3C2', size: 30 }, clouds: { color: '#F2B49A', shade: '#4A4470', count: 34, from: 0.28, to: 0.47, size: 56, opacity: 0.7 }, city: '#FFB070' },
-    sun: { color: '#FFC496', intensity: 1.1, dir: [-0.5, 0.55, 0.66] }, hemi: ['#F4E2CC', '#9A8874', 1.2], env: 0.26, fog: '#6A5A6E',
-  },
   sands: {
     sky: { stops: [[0, '#0A1030'], [0.5, '#2A2A66'], [0.8, '#7A4A8C'], [0.94, '#E07A7A'], [1, '#FFB48A']], ground: '#1E2440', light: moon(2.2, 0.55), stars: 500, clouds: { color: '#C98AB0', shade: '#3A2A5C', count: 30, from: 0.32, to: 0.47, size: 50, opacity: 0.5 }, city: '#FFB070' },
     sun: { color: '#E6C8FF', intensity: 2.2, dir: [-0.55, 0.7, 0.4] }, hemi: ['#B4B8F0', '#6A5A6E', 1.6], env: 0.75, fog: '#4A3E6E',

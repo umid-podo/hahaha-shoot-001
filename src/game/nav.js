@@ -63,7 +63,7 @@ function floorsOf(match) {
       const r0 = Math.max(0, Math.ceil((g.y - g.h / 2 - m - B.minY) / CELL)), r1 = Math.min(rows - 1, Math.floor((g.y + g.h / 2 + m - B.minY) / CELL));
       if (c1 >= c0) for (let r = r0; r <= r1; r++) blocked.fill(v, r * cols + c0, r * cols + c1 + 1);
     };
-    if (n) for (const g of match.highs) if (g.bridge && Math.abs(g.height - z) < 20) paint(g, 0, 0); // 딛고 설 바닥
+    if (n) for (const g of match.highs) if (!g.ramp && !g.hill && Math.abs(g.height - z) < 20) paint(g, 0, 0); // 딛고 설 바닥
     for (const g of match.highs) {
       if (g.bridge || g.hill) continue;
       if (g.ramp ? Math.abs((g.base ?? 0) - z) < 20 : (g.base ?? 0) < z + 180 && g.height > z + 50) paint(g, g.ramp ? 0 : margin, 1);
@@ -98,6 +98,12 @@ function viaStairs(match, x, y, z, goal) {
 export function navDir(match, x, y, goal, z = 0) {
   if (!match.nav) return null;
   return match.nav.levels ? viaStairs(match, x, y, z ?? 0, goal) : fieldDir(gridOf(match), match.bounds, x, y, goal);
+}
+/** (x, y)의 바닥에서 goal까지 걸어갈 수 있는지(좀비가 들어올 자리를 고를 때) */
+export function canWalk(match, x, y, goal) {
+  if (!match.nav) return true;
+  const nav = match.nav.levels ? floorsOf(match)[0] : gridOf(match), B = match.bounds, [c, r] = cellOf(nav, B, x, y), [gc, gr] = cellOf(nav, B, goal.x, goal.y);
+  return fieldTo(nav, gr * nav.cols + gc)[r * nav.cols + c] >= 0;
 }
 function fieldDir(nav, B, x, y, goal) {
   const [gc, gr] = cellOf(nav, B, goal.x, goal.y), [c, r] = cellOf(nav, B, x, y);

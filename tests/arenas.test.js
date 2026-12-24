@@ -13,8 +13,8 @@ const load = (map) => { const m = createMatch(undefined, 7, { wide: true, map })
 const box = (o) => [o.x - o.w / 2, o.x + o.w / 2, o.y - o.h / 2, o.y + o.h / 2];
 const cross = (a, b, m = 0) => a[0] - m < b[1] && a[1] + m > b[0] && a[2] - m < b[3] && a[3] + m > b[2];
 
-test('새 맵 7곳: 고르는 목록에 있고, 구조물이 시작 자리·점프 패드·엄폐물과 겹치지 않는다', () => {
-  assert.equal(ARENA_IDS.length, 7);
+test('새 맵 9곳: 고르는 목록에 있고, 구조물이 시작 자리·점프 패드·엄폐물과 겹치지 않는다', () => {
+  assert.equal(ARENA_IDS.length, 9);
   for (const id of ARENA_IDS) {
     assert.ok(MAPS[id]?.name && MAPS[id].info, id);
     const m = load(id), B = m.bounds;

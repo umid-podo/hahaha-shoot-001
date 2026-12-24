@@ -13,34 +13,41 @@ import './cityprops.js';
 import { cityPlan, WALK, BLOCK, ROAD, PITCH, COLS, ROWS, SHORE } from '../game/city.js';
 import { ARMORIES, RACKS, LOBBY, BAGS } from '../game/lobby.js';
 import { hourOf } from '../game/hub.js';
-import { mallPlan } from '../game/arenas.js';
 import { MALL } from '../game/mall.js';
 
 /** 로비와 도시의 3D 모습. 벽·바닥·가구는 설계도(game/plan.js)에 적힌 대로 그린다 */
 const rnd = (n) => { const v = Math.sin(n * 78.233 + 4.1) * 43758.5453; return v - Math.floor(v); };
 const GLASS = new THREE.MeshStandardMaterial({ color: '#BFE4F4', transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0.4, depthWrite: false, side: THREE.DoubleSide });
 
+/** 매끈한 비탈(워터 슬라이드): 양옆 벽과 가운데로 흐르는 물 */
+function slide(g, b) {
+  const x = b.ramp.axis === 'x', run = x ? b.w : b.h, rise = b.top - b.base, L = Math.hypot(run, rise), tilt = Math.atan2(rise, run) * b.ramp.dir, wide = x ? b.h : b.w, m = mat(b.color, { rough: 0.25 }), wet = mat('#BDF2FA', { rough: 0.05, metal: 0.2 }), q = new THREE.Group();
+  q.add(at(box(L, 14, wide, m), 0, -6, 0), at(box(L, 3, wide * 0.55, wet), 0, 3, 0)); for (const s of [-1, 1]) q.add(at(box(L, 46, 14, m), 0, 22, s * (wide / 2 - 7)));
+  const y = new THREE.Group(); q.rotation.z = tilt; y.add(q); if (!x) y.rotation.y = -Math.PI / 2; y.position.set(b.x, (b.base + b.top) / 2, b.y); g.add(y);
+  for (const k of [-0.3, 0, 0.3]) { const h = b.base + rise * (0.5 + k * b.ramp.dir) - 14; if (h > 40) g.add(at(cyl(9, 9, h, mat('#F4F1EA')), b.x + (x ? k * run : 0), h / 2, b.y + (x ? 0 : k * run))); }
+}
 /** 비탈(계단·에스컬레이터): 비탈면을 따라 디딤판을 놓는다 */
 function stairs(g, b) {
+  if (b.slide) return slide(g, b);
   const n = Math.max(6, Math.round((b.top - b.base) / 24)), x = b.ramp.axis === 'x', run = (x ? b.w : b.h) / n, rise = (b.top - b.base) / n, m = b.color ? mat(b.color, { rough: 0.6, metal: 0.3 }) : null;
   for (let i = 0; i < n; i++) {
     const along = (-(x ? b.w : b.h) / 2 + run * (i + 0.5)) * b.ramp.dir, y = b.base + rise * (i + 0.5), w = x ? run + 2 : b.w, d = x ? b.h : run + 2, h = Math.max(26, rise + 10);
     g.add(at(m ? box(w, h, d, m) : new THREE.Mesh(tiledBox(b.paint, w, h, d), surface(b.paint, b.tint)), b.x + (x ? along : 0), y - h / 2 + 4, b.y + (x ? 0 : along)));
   }
   // 옆 난간
-  const L = Math.hypot(x ? b.w : b.h, b.top - b.base), tilt = Math.atan2(b.top - b.base, x ? b.w : b.h) * b.ramp.dir, rail = b.escalator ? mat('#16181C', { rough: 0.7 }) : mat('#2F8F6A', { rough: 0.5, metal: 0.4 });
+  const L = Math.hypot(x ? b.w : b.h, b.top - b.base), tilt = Math.atan2(b.top - b.base, x ? b.w : b.h) * b.ramp.dir, rail = b.escalator ? mat('#16181C', { rough: 0.7 }) : mat(b.rail ?? '#2F8F6A', { rough: 0.5, metal: 0.4 });
   for (const s of [-1, 1]) { const r = x ? box(L, b.escalator ? 60 : 8, 9, rail) : box(9, b.escalator ? 60 : 8, L, rail); g.add(at(r, b.x + (x ? 0 : s * (b.w / 2 - 5)), (b.base + b.top) / 2 + (b.escalator ? 34 : 78), b.y + (x ? s * (b.h / 2 - 5) : 0), x ? { rz: tilt } : { rx: -tilt })); }
 }
 
 /** 설계도의 상자·소품·간판을 큰 것(shell)과 가까이서만 보이는 것(detail), 멀리서도 보이는 빌딩(far)으로 나눠 쌓는다 */
-function construct(plan, shell, detail, far = shell) {
+export function construct(plan, shell, detail, far = shell) {
   const glass = [];
   for (const b of plan.boxes) {
     const g = b.detail ? detail : b.roof || b.far ? far : shell, H = b.top - b.base, y = (b.base + b.top) / 2;
     if (b.ramp) { stairs(g, b); continue; }
     if (b.glass) { const q = new THREE.BoxGeometry(b.w, H, b.h); q.translate(b.x, y, b.y); glass.push(q); if (H > 100) for (const e of [b.base + 6, b.top - 6]) g.add(at(box(b.w + 3, 12, b.h + 3, mat('#3A4048', { rough: 0.5, metal: 0.5 })), b.x, e, b.y)); continue; }
     if (b.floor) {
-      if (b.round) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), surface(b.paint, b.tint)); m.scale.set(b.w, b.h, 1); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); } else if (b.paint) g.add(tiledFloor(b.paint, b.w, b.h, [b.x, b.top, b.y], { tint: b.tint })); else { const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat(b.color, { rough: b.rough ?? 0.75, metal: 0.02 })); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); }
+      if (b.round) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), b.paint ? surface(b.paint, b.tint) : mat(b.color, { rough: b.rough ?? 0.75, metal: 0.02 })); m.scale.set(b.w, b.h, 1); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); } else if (b.paint) g.add(tiledFloor(b.paint, b.w, b.h, [b.x, b.top, b.y], { tint: b.tint })); else { const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w, b.h), mat(b.color, { rough: b.rough ?? 0.75, metal: 0.02 })); g.add(at(m, b.x, b.top, b.y, { rx: -Math.PI / 2 })); }
       continue;
     }
     if (b.paint) {
@@ -63,7 +70,7 @@ function construct(plan, shell, detail, far = shell) {
 }
 /** 바닥에 은은하게 번지는 등불 빛 */
 let warmPool = null;
-function addPools(group, list, cell) {
+export function addPools(group, list, cell) {
   if (!list?.length) return;
   if (!warmPool) {
     const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -76,7 +83,7 @@ function addPools(group, list, cell) {
   for (const z of zones.values()) { const m = new THREE.Mesh(mergeGeometries(z), warmPool); m.renderOrder = 1; group.add(m); }
 }
 /** 칸마다 나눠 합친 유리 */
-function addGlass(group, list, cell) {
+export function addGlass(group, list, cell) {
   const zones = new Map();
   for (const g of list) { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()), k = `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`; if (!zones.has(k)) zones.set(k, []); zones.get(k).push(g); }
   const out = [];
@@ -84,13 +91,13 @@ function addGlass(group, list, cell) {
   return out;
 }
 /** 같은 도형을 여러 자리에. places: [x, y, z, turn, k] */
-function scatter(geometry, material, places, shadow = true) {
+export function scatter(geometry, material, places, shadow = true) {
   const m = new THREE.InstancedMesh(geometry, material, places.length), o = new THREE.Object3D();
   places.forEach(([x, y, z, turn = 0, k = 1], i) => { o.position.set(x, y, z); o.rotation.set(0, turn, 0); o.scale.setScalar(k); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
   m.castShadow = shadow; m.receiveShadow = shadow; m.computeBoundingSphere();
   return m;
 }
-const merged = (build) => { const g = new THREE.Group(); build(g); fuse(g); return g.children[0].geometry; };
+export const merged = (build) => { const g = new THREE.Group(); build(g); fuse(g); return g.children[0].geometry; };
 
 // ── 하루의 빛 ──
 const HOURS = [ // 시각, 하늘 위, 하늘 아래, 해·달빛 색, 세기, 하늘빛(위·아래·세기), 밤(0~1), 안개
@@ -295,32 +302,6 @@ export function buildCity(group, match, tools) {
     // 1분마다 한 대가 활주로를 달려 날아오른다
     const f = (still ? 0 : time) % 60, run = Math.min(1, f / 9), x = R.x - R.w / 2 + 500 + run * run * (R.w - 900) + Math.max(0, f - 9) * 1500, up = Math.max(0, f - 7) ** 2 * 34;
     jet.visible = f < 26; jet.position.set(x, Math.min(up, 6000), R.y); jet.rotation.set(0, 0, Math.min(0.28, Math.max(0, f - 6.6) * 0.12));
-  } };
-}
-
-// ── 대형쇼핑몰 맵: 도시의 쇼핑몰과 같은 설계도 ──
-export function buildMallStage(group, match, tools) {
-  const plan = mallPlan(), B = match.bounds, cx = (B.minX + B.maxX) / 2, cy = (B.minY + B.maxY) / 2, x = cx, y = B.minY + MALL.back + MALL.h / 2;
-  tools.setFog(4200, 17000);
-  const shell = new THREE.Group(), detail = new THREE.Group();
-  shell.add(tiledFloor('asphalt', 26000, 22000, [cx, 0, cy], { tint: '#A4A7AD' }), tiledFloor('paving', MALL.w + 700, MALL.h + 700, [x, 1, y], { tint: '#C9C6BE' }));
-  const glass = construct(plan, shell, detail);
-  for (const c of plan.parked) { const v = makeVehicle(c.kind, c.color); v.position.set(c.x, 0, c.y); v.rotation.y = -c.turn; shell.add(v); }
-  // 진열된 물건
-  const byItem = new Map(); for (const s of plan.spots) if (s.kind === 'item') { if (!byItem.has(s.item)) byItem.set(s.item, []); byItem.get(s.item).push([s.x, s.z, s.y, rnd(s.x) * 6, 1.25]); }
-  // 길 건너 저녁 도시
-  for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2, r = 1 + rnd(i) * 0.25, h = 1300 + rnd(i + 7) * 2600, b = tools.cityBuilding(900 + rnd(i + 3) * 500, h, 900 + rnd(i + 5) * 500, i); b.position.set(cx + Math.cos(a) * 8600 * r, 0, cy + Math.sin(a) * 7200 * r); shell.add(b); }
-  const wood = []; for (let i = 0; i < 22; i++) { const s = i % 2 ? 1 : -1, u = (Math.floor(i / 2) / 10 - 0.5) * (B.maxX - B.minX); wood.push([cx + u, 0, s > 0 ? B.maxY + 260 : B.minY - 260, i, 1.1]); }
-  fuse(shell, { cell: 3000 }); fuse(detail, { cell: 1800, cast: false });
-  addGlass(shell, glass, 3600); addPools(detail, plan.pools, 1800);
-  const goods = [...byItem].map(([id, list]) => scatter(itemGeometry(id), SOLID, list, false));
-  // 따뜻한 등 네 개: 홀과 양쪽 전시장, 유리 탑
-  const lights = [[x, 640, y, 1.1, 3000], [x - 2900, 560, y, 0.9, 2700], [x + 2900, 560, y, 0.9, 2700], [x + MALL.tower.x, 700, y + MALL.h / 2 + 420, 0.8, 2200]].map(([a, h, b, k, r]) => { const l = new THREE.PointLight('#FFD2A0', k * 420000, r, 2); l.position.set(a, h, b); return l; });
-  group.add(shell, detail, scatter(merged((g) => tree(g, 0, 0, 0, 1.5, 3, '#4F7A3C')), SOLID, wood), ...goods, ...lights);
-  glowSigns(0.6);
-  return { moving: [...group.children], update(m0) {
-    const eyes = m0.players.filter((p) => !p.ai && !p.zombie);
-    for (const m of detail.children) { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); const q = m.geometry.boundingSphere; m.visible = !eyes.length || Math.min(...eyes.map((p) => Math.hypot(p.x - q.center.x, p.y - q.center.z))) - q.radius < 2600; }
   } };
 }
 

@@ -53,7 +53,7 @@ let mode = 'versus';
 // 랭크전 설정(경기 종류·AI 난이도·모함 점령전 제한시간): 브라우저에 저장
 settings.ranked = { mode: 'tank', difficulty: 'normal', captureTime: RANKED.capture.time, ...settings.ranked };
 if (!RANKED_MODES[settings.ranked.mode]) settings.ranked.mode = 'tank';
-settings.zombie = { people: 1, level: 'normal', ai: [false, false, false], ...settings.zombie };
+settings.zombie = { people: 1, level: 'normal', map: 'highway', ai: [false, false, false], ...settings.zombie };
 if (!(settings.zombie.people >= 1 && settings.zombie.people <= MAX_PARTY)) settings.zombie.people = 1;
 settings.duels ??= true; // AI 플레이어의 대결 신청 받기
 settings.hubParty ??= 1; // 로비·도시를 함께 다니는 사람 수
@@ -101,7 +101,7 @@ let humans = [];
  */
 function musicSong() {
   const story = match?.story;
-  if (match && !story && !match.ranked) return MAP_SONG[match.map] ?? 'battle'; // 맵마다 어울리는 곡
+  if (match && !story && !match.ranked) return match.zombie ? 'zombie' : MAP_SONG[match.map] ?? 'battle'; // 맵마다 어울리는 곡
   if (!story || match.cutscene || match.phase === 'result') return 'battle';
   // 연속 플레이는 고른 경기장의 곡
   if (story.endless && MAP_SONG[match.map]) return MAP_SONG[match.map];
@@ -195,7 +195,7 @@ function startMatch() {
   const endless = storyMode() && !resumeFrom && single.storyStart === 'endless';
   storyClean = storyMode() && !startAt && !endless && (resumeFrom ? resumeFrom.clean === true : true);
   match = mode === 'ranked' ? createRankedMatch(settings.ranked.mode, loadout.P1, { difficulty: settings.ranked.difficulty, captureTime: settings.ranked.captureTime })
-    : mode === 'zombie' ? createZombieMatch(zombiePicks(), { difficulty: settings.zombie.level })
+    : mode === 'zombie' ? createZombieMatch(zombiePicks(), { difficulty: settings.zombie.level, map: settings.zombie.map })
     : mode === 'duel' ? createDuel()
     : mode === 'training' ? createTrainingMatch(loadout.P1)
     : storyMode() ? createStoryMatch(resumeFrom?.pick ?? loadout.P1, story, Date.now(), resumeFrom ?? startAt, storyPartner(), storyAllies(), { endless, endlessMap: single.endlessMap, endlessDifficulty: single.endlessDifficulty, endlessCount: single.endlessCount })

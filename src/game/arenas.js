@@ -1,9 +1,10 @@
 import { ARENA_WIDTH, ARENA_HEIGHT, JUMP } from './config.js';
 import { Plan, parkedWalls } from './plan.js';
 import { buildMall, MALL } from './mall.js';
+import { buildResort, buildDam, RESORT, DAM } from './resortdam.js';
 
 /**
- * 손으로 꾸민 경기장 7곳: 성벽·얼음묘지·전쟁터·쇄빙선·대형쇼핑몰·마리나 베이 샌즈·미로.
+ * 손으로 꾸민 경기장 9곳: 성벽·얼음묘지·전쟁터·쇄빙선·대형쇼핑몰·리조트·댐·마리나 베이 샌즈·미로.
  * 가운데(시작 자리 0~1600 × 0~1000)는 비우고 그 둘레를 맵에 어울리는 구조물로 채운다.
  * 두 팀은 위(북)·아래(남)에서 시작하므로, 배·호텔처럼 하나뿐인 큰 구조물은 동서로 놓아 양 팀에서 같은 거리가 되게 한다.
  * skin은 고지대의 겉모습(render/skins.js), 엄폐물의 kind는 엄폐물 모양이다. deco는 충돌이 없는 장식 자리(render/stages.js).
@@ -17,6 +18,9 @@ const pad = (id, x, y, height, h = 0) => ({ id, x, y, h, power: padPower(height 
 const pair = (list) => list.flatMap((o) => [o, {
   ...o, id: `${o.id}-m`, x: 2 * CX - o.x, y: 2 * CY - o.y, ...(o.ramp ? { ramp: { ...o.ramp, dir: -o.ramp.dir } } : {}),
 }]);
+
+/** 남북으로 뒤집은 짝까지 만든다 */
+const mid = (list) => list.flatMap((o) => [o, { ...o, id: `${o.id}-m`, y: 2 * CY - o.y, ...(o.ramp ? { ramp: { ...o.ramp, dir: o.ramp.axis === 'y' ? -o.ramp.dir : o.ramp.dir } } : {}) }]);
 
 /** 성벽: 성문 네 개가 뚫린 성벽과 모서리 탑, 성벽 위 순찰길, 바깥의 공성탑과 부서진 돌담 */
 function rampart() {
@@ -133,7 +137,6 @@ function battlefield() {
 /** 쇄빙선: 서쪽에는 빙산 사이에 낀 쇄빙선, 동쪽에는 북극기지. 배의 갑판과 기지 지붕이 긴 다리 두 개로 이어진다 */
 function icebreaker() {
   const SX = CX - 2500, BX = CX + 2500, DECK = 420;
-  const mid = (list) => list.flatMap((o) => [o, { ...o, id: `${o.id}-m`, y: 2 * CY - o.y, ...(o.ramp ? { ramp: { ...o.ramp, dir: o.ramp.axis === 'y' ? -o.ramp.dir : o.ramp.dir } } : {}) }]);
   const hull = { skin: 'hull' }, berg = { skin: 'berg' }, base = { skin: 'module' };
   const highs = [
     // 배: 가운데 몸통, 앞(북)과 뒤(남)
@@ -176,22 +179,37 @@ function icebreaker() {
 
 /** 대형쇼핑몰: 도시의 중앙 쇼핑몰과 똑같은 건물과 앞 주차장(mall.js) */
 export const MALL_CEILING = 2600;
-let mallCache = null;
-export function mallPlan() {
-  if (mallCache) return mallCache;
+const plans = new Map();
+/** 설계도(plan.js)로 지은 맵: 벽과 3D 모습이 함께 나온다. 한 번만 만든다 */
+export function stagePlan(id) {
+  if (plans.has(id)) return plans.get(id);
   const p = new Plan();
-  Object.assign(p, { zone: 'mall', w: 9800, h: 6200, parked: [], landmarks: {}, trees: [], clerks: [] });
-  buildMall(p, CX, CY);
+  Object.assign(p, { zone: id, parked: [], landmarks: {}, trees: [], clerks: [] });
+  ({ mall: buildMall, resort: buildResort, dam: buildDam })[id](p, CX, CY);
   parkedWalls(p);
-  return (mallCache = p);
+  plans.set(id, p);
+  return p;
 }
+const mallPlan = () => stagePlan('mall');
 function mall() {
   const covers = pair([[-300, -1160], [420, -930], [-980, -1180], [1180, -900], [-2160, -420], [-2180, 360]]
     .map(([x, y], i) => ({ id: `ml-k${i}`, x: CX + x, y: CY + y, w: i % 2 ? 60 : 220, h: i % 2 ? 220 : 60, kind: ['kiosk', 'planter', 'bench'][i % 3] })));
   return { highs: mallPlan().highs, pads: pair([pad('ml-p1', CX - 480, CY - 540, MALL.F * 2)]), covers };
 }
+/** 리조트: 마주 보는 호텔 두 채와 옥상 수영장, 석호 수영장·워터 슬라이드·카바나 */
+function resort() {
+  const covers = mid([[-420, -640], [420, -640], [-1750, -1560], [1750, -1560], [-3120, -2250], [3120, -2250], [-700, -2420], [700, -2420], [-3250, 0], [3250, 0]]
+    .map(([x, y], i) => ({ id: `rs-k${i}`, x: CX + x, y: CY + y, w: i % 2 ? 60 : 220, h: i % 2 ? 220 : 60, kind: ['planter', 'bench', 'kiosk'][i % 3] })));
+  return { highs: stagePlan('resort').highs, pads: mid([pad('rs-p1', CX - 1160, CY - 1880, 800), pad('rs-p2', CX + 1160, CY - 1880, 800), pad('rs-p3', CX - 3100, CY - 1150, 520), pad('rs-p4', CX + 3100, CY - 1150, 520)]), covers };
+}
+/** 댐: 높이 1300의 벽 위 도로와 점검 통로, 물이 쏟아지는 수문, 발전소 두 채 */
+function dam() {
+  const covers = mid([[-900, -900], [250, -820], [700, -1050], [-600, -1700], [1900, -900], [-1900, -1350], [3000, -350], [1150, -1790], [2300, -1900]]
+    .map(([x, y], i) => ({ id: `dm-k${i}`, x: CX + x, y: CY + y, w: i % 2 ? 60 : 220, h: i % 2 ? 220 : 60, kind: ['crate', 'sandbag'][i % 2] })));
+  return { highs: stagePlan('dam').highs, pads: mid([pad('dm-p1', CX - 1750, CY - 850, 1300), pad('dm-p2', CX - 250, CY - 1450, 650), pad('dm-p3', CX + 3300, CY - 380, 650)]), covers };
+}
 /** 설계도의 계단(에스컬레이터)을 층을 오가는 길로 적는다(nav.js) */
-export const linksOf = (highs, F) => highs.filter((g) => g.ramp && g.hidden).map((g) => {
+export const linksOf = (highs, F) => highs.filter((g) => g.ramp && g.hidden && Math.abs(g.height - (g.base ?? 0) - F) < 20).map((g) => {
   const { axis, dir } = g.ramp, half = (axis === 'x' ? g.w : g.h) / 2 + 50, end = (s) => (axis === 'x' ? [g.x + s * dir * half, g.y] : [g.x, g.y + s * dir * half]);
   return { level: Math.round((g.base ?? 0) / F), low: end(-1), high: end(1), x: g.x, y: g.y, w: g.w, h: g.h };
 });
@@ -204,7 +222,6 @@ function sands() {
   const tree = (id, dx, dy, height, r) => [
     { id: `${id}-t`, x: GX + dx, y: CY + dy, w: 130, h: 130, height, skin: 'trunk' }, { id: `${id}-c`, x: GX + dx, y: CY + dy, w: r, h: r, height, bridge: true, skin: 'canopy' },
   ];
-  const mid = (list) => list.flatMap((o) => [o, { ...o, id: `${o.id}-m`, y: 2 * CY - o.y, ...(o.ramp ? { ramp: { ...o.ramp, dir: o.ramp.axis === 'y' ? -o.ramp.dir : o.ramp.dir } } : {}) }]);
   const highs = [
     { id: 'mb-t2', x: HX, y: CY, w: 440, h: 620, height: SKYPARK, ...hotel },
     { id: 'mb-deck', x: HX, y: CY, w: 620, h: 4100, height: SKYPARK, bridge: true, skin: 'skypark' },
@@ -304,6 +321,8 @@ export const ARENAS = {
     bounds: { minX: CX - MALL.w / 2 - 220, maxX: CX + MALL.w / 2 + 220, minY: CY - MALL.h / 2 - MALL.back, maxY: CY + MALL.h / 2 + MALL.front }, build: mall, hills: 0, scatter: [0, 'planter'], seed: 139, ceiling: MALL_CEILING, solid: true,
     nav: { F: MALL.F, levels: MALL.floors, get links() { return linksOf(mallPlan().highs, MALL.F); } },
   },
+  resort: { bounds: around(RESORT.hw, RESORT.hh - 420), build: resort, hills: 0, scatter: [0, 'planter'], seed: 157, solid: true, nav: { F: RESORT.F, levels: RESORT.levels, get links() { return linksOf(stagePlan('resort').highs, RESORT.F); } } },
+  dam: { bounds: around(DAM.hw, DAM.hh), build: dam, hills: 0, scatter: [0, 'crate'], seed: 163, solid: true, nav: { F: DAM.F, levels: DAM.levels, get links() { return linksOf(stagePlan('dam').highs, DAM.F); } } },
   sands: { bounds: around(3900, 3200), build: sands, hills: 0, scatter: [6, 'planter'], seed: 149, nav: true },
   maze: { bounds: around((MAZE.cols * MAZE.cell) / 2 - 65, (MAZE.rows * MAZE.cell) / 2 - 65), build: maze, hills: 0, scatter: [0, 'planter'], seed: 151, nav: true },
 };

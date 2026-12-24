@@ -7,7 +7,7 @@ const Q = { m: [0, 3, 7, 12], M: [0, 4, 7, 12], m7: [0, 3, 7, 10], M7: [0, 4, 7,
 /** 맵 id마다 틀 곡 */
 export const MAP_SONG = {
   wide: 'battle', fortress: 'fortress', cloud: 'cloud', rampart: 'rampart', icegrave: 'icegrave', battlefield: 'battlefield', icebreaker: 'icebreaker',
-  mall: 'mall', sands: 'sands', maze: 'maze', highway: 'zombie', lobby: 'lobby', city: 'city',
+  mall: 'mall', resort: 'resort', dam: 'dam', sands: 'sands', maze: 'maze', highway: 'zombie', lobby: 'lobby', city: 'city',
 };
 
 export function makeSongs({ voice, kick, snare, hat, hiss, tom, crash, playLine, bar, midi, noteNum }) {
@@ -90,6 +90,16 @@ export function makeSongs({ voice, kick, snare, hat, hiss, tom, crash, playLine,
       drums: { kick: 'x..ox..ox..ox..o', brush: 'x.xxx.xxx.xxx.xx', tom: '..............o.', clap: '...x..x....x..x.' },
       melody: ['A5 - - G5 - E5 - C5 - - E5 - G5 - - -', 'F5 - - E5 - D5 - A4 - - - - . . . .', 'Bb4 - D5 - F5 - - A5 - - G5 - F5 - D5 -', 'E5 - - - - G5 - Bb5 - - A5 - G5 - E5 -',
         'C6 - - A5 - G5 - E5 - - G5 - A5 - - -', 'G5 - - E5 - C5 - E5 - - - - . . . .', 'D5 - F5 - A5 - - C6 - - Bb5 - A5 - F5 -', 'G5 - - - E5 - - - C5 - - - . . . .'] }),
+    // 리조트: 느긋한 바닷가 우쿨렐레
+    resort: tune({ bpm: 112, chords: ['C2M7', 'A1m7', 'D2m7', 'G17', 'E2m7', 'A1m7', 'F1M7', 'G17'], bass: '0 - - . 7 - . . 0 - . 7 12 - 7 .', bassTone: ['triangle', 2.2, 620], play: 'pluck', stab: { row: 'x..x.x.xx..x.x.x', play: 'pluck', v: 0.26 },
+      drums: { kick: 'x.....x.x.....x.', brush: 'x.x.x.x.x.x.x.x.', clap: '....x.......x...', tom: '..............o.' },
+      melody: ['E5 - - G5 - - C6 - B5 - G5 - E5 - - -', 'C5 - E5 - A5 - - - G5 - - - . . . .', 'F5 - - A5 - - D6 - C6 - A5 - F5 - - -', 'G5 - - - B5 - A5 - G5 - - - . . . .',
+        'G5 - - B5 - - E6 - D6 - B5 - G5 - - -', 'E5 - A5 - C6 - - - B5 - A5 - . . . .', 'A5 - - C6 - - A5 - G5 - F5 - E5 - - -', 'D5 - - - F5 - - - G5 - - - - - . .'] }),
+    // 댐: 묵직하게 흐르는 물과 기계
+    dam: tune({ bpm: 126, chords: ['D2m', 'A#1', 'F2', 'C2', 'D2m', 'G1m', 'A#1', 'A1'], bass: '0 . 0 0 . 0 12 . 0 . 0 0 . 7 10 .', bassTone: ['sawtooth', 1.3, 520], arp: '0 . 2 . 4 . 2 .', arpTone: ['triangle', 0.4, 2400, 1.2], play: 'lead', pad: 0.12,
+      drums: { kick: 'x...x...x..xx...', snare: '....x.......x...', hat: 'x.xox.xox.xox.xo', tom: ['................', '............xxxx'] },
+      melody: ['D5 - - - A5 - - - F5 - E5 - D5 - - -', 'F5 - - - D5 - - - A#4 - - - . . . .', 'A5 - - - C6 - - - A5 - G5 - F5 - - -', 'G5 - - - E5 - - - C5 - - - - - . .',
+        'D5 - F5 - A5 - D6 - - - C6 - A5 - - -', 'A#5 - - - G5 - - - D5 - - - . . . .', 'F5 - A#5 - D6 - - - C6 - A#5 - A5 - - -', 'C#5 - E5 - A5 - - - - - - - . . . .'] }),
     // 마리나 베이 샌즈: 네온 빛 도시의 밤
     sands: tune({ bpm: 120, chords: ['D2M9', 'C#2m7', 'F#1m7', 'B1m7', 'E2m7', 'A17', 'D2M9', 'G1M7'], bass: '0 . 0 . 12 . 0 7 . 0 . 0 12 . 10 .', bassTone: ['sawtooth', 1.4, 800], arp: '0 2 3 5 3 2 4 3', arpTone: ['square', 0.18, 2600], pad: 0.12, play: 'lead', stab: { row: '...x..x.......x.', play: 'soft', v: 0.32 },
       drums: { kick: 'x...x...x...x...', clap: '....x.......x...', open: '..x...x...x...x.', hat: 'xoxoxoxoxoxoxoxo' },
