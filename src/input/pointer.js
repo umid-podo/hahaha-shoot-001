@@ -142,7 +142,12 @@ export function createControls(groups, players, inputs, sideOf = (p) => p.team, 
       for (const type of ['pointerup', 'pointercancel', 'pointerleave']) ads.addEventListener(type, () => { frame.touchAds = false; });
       ads.innerHTML = hub === 'city' ? '<small>차 부르기</small><span>🚗</span>' : '<small>조준</small><span>⊕</span>';
       ads.setAttribute('aria-label', `${p.id} 조준(줌인)`);
-      actions.append(primary, ...seconds, item, ads, jump, evade);
+      // 수동 장전(근처 벽에 박힌 창이 있으면 뽑기)
+      const reload = actionButton('reload-btn', () => { frame.reload = true; });
+      reload.innerHTML = '<small>장전</small><span>⟳</span>';
+      reload.setAttribute('aria-label', `${p.id} 장전`);
+      reload.hidden = !!hub;
+      actions.append(primary, ...seconds, item, reload, ads, jump, evade);
       if (hub === 'city') { primary.innerHTML = '<small>가방</small><span>다음 칸</span>'; for (const b of seconds) b.remove(); primary.addEventListener('pointerdown', () => { frame.select = null; frame.swap = true; }); jump.remove(); }
       buttons[p.id] = { primary, secondary, seconds, item, jump, evade, slot: null, itemText: null, evadeText: null, secondTexts: [] };
 

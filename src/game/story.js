@@ -33,7 +33,7 @@ import { createAI, AI_CHARACTERS, DIFFICULTY } from './ai.js';
 // 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검·총검·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 요원 무작위 무기에 넣지 않는다
 // (스토리 설정에서 요원마다 고를 수는 있다)
 export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['frostburst', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
-  'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
+  'bayonet', 'pumpshotgun', 'wildcat', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
 export const BOSS_NAME = '스미스 요원';
 export const R10_NAME = 'R-10';
 export const WILSON_NAME = '윌슨 요원';

@@ -22,6 +22,9 @@ function weaponText(w) {
   if (w.scoped && w.burst > 1) return `누른 뒤 떼면 유탄 ${w.burst}발 · 한 발 ${w.damage}(주변 폭발 ${w.splash.damage}) · 쿨타임 ${sec(w.interval)}초`;
   if (w.fire) return `누른 뒤 떼면 포물선으로 던짐 · 터지면 바닥에 반경 ${w.fire.radius} 불길이 ${w.fire.life}초 남아 초당 ${w.fire.dps} 피해`;
   if (w.flash) return `누른 뒤 떼면 섬광탄이 곡선으로 날아가 터짐 · 반경 ${w.flash.radius} 안에서 보면 최대 ${w.flash.blind}초 눈이 멂`;
+  if (w.smoke) return `누른 뒤 떼면 던짐 · 떨어진 자리에 반경 ${w.smoke.radius} 연기가 ${w.smoke.life}초 · 연기 너머는 보이지 않고 AI도 겨누지 못함`;
+  if (w.turret) return `누르면 바로 앞에 자동 포탑을 세움 · 체력 ${w.turret.hp} · 다가온 적을 알아서 쏨`;
+  if (w.thrust) return `빠르게 ${w.burst}번 찌르기 · 한 번 ${w.damage}, 사거리가 긺 · 조준키를 누른 채 발사하면 던져서 벽·바닥에 박힘 · 바닥의 창은 다가가면, 벽의 창은 장전키로 주움 · 벽에 박힌 창 위에는 우리 편만 올라섬`;
   if (w.thrown) return `아이템 버튼으로 던짐 · 반경 ${w.splash.radius} 폭발 ${w.splash.damage} · 쿨타임 ${sec(w.interval)}초`;
   if (w.instakill) {
     const aim = w.homing >= 180 ? '반드시 맞아' : `최대 ${w.homing}도 휘어 맞으면`;
@@ -38,11 +41,13 @@ function weaponText(w) {
   if (w.charge) return `꾹 누르면 총열을 돌려 충전, 떼면 모은 만큼(최대 ${w.charge.rounds}발) 쏟아냄 · 한 발 ${w.damage}`;
   if (w.headshotKill) return `누를 때마다 한 발 ${w.damage} · 조준키로 ${w.zoom}배 스코프 · 헤드샷이면 즉사 · ${w.note}`;
   if (w.fan) return `누를 때마다 한 발 ${w.damage} · 조준한 채 누르고 있으면 남은 총알을 빠르게 연사 · 총알을 하나씩 장전`;
-  if (w.falloff) return `누를 때마다 ${w.burst}점사 · 한 발 ${w.damage}, 가까우면 ${w.falloff.min}배, 멀면 ${w.falloff.max}배`;
+  if (w.falloff) return `누를 때마다 ${w.burst}점사 · 한 발 ${w.damage}${w.falloff.min === 1 ? '' : `, 가까우면 ${w.falloff.min}배`}, 멀면 ${w.falloff.max}배`;
   if (w.semi) return `누를 때마다 한 발 ${w.damage}${w.splash ? ` · 폭발 범위 ${w.splash.damage}` : ''}${w.interval >= 1 ? ` · 다음 발까지 ${sec(w.interval)}초` : ''}`;
   if (w.guardBreak) return `옆으로 눕혀 쏘는 ${w.burst}점사 · 한 발 ${w.damage} · 방패의 방어와 카타나의 반사를 무시`;
   if (w.recoil) return `누르고 있으면 계속 연사 · ${every} ${w.damage} · 탄퍼짐·반동이 심함`;
   if (w.id === 'uzi') return `누르고 있으면 연사 · ${every} ${w.damage} · 기관단총보다 느리지만 정확함`;
+  if (w.shellReload) return `${w.pellets}발 산탄, 그중 ${w.exact}발은 늘 조준점에 · 한 발 ${w.damage} · 조준하면 가로 한 줄로 모임 · 장전 중에도 넣은 만큼 바로 쏠 수 있음`;
+  if (w.rage) return `누르고 있으면 매우 빠르게 연사 · ${every} ${w.damage} · 장전은 느리지만 수동 장전하면 ${w.rage.time}초 동안 공격력 ${Math.round(w.rage.bonus * 100)}% 증가`;
   if (w.pellets && w.trigger !== 'release') return `누르고 있으면 ${every} 펌프질하며 ${w.pellets}발 산탄 · 한 발 ${w.damage}`;
   if (w.flame) return `불꽃을 넓게 뿜음(중간 사거리) · ${every} ${w.damage}`;
   if (w.wave) return `초승달 검기 ${w.burst}개를 번갈아 날림 · 한 발 ${w.damage} · 범위가 넓고 적을 꿰뚫음`;

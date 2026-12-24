@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHub, hubSave, heldItem, hourOf, isNight, answerDuel, refit, DAY, HUB } from '../src/game/hub.js';
-import { lobbyPlan, ARMORIES, ARMORY_SLOTS, RACK_WEAPONS, RACKS, ALL_WEAPONS, POSTERS } from '../src/game/lobby.js';
+import { lobbyPlan, ARMORIES, ARMORY_SLOTS, RACK_WEAPONS, RACKS, RACK_SIZE, ALL_WEAPONS, POSTERS } from '../src/game/lobby.js';
 import { cityPlan, onRoad, SHORE, COLS, ROWS } from '../src/game/city.js';
 import { createInputs } from '../src/game/state.js';
 import { step } from '../src/game/update.js';
@@ -23,7 +23,7 @@ test('로비에는 무기고 네 개, 벽에 걸린 무기 열 가지, 모드마
 
 test('무기고 네 벽을 합치면 게임의 모든 무기가 걸려 있고, 보관함에도 모두 전시할 수 있다', () => {
   assert.deepEqual([...new Set(RACKS.flat())].sort(), [...new Set([...PRIMARY_IDS, ...SECONDARY_IDS])].sort());
-  assert.ok(RACKS.every((r) => r.length === 10 && new Set(r).size === 10));
+  assert.ok(RACKS.every((r) => r.length === RACK_SIZE && new Set(r).size === RACK_SIZE));
   assert.ok(ARMORY_SLOTS * ARMORIES.length >= ALL_WEAPONS.length);
 });
 

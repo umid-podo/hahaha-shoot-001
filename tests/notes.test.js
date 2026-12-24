@@ -56,9 +56,9 @@ test('헤드샷: 머리 높이를 맞히면 15 더, 저격총은 즉사. 몸통�
   assert.ok(!ev.some((e) => e.type === 'headshot'));
 }));
 
-test('탄퍼짐: 점사소총·쌍권총·저격총·RPG·크로스보우 빼고 모든 무기가 흩어지고, 탄퍼짐 정도(%)로 조절된다', () => {
+test('탄퍼짐: 산탄총(따로 정한 9발)·점사소총·쌍권총·저격총·RPG·크로스보우 빼고 모든 무기가 흩어지고, 탄퍼짐 정도(%)로 조절된다', () => {
   for (const id of ['burstrifle', 'dual', 'sniper', 'rpg']) assert.equal(WEAPONS[id].bloom, 0, `${id} 탄퍼짐 없음`);
-  for (const id of PRIMARY_IDS.filter((w) => !['burstrifle', 'dual', 'sniper', 'rpg', 'baekya', 'bayonet', 'flamethrower', 'crossbow'].includes(w))) {
+  for (const id of PRIMARY_IDS.filter((w) => !['burstrifle', 'dual', 'sniper', 'rpg', 'baekya', 'bayonet', 'flamethrower', 'crossbow', 'pumpshotgun'].includes(w))) {
     assert.ok(WEAPONS[id].bloom > 0, `${id} 탄퍼짐`);
   }
   const angles = (scale) => withRule(RULES, 'spreadScale', scale, () => {
@@ -209,12 +209,12 @@ test('뽑기 전설 무기: 뽑기 한 번마다 0.3% 확률로 백야·섬광�
   assert.ok(Math.abs(hits / 200000 - 0.003) < 0.0006);
 });
 
-test('점프: 늘 가장 높이(340), 이동 속도 초당 850, 수류탄 폭발 범위 1200', async () => {
+test('점프: 늘 가장 높이(340), 이동 속도 초당 850, 수류탄 폭발 범위 600', async () => {
   const { JUMP, JUMP_PEAK, MAX_SPEED } = await import('../src/game/config.js');
   assert.ok(Math.abs(MAX_SPEED - 850) < 1e-9);
   assert.equal(JUMP_PEAK, 340);
   assert.ok(Math.abs(JUMP.jump ** 2 / (2 * JUMP.gravity) - 340) < 1e-6);
-  assert.equal(WEAPONS.grenade.splash.radius, 1200);
+  assert.equal(WEAPONS.grenade.splash.radius, 600);
 });
 
 test('구급상자(전설 보조무기): 경기마다 1번, 붕대를 다 감으면 체력 200 회복(그동안 못 쏨)', async () => {

@@ -201,6 +201,8 @@ export function createInput(player) {
     itemHeld: false, touchItem: false, padItem: false,
     // ads: 조준키를 누르고 있는지(줌인·무기 능력). keyAds·mouseAds·padAds·touchAds를 합친 값(input/view.js), firePress: 이번 틱에 발사 버튼을 새로 눌렀는지(반자동)
     ads: false, keyAds: false, mouseAds: false, padAds: false, touchAds: false, firePress: false,
+    // reload: 장전키를 새로 눌렀는지(수동 장전·벽에 박힌 창 뽑기)
+    reload: false,
   };
 }
 
@@ -215,6 +217,6 @@ export function cancelInputs(inputs) {
     f.aiming = false; f.swap = false; f.select = null; f.item = false; f.kata = 0; f.jump = false; f.evade = false;
     f.look = 0; f.touchLook = 0; f.jumpHeld = false; f.touchJump = false; f.descendHeld = false; f.touchDescend = false;
     f.itemHeld = false; f.touchItem = false; f.padItem = false;
-    f.ads = false; f.keyAds = false; f.mouseAds = false; f.padAds = false; f.touchAds = false; f.firePress = false;
+    f.ads = false; f.keyAds = false; f.mouseAds = false; f.padAds = false; f.touchAds = false; f.firePress = false; f.reload = false;
   }
 }

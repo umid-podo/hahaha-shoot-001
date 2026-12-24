@@ -9,8 +9,8 @@ import { KATA_PAD } from './kata.js';
  * 1인칭: 왼쪽 스틱 앞뒤·옆걸음, 오른쪽 스틱 좌우로 고개 돌리기, 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기.
  */
 // 표준 배치 버튼 번호: 0 A(×) · 1 B(○) · 2 X(□) · 3 Y(△) · 4 LB · 5 RB · 6 LT · 7 RT · 9 Start · 10·11 왼쪽·오른쪽 스틱 누르기 · 12~15 십자키
-export const PAD_BUTTONS = { fire: [7, 0], swap: [5, 2], item: [4], jump: [3, 10], evade: [1], ads: [6, 11], pause: [9], select: [8], up: [12], down: [13], left: [14], right: [15] };
-export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB/X 무기 전환 · LB 수류탄 · LT/오른쪽 스틱 누르기 조준(줌인·무기 능력) · B 슬라이딩 · Start 일시정지';
+export const PAD_BUTTONS = { fire: [7, 0], swap: [5], reload: [2], item: [4], jump: [3, 10], evade: [1], ads: [6, 11], pause: [9], select: [8], up: [12], down: [13], left: [14], right: [15] };
+export const PAD_LABEL = '컨트롤러: 왼쪽 스틱 앞뒤·옆걸음 · 오른쪽 스틱 고개 돌리기·위아래 보기 · Y/왼쪽 스틱 누르기 점프(꾹 누를수록 높이) · 십자키 ↑/↓ 앞뒤·←/→ 고개 돌리기 · RT/A 발사 · RB 무기 전환 · X 장전 · LB 수류탄 · LT/오른쪽 스틱 누르기 조준(줌인·무기 능력) · B 슬라이딩 · Start 일시정지';
 
 const pressed = (pad, list) => list.some((i) => pad.buttons[i]?.pressed);
 const clamp1 = (v) => Math.min(1, Math.max(-1, v));
@@ -29,6 +29,7 @@ export function readPad(pad) {
     fire: pressed(pad, PAD_BUTTONS.fire),
     swap: pressed(pad, PAD_BUTTONS.swap),
     item: pressed(pad, PAD_BUTTONS.item),
+    reload: pressed(pad, PAD_BUTTONS.reload),
     jump: pressed(pad, PAD_BUTTONS.jump),
     evade: pressed(pad, PAD_BUTTONS.evade),
     ads: pressed(pad, PAD_BUTTONS.ads),
@@ -75,6 +76,7 @@ export function pollGamepads(players, inputs, onPause, onSelect = () => {}) {
     if (!frame) return;
     if (s.swap && !before.swap) frame.swap = true;
     if (s.item && !before.item) frame.item = true;
+    if (s.reload && !before.reload) frame.reload = true;
     frame.padItem = !!s.item; // 강습 건쉽 게틀링: 누르고 있는 동안 연사
     if (s.jump && !before.jump) frame.jump = true;
     if (s.evade && !before.evade) frame.evade = true;

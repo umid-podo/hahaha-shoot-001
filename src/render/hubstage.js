@@ -329,9 +329,9 @@ export function buildLobby(group, match, tools) {
     if (!hung.has(id)) hung.set(id, makeHeldGun(id));
     const first = hung.get(id), model = first.parent ? first.clone() : first, a = ARMORIES[j];
     model.position.set(0, 0, 0);
-    const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3()), k = Math.min(300 / size.x, 78 / size.y);
+    const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), mid = bb.getCenter(new THREE.Vector3()), k = Math.min(300 / size.x, 74 / size.y);
     const s = Math.sin(a.turn), g = new THREE.Group();
-    model.position.copy(mid).multiplyScalar(-1); g.add(model); g.scale.setScalar(k); g.position.set(a.x + (i % 2 ? 1 : -1) * 252, 540 - Math.floor(i / 2) * 84, a.y + s * 40); g.rotation.y = s > 0 ? 0 : Math.PI; guns.add(g);
+    model.position.copy(mid).multiplyScalar(-1); g.add(model); g.scale.setScalar(k); g.position.set(a.x + (i % 2 ? 1 : -1) * 252, 556 - Math.floor(i / 2) * 78, a.y + s * 40); g.rotation.y = s > 0 ? 0 : Math.PI; guns.add(g);
   }));
   // 진열장에 넣은 내 무기와 파츠
   const store = new THREE.Group();

@@ -3306,8 +3306,15 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.fillStyle = reloading ? '#4FB3FF' : left <= Math.max(1, Math.ceil(weapon.mag * 0.25)) ? '#FF6A5A' : '#FFFFFF';
       // 탄창에 남은 총알 / 이번 판에 남은 예비 총알(AI·전용 무기는 무한)
       const rest = reserveOf(p, weapon);
-      ctx.fillText(reloading ? '장전 중…' : spent(p, weapon) ? '총알 없음' : `${left} / ${Number.isFinite(rest) ? rest : '∞'}`, wx + 286, wy + 20);
+      ctx.fillText(reloading && weapon.shellReload ? `장전 ${left} / ${weapon.mag}` : reloading ? '장전 중…' : spent(p, weapon) ? '총알 없음' : `${left} / ${Number.isFinite(rest) ? rest : '∞'}`, wx + 286, wy + 20);
       ctx.textAlign = 'left';
+      // 와일드캣: 수동 장전 뒤 공격력이 오른 동안 붉은 띠, 창: 던지는 법
+      if (weapon.rage && p.rage > 0) {
+        ctx.fillStyle = 'rgba(255,80,40,0.9)';
+        ctx.beginPath(); ctx.roundRect(wx, wy - 30, 300 * Math.min(1, p.rage / weapon.rage.time), 24, 8); ctx.fill();
+        ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`공격력 +${Math.round(weapon.rage.bonus * 100)}%`, wx + 12, wy - 17);
+      }
     } else if (weapon.energy) {
       // 탄약 무한(에너지 쌍권총)
       ctx.textAlign = 'right';

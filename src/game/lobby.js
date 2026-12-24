@@ -10,11 +10,13 @@ export const LOBBY = { minX: -2000, maxX: 2000, minY: -1400, maxY: 1400, height:
 export const RACK_WEAPONS = ['rifle', 'pistol', 'smg', 'uzi', 'burstrifle', 'spray', 'revolver', 'shotgun', 'lmg', 'dagger'];
 /** 게임의 모든 무기(주무기·보조무기). 무기고에는 아직 사지 않은 무기도 전시할 수 있다 */
 export const ALL_WEAPONS = [...new Set([...PRIMARY_IDS, ...SECONDARY_IDS])];
-/** 무기고마다 벽에 걸린 무기 열 가지: 1번은 위의 열 가지, 나머지 무기는 2~4번에 나눠 걸어 네 벽을 합치면 모든 무기가 있다 */
+/** 한 벽에 거는 무기 수 */
+export const RACK_SIZE = 12;
+/** 무기고마다 벽에 걸린 무기 열두 가지: 1번은 위의 열 가지와 새 무기 둘, 나머지 무기는 2~4번에 나눠 걸어 네 벽을 합치면 모든 무기가 있다 */
 export const RACKS = (() => {
-  const rest = ALL_WEAPONS.filter((id) => !RACK_WEAPONS.includes(id)), racks = [RACK_WEAPONS, [], [], []];
-  rest.forEach((id, i) => racks[1 + (i % 3)].push(id));
-  for (const r of racks) for (const id of RACK_WEAPONS) if (r.length < 10 && !r.includes(id)) r.push(id);
+  const rest = ALL_WEAPONS.filter((id) => !RACK_WEAPONS.includes(id)), racks = [[...RACK_WEAPONS, 'wildcat', 'spear'], [], [], []];
+  rest.filter((id) => !racks[0].includes(id)).forEach((id, i) => racks[1 + (i % 3)].push(id));
+  for (const r of racks) for (const id of RACK_WEAPONS) if (r.length < RACK_SIZE && !r.includes(id)) r.push(id);
   return racks;
 })();
 /** 무기고 네 개: 벽 앞 가운데 자리와 벽에서 방 안쪽을 보는 방향 */

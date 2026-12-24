@@ -555,10 +555,10 @@ function katanaClack() {
 /** 장전 소리 크기(녹음본 재생 배율)와 철컥 소리를 내지 않는 무기(탄창이 없는 것) */
 const RELOAD_VOLUME = 1.8;
 // 쌍권총 종류(쌍권총·에너지 쌍권총·백야)는 탄창을 갈지 않고 돌려서 채우고, 화염방사기는 연료통이라 총 장전 소리를 내지 않는다
-const NO_CLACK = new Set(['rknife', 'throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya', 'revolver', 'firebomb', 'riotshield', 'warpstone']);
+const NO_CLACK = new Set(['rknife', 'throwknives', 'flamethrower', 'twinkatana', 'dual', 'energydual', 'baekya', 'revolver', 'firebomb', 'riotshield', 'warpstone', 'spear', 'smokebomb', 'turret', 'pumpshotgun']);
 /** 새 주무기는 비슷한 총의 소리를 빌려 쓴다 */
 const SOUND_ALIAS = {
-  pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', burstrifle: 'rifle', ak47: 'rifle', gatling: 'smg', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
+  pumpshotgun: 'shotgun', lmg: 'rifle', dmr: 'sniper', burstrifle: 'rifle', ak47: 'rifle', wildcat: 'smg', gatling: 'smg', machinepistol: 'smg', seomgwang: 'rifle', baekya: 'dual',
 };
 
 /** 녹음해 둘 소리: 이름 → [길이(초), 레시피, 변형 수]. 변형마다 높낮이·세기가 조금씩 다르다. */
@@ -763,6 +763,10 @@ export function playEvents(events) {
     else if (e.type === 'fire' && e.weapon === 'grappler') { if (!playRecorded('grapple-shot', 1.4)) tone(240, 0.08, 'square'); }
     else if (e.type === 'fire' && e.weapon === 'katana') { if (!playRecorded('katana-wave', 0.9)) gunshot(SHOT.dagger); }
     else if (e.type === 'fire' && ['riotshield', 'medkit', 'firebomb', 'warpstone'].includes(e.weapon)) gunshot(SHOT.grenade); // 던지거나 꺼내는 휙
+    else if (e.type === 'fire' && e.weapon === 'smokebomb') gunshot(SHOT.grenade);
+    else if (e.type === 'fire' && e.weapon === 'spear') { if (!playRecorded('knife-swing', 0.8)) gunshot(SHOT.dagger); slide(520, 240, 0.12, 'triangle', 0.4); } // 찌르기: 휙
+    else if (e.type === 'fire' && e.weapon === 'spearthrow') { gunshot({ filter: 420, q: 0.9, decay: 0.75, thump: 55, volume: 1.6 }); slide(260, 90, 0.7, 'triangle', 0.9); gunshot({ filter: 1300, q: 0.7, decay: 0.5, thump: 0, volume: 0.7 }, 0.06); } // 묵직한 창이 바람을 가르는 '부우웅'
+    else if (e.type === 'fire' && e.weapon === 'turret') { tone(180, 0.08, 'square'); tone(420, 0.05, 'square', 0.14); tone(560, 0.05, 'square', 0.24); }
     else if (e.type === 'fire' && e.weapon === 'grenadelauncher') { gunshot({ filter: 500, q: 0.6, decay: 0.22, thump: 140, volume: 1.1 }); tone(140, 0.08, 'square'); } // 유탄: 퉁!
     else if (e.type === 'fire' && e.weapon === 'stunlauncher') { gunshot({ filter: 1400, q: 0.8, decay: 0.18, thump: 60, volume: 0.9 }); slide(1800, 600, 0.25, 'square', 0.35); } // 전기충격기: 퓽
     else if (e.type === 'fire' && e.weapon === 'flamethrower') flameRoar();
@@ -788,6 +792,16 @@ export function playEvents(events) {
       if (e.type === 'reload-round' && !playRecorded('round-insert', RELOAD_VOLUME)) tone(1900, 0.03, 'square');
       if (e.type === 'reloaded') playRecorded('cylinder-close', RELOAD_VOLUME);
     }
+    // 산탄총: 총신을 앞으로 '철컥' … 한 발씩 '착' … 총신을 다시 당겨 '철컥'
+    if (e.weapon === 'pumpshotgun' && ['reload', 'reloaded'].includes(e.type) && !playRecorded('reload-in', RELOAD_VOLUME)) { tone(300, 0.05, 'square'); tone(160, 0.08, 'square', 0.06); }
+    if (e.weapon === 'pumpshotgun' && e.type === 'reload-round' && !playRecorded('round-insert', RELOAD_VOLUME)) tone(900, 0.04, 'square');
+    if (e.type === 'rage') slide(300, 1500, 0.3, 'sawtooth', 0.6);
+    if (e.type === 'spear-stick') { gunshot({ filter: 500, q: 0.8, decay: 0.2, thump: 150, volume: 1.4 }); [180, 172, 165].forEach((f, i) => tone(f, 0.12, 'triangle', 0.03 + i * 0.09)); } // 콱! 부르르
+    if (e.type === 'spear-pick') [0, 0.12, 0.24, 0.36].forEach((d) => gunshot({ filter: 1500, q: 0.8, decay: 0.1, thump: 0, volume: 0.6 }, d)); // 빙글빙글 휙휙
+    if (e.type === 'smoke-cloud') gunshot({ filter: 3600, q: 0.3, decay: 1.6, thump: 0, volume: 0.9 }); // 치이익
+    if (e.type === 'turret-up') [440, 660, 880].forEach((f, i) => tone(f, 0.07, 'square', 0.3 + i * 0.08));
+    if (e.type === 'turret-shot') gunshot({ filter: 1900, q: 0.8, decay: 0.09, thump: 120, volume: 0.6 });
+    if (e.type === 'turret-down') { gunshot({ filter: 300, q: 0.4, decay: 0.6, thump: 80, volume: 1.3 }); slide(700, 90, 0.5, 'sawtooth', 0.5); }
     if (e.type === 'reflect-start') slide(900, 2600, 0.14, 'triangle', 0.5); // 칼을 세우는 '스릉'
     if (e.type === 'reflect' && !playRecorded('parry', 1.6)) tone(3100, 0.15, 'triangle');
     if (e.type === 'lunge') { gunshot({ filter: 1400, q: 0.5, decay: 0.3, thump: 0, volume: 0.9 }); slide(300, 1100, 0.2, 'sawtooth', 0.25); }
