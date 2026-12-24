@@ -837,6 +837,7 @@ export function playEvents(events) {
     if (e.type === 'car-home') slide(700, 1900, 0.35, 'sine', 0.4);
     if (e.type === 'car-bump') gunshot({ filter: 300, q: 0.5, decay: 0.25, thump: 100, volume: 1.1 });
     if (e.type === 'honk') { tone(415, 0.32, 'square'); tone(523, 0.32, 'square'); }
+    if (e.type === 'bullseye') [1319, 1760].forEach((f, i) => tone(f, 0.12, 'sine', i * 0.07)); // 정중앙: 딩동
     if (e.type === 'boat-horn') { tone(196, 0.55, 'sawtooth'); tone(247, 0.55, 'sawtooth'); }
     if (e.type === 'kart-start') { slide(90, 260, 0.45, 'sawtooth', 0.6); gunshot({ filter: 500, q: 0.6, decay: 0.2, thump: 80, volume: 0.6 }); }
     if (e.type === 'lap') (e.best ? [784, 988, 1175, 1568] : [784, 988]).forEach((f, i) => tone(f, 0.1, 'triangle', i * 0.1));

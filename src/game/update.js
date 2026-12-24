@@ -382,7 +382,7 @@ function bounceOffWalls(b, walls) {
  * 불꽃·검기·폭발탄·공중전과 비행체·드론은 헤드샷이 없다.
  */
 function headshot(match, b, p, t) {
-  if (b.z === undefined || b.flame || b.pierce || b.splash || b.thrown || match.story?.stage === 'sky') return false;
+  if (p.board || b.z === undefined || b.flame || b.pierce || b.splash || b.thrown || match.story?.stage === 'sky') return false;
   if (p.flier || p.plane || p.drone || p.radius > BODY_RADIUS * 1.5) return false;
   const z = b.previousZ + ((b.z ?? 0) - b.previousZ) * t;
   return z + SHOT_HEIGHT + (b.aimLift ?? 0) - (p.z ?? 0) >= HEAD_Z * (p.scale ?? 1);
@@ -1755,6 +1755,10 @@ export function step(match, inputs, dt = TICK) {
       const amount = head ? (w?.headshotKill ? Math.max(base, victim.hp + (victim.shield?.hp ?? 0)) : base + (RULES.headshotBonus ?? 15)) : base;
       if (head) events.push({ type: 'headshot', x, y, h: z + SHOT_HEIGHT, victimId: victim.id, ownerId: b.ownerId, weapon: b.weapon });
       damage(match, victim, amount, b, events, { x: b.previousX, y: b.previousY }, head);
+      // 사격장 과녁: 탄이 판(x가 같은 면)을 지나는 자리
+      const mark = victim.board && b.z !== undefined && victim.meter.hits.at(-1), dx = b.x - b.previousX;
+      if (mark && dx > 1) mark.spot = [b.previousY + ((b.y - b.previousY) * (victim.x - b.previousX)) / dx - victim.y, b.z + SHOT_HEIGHT + (b.aimLift ?? 0) - (victim.z ?? 0)];
+      if (mark) mark.owner = b.ownerId;
     } else events.push({ type: 'block', x, y, ...(b.z !== undefined ? { h: z + SHOT_HEIGHT } : {}) });
     // 빛의 무기: 닿은 자리(사람이면 그 발밑)에 마법진
     if (b.strike) {

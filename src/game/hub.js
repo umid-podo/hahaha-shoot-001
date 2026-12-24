@@ -7,9 +7,9 @@
  */
 import { createPlayer, createMatchWith, createRng } from './state.js';
 import { move, updateJump } from './update.js';
-import { TICK, WEAPONS, MAX_HP } from './config.js';
+import { TICK, WEAPONS, MAX_HP, PRIMARY_IDS } from './config.js';
 import { groundAt, ceilingAt } from './terrain.js';
-import { lobbyPlan, LOBBY, BAGS } from './lobby.js';
+import { lobbyPlan, LOBBY, BAGS, RANGE, TARGETS } from './lobby.js';
 import { cityPlan, CITY, CELL, laneOf, onLoop, onRoad, WALK, PITCH, ROAD, VEHICLES } from './city.js';
 import { CAR_COLORS } from './vehicles.js';
 import { ITEMS } from './plan.js';
@@ -55,7 +55,7 @@ export function createHub(kind, picks = [{}], { seed = Date.now(), saved = {}, a
   const match = createMatchWith(players, seed);
   Object.assign(match, {
     phase: 'playing', countdown: 0, jet: null, jetTimer: Infinity, wide: true, map: kind, covers: [], pads: [], highs: plan.highs, solidCeilings: city,
-    ceiling: city ? null : LOBBY.height, bounds: city ? { ...CITY } : { minX: LOBBY.minX + 40, maxX: LOBBY.maxX - 40, minY: LOBBY.minY + 40, maxY: LOBBY.maxY - 40 },
+    ceiling: city ? null : LOBBY.height, bounds: city ? { ...CITY } : { minX: LOBBY.minX + 40, maxX: RANGE.x1 - 40, minY: LOBBY.minY + 40, maxY: LOBBY.maxY - 40 },
   });
   const hub = match.hub = {
     kind, plan, rng, clock: saved.clock ?? DAY / 12, near: {}, duels, ask: null, askTimer: HUB.askEvery[0] * 0.6, taken: new Map(), tv: true, npcs: [], bags: [], cars: [], car: null, note: {}, picks,
@@ -74,7 +74,11 @@ function setupLobby(match, hub) {
     const p = createPlayer({ id: `BAG${i + 1}`, team: 'isb', characterId: 'earth-arrow', weapon: 'pistol' }, { ai: true, name: '샌드백', radius: 40 });
     return Object.assign(p, { ...b, npc: true, dummy: true, characterId: 'bag', unarmed: true, meter: { hits: [], last: 0, total: 0, dps: 0, best: 0, swing: 0, dir: 0 }, previousX: b.x, previousY: b.y });
   });
-  match.players = [...match.players, ...hub.npcs, ...hub.bags];
+  hub.targets = TARGETS.map((t, i) => {
+    const p = createPlayer({ id: `TARGET${i + 1}`, team: 'isb', characterId: 'earth-arrow', weapon: 'pistol' }, { ai: true, name: t.name, radius: 46 });
+    return Object.assign(p, { x: t.x, y: t.y, z: t.z, npc: true, dummy: true, board: t, characterId: 'bag', unarmed: true, meter: { hits: [] }, way: 1, previousX: t.x, previousY: t.y, score: { shots: 0, total: 0, last: null, marks: [] } });
+  });
+  match.players = [...match.players, ...hub.npcs, ...hub.bags, ...hub.targets];
 }
 
 const TRAFFIC = ['sedan', 'taxi', 'suv', 'bus', 'sport', 'sedan', 'truck', 'suv', 'police'];
@@ -172,12 +176,13 @@ export function updateHub(match, inputs, dt, events) {
   }
   for (const q of hub.npcs) { if (q.sayT > 0 && (q.sayT -= dt) <= 0) q.say = ''; q.wave = Math.max(0, (q.wave ?? 0) - dt); q.previousX = q.x; q.previousY = q.y; if (q.ride || q.off) continue; if (q.follow) followPlayer(match, hub, q, dt); else if (city) walkCity(hub, q, dt, people); else walkLobby(match, hub, q, dt, people); }
   for (const b of hub.bags) updateBag(match, b, dt);
+  for (const t of hub.targets ?? []) updateTarget(hub, t, dt, events, people);
   updateAsk(match, hub, dt, events, people);
   for (const p of people) {
     const f = inputs?.[p.id];
     if (!f) continue;
     if (city) cityPerson(match, hub, p, f, dt, events);
-    else p.hp = p.maxHp;
+    else { p.hp = p.maxHp; if (p.x > RANGE.x0) p.x = Math.min(p.x, RANGE.line - 80); else if (p.trial && p.x < LOBBY.maxX) { p.trial = false; tell(hub, p, '사격장 총을 돌려주고 내 총을 들었어요'); events.push({ type: 'range-exit', playerId: p.id }); } }
     hub.near[p.id] = findSpot(match, hub, p);
     const press = f.item; f.item = false; f.itemHeld = f.touchItem = f.padItem = false;
     if (press) interact(match, hub, p, events);
@@ -481,6 +486,32 @@ function updateBag(match, b, dt) {
   const n = new Set(m.hits.map((h) => h.t)).size, span = last.t - m.hits[0].t;
   m.dps = n > 1 ? m.total / (span + span / (n - 1)) : m.total;
   m.best = Math.max(m.best, m.dps); m.weapon = last.weapon;
+}
+
+/** 과녁판: 정해진 빠르기로 오가고, 맞은 자리가 가운데에 가까울수록 높은 점수(1~10)를 준다 */
+function updateTarget(hub, t, dt, events, people) {
+  const { move: m } = t.board, s = t.score;
+  t.hp = t.maxHp = MAX_HP; t.hurt = 0; t.freeze = t.shock = 0; t.x = t.board.x; t.z = t.board.z; t.vz = 0;
+  if (m) { t.at = (t.at ?? t.board.y) + t.way * m[2] * dt; if (t.at > m[1]) { t.at = m[1] * 2 - t.at; t.way = -1; } else if (t.at < m[0]) { t.at = m[0] * 2 - t.at; t.way = 1; } }
+  t.y = t.at ?? t.board.y; t.swing = Math.max(0, (t.swing ?? 0) - dt);
+  for (const h of t.meter.hits) {
+    t.swing = 0.5;
+    if (!h.spot) continue; // 폭발처럼 맞은 자리가 없는 것은 점수가 없다
+    const off = Math.hypot(h.spot[0], h.spot[1] - RANGE.mid), points = Math.max(0, 10 - Math.floor((off / RANGE.board) * 10));
+    s.shots++; s.total += points; s.last = points; s.marks = [...s.marks, [h.spot[0], h.spot[1]]].slice(-10);
+    const p = people.find((q) => q.id === h.owner); if (p) tell(hub, p, points ? `${t.board.name} ${points}점${points === 10 ? '! 정중앙' : ''}` : `${t.board.name} 가장자리`, 1.1);
+    if (points === 10) events.push({ type: 'bullseye', playerId: h.owner });
+  }
+  t.meter.hits = [];
+}
+/** 사격장에서만 쓰는 총으로 바꿔 든다. 사격장을 나가면 'range-exit'가 나고 원래 총으로 돌아간다 */
+export function tryGun(match, id, pick, weapon) {
+  const main = PRIMARY_IDS.includes(weapon); // 보조무기는 보조무기 칸에 들고 바로 꺼낸다
+  refit(match, id, { ...pick, characterId: undefined, ...(main ? { weapon } : { weapon: 'pistol', secondaries: [weapon] }) }); // 전용 무기 캐릭터도 빌린 총을 들게 기본 몸으로
+  const p = match.players.find((q) => q.id === id);
+  if (!main) { p.slot = 'secondary'; p.weapon = weapon; }
+  p.trial = true;
+  for (const t of match.hub.targets) t.score = { shots: 0, total: 0, last: null, marks: [] };
 }
 
 /** 다음에 돌아왔을 때 이어질 것(시각·가방·배고픔) */

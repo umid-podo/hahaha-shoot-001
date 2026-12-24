@@ -2,6 +2,7 @@ import { zombiesLeft } from '../game/zombie.js';
 import { HUB, NEEDS, clockText, isNight } from '../game/hub.js';
 import { COLS, ROAD, PITCH, SHORE, nearestLandmark } from '../game/city.js';
 import { ITEMS } from '../game/plan.js';
+import { RANGE } from '../game/lobby.js';
 import { RIDES, ISLAND } from '../game/island.js';
 
 /** 좀비 모드와 로비·도시에서만 쓰는 화면 표시. 좌표는 HUD(1600×1000) 기준 */
@@ -142,7 +143,7 @@ export function drawHubHud(ctx, match, p, rect, k = 1) {
       else write(ctx, `탄 사람 ${p.ride.riders.length}/${HUB.car.seats}`, W - 115, H - 112, 16);
     }
   } else {
-    const names = ['Q 상호작용', '샌드백을 쏘면 피해와 DPS가 보여요'];
+    const names = ['Q 상호작용', p.x > RANGE.x0 ? '과녁 가운데에 가까울수록 높은 점수' : '샌드백을 쏘면 피해와 DPS가 보여요'];
     panel(ctx, W - 330, H - 74, 310, 54, 'rgba(12,16,24,0.6)'); names.forEach((t, i) => write(ctx, t, W - 175, H - 58 + i * 22, 15, i ? '#C9D4E8' : '#FFE24A'));
   }
   ctx.restore();

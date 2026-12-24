@@ -4,7 +4,7 @@ import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from '
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
 import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
-import { createHub, hubSave, answerDuel, greet, npcGun, refit, HUB } from './game/hub.js';
+import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, HUB } from './game/hub.js';
 import { createDuelCard } from './ui/hub.js';
 import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
@@ -307,7 +307,7 @@ function toggleDuels() {
   return settings.duels;
 }
 /** 로비·도시에서 상호작용한 것에 맞는 창을 연다 */
-function useSpot(spot) {
+function useSpot(spot, who = 'P1') {
   if (spot.kind === 'door') { if (spot.to === 'city') enterHub('city', 'lobby'); else enterHub('lobby'); return; }
   if (spot.kind === 'menu') { openMenu(); return; }
   if (spot.kind === 'workshop') { leaveHub(); screens.openWorkshop(); return; }
@@ -322,6 +322,7 @@ function useSpot(spot) {
       connectPlayers();
     });
   }
+  if (spot.kind === 'range') screens.hub.range(match.players.find((p) => p.id === who)?.weapon, (weapon) => { tryGun(match, who, party[who], weapon); connectPlayers(); });
   if (spot.kind === 'npc') { const q = match.players.find((p) => p.id === spot.npc); if (q) screens.hub.talk(q, npcGun(q)); else resume(); }
 }
 
@@ -605,7 +606,8 @@ function frame(now) {
       playEvents(events);
       if (match.hub) {
         const used = events.find((e) => e.type === 'use');
-        if (used) { useSpot(used.spot); break; }
+        if (used) { useSpot(used.spot, used.playerId); break; }
+        for (const e of events) if (e.type === 'range-exit') { refit(match, e.playerId, party[e.playerId]); connectPlayers(); }
         if (events.some((e) => e.type === 'duel-ask')) screens.announce(`${match.hub.ask.name}이(가) 대결을 신청했습니다. Y 수락, U 거절.`);
         continue;
       }

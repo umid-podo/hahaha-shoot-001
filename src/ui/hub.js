@@ -1,6 +1,6 @@
 import { WEAPONS, MAPS, PRIMARY_IDS, SECONDARY_IDS, CHARACTERS } from '../game/config.js';
 import { modStore, SLOT, GRADE, MOD_WEAPONS, canMount } from '../game/mods.js';
-import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS } from '../game/lobby.js';
+import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS, RANGE_GUNS } from '../game/lobby.js';
 import { ENDLESS_MAPS } from '../game/story.js';
 import { ZOMBIE_MAPS } from '../game/zombie.js';
 import { LANDMARK } from '../render/modehud.js';
@@ -117,6 +117,17 @@ export function createHubPanels({ show, slotItem, handlers }) {
     open(ARMORIES[index].name, [picked, el('div', 'field-label', `보관함 (${ARMORY_SLOTS}칸)`), grid, info, el('div', 'field-label', '넣을 물건(해금하지 않은 무기는 전시만 할 수 있어요)'), showAll, tabs, tray, gear], [], { wide: true });
   }
 
+  /** 사격장: 게임의 모든 총을 빌려 쏴 본다(나가면 돌려준다) */
+  function range(current, onTry) {
+    const store = modStore(), grid = el('div', 'armory-tray range-tray');
+    for (const id of RANGE_GUNS) {
+      const b = button('', () => { onTry(id); handlers.onResume(); }, 'choice'), src = weaponIcon(id), own = store.ownsPrimary(id) || store.ownsSecondary(id);
+      if (src) { const img = el('img'); img.src = src; img.alt = ''; b.append(img); } else b.append(el('b', 'armory-icon', '🔫'));
+      b.append(el('span', '', WEAPONS[id].name), el('small', '', id === current ? '지금 든 총' : own ? '내 총' : '빌려 쓰기')); b.setAttribute('aria-pressed', String(id === current)); grid.append(b);
+    }
+    open('사격장 총 고르기', [el('p', 'hint', '아직 사지 않은 총도 사격장 안에서는 쏴 볼 수 있어요. 나가면 원래 총으로 돌아가요.'), grid], [], { wide: true });
+  }
+
   /** AI 플레이어와 대화 */
   function talk(npc, weapon) {
     open(npc.name, [el('p', 'hub-say', `“${['무슨 일이야?', '오, 반가워!', '한판 할래?'][npc.design % 3]}”`), el('p', 'hint', `들고 다니는 총: ${WEAPONS[weapon].name}`)],
@@ -148,7 +159,7 @@ export function createHubPanels({ show, slotItem, handlers }) {
       : 'Q(LB) 상호작용 · Y 대결 수락 · U 대결 거절 · T 대결 신청 켜기/끄기');
     open(kind === 'city' ? '도시' : '로비', [list, ...(kind === 'city' ? [el('div', 'field-label', '길 안내(고르면 약도 아래 화살표가 알려 줘요)'), guide] : []), el('div', 'field-label', '함께 돌아다닐 사람(화면을 나눠요. 세 번째부터는 컨트롤러)'), people, keys], [], { closeText: '계속' });
   }
-  return { statue, armory, talk, ask, pause };
+  return { statue, armory, range, talk, ask, pause };
 }
 
 /** 화면 위에 뜨는 대결 신청 카드와 대결 신청 켜기/끄기 버튼 */

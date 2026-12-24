@@ -11,7 +11,7 @@ import { makeHeldGun } from './guns.js';
 import { makePartPreview } from './parts.js';
 import './cityprops.js';
 import { cityPlan, WALK, BLOCK, ROAD, PITCH, COLS, ROWS, SHORE } from '../game/city.js';
-import { ARMORIES, RACKS, LOBBY, BAGS } from '../game/lobby.js';
+import { ARMORIES, RACKS, LOBBY, BAGS, RANGE, TARGETS } from '../game/lobby.js';
 import { hourOf } from '../game/hub.js';
 import { MALL } from '../game/mall.js';
 import { buildIsland } from './islandrides.js';
@@ -308,6 +308,53 @@ export function buildCity(group, match, tools) {
   } };
 }
 
+// ── 로비 옆 사격장 ──
+function buildRange(room, tools) {
+  const { x0, x1, y0, y1, line, door, doorTop, mid, board } = RANGE, H = LOBBY.height, L = x1 - x0, W = y1 - y0, wall = surface('siding', '#B4C0CC'), foam = mat('#6A7480', { rough: 0.95, metal: 0 }), gold = mat('#D9A93A', { metal: 0.85, rough: 0.25 }), white = mat('#F2F0EA', { rough: 0.8 }), red = mat('#D8342A', { rough: 0.6 }), dark = mat('#23272E', { rough: 0.6 }), glow = mat('#FFF6E0', { emissive: '#FFE2A8' });
+  // 문: 로비 벽을 뚫은 통로
+  const lx = LOBBY.maxX, gap = x0 - lx;
+  room.add(tiledFloor('concrete', L + gap, W, [(lx + x1) / 2, 1, 0], { tint: '#E4E8EC' }), at(box(30, H - doorTop, door, mat('#5A3F86', { rough: 0.9 })), lx + 15, (H + doorTop) / 2, 0), at(box(gap, 12, door, dark), lx + gap / 2, doorTop + 6, 0), at(box(L, 20, W, mat('#8A929C', { rough: 0.95 })), (x0 + x1) / 2, H + 10, 0));
+  for (const s of [-1, 1]) room.add(at(box(gap, doorTop, 10, dark), lx + gap / 2, doorTop / 2, s * (door / 2 + 5)), at(box(20, doorTop + 14, 16, gold), lx - 6, doorTop / 2, s * (door / 2 + 8)), at(new THREE.Mesh(tiledBox('siding', L, H, 30), wall), (x0 + x1) / 2, H / 2, s * (W / 2 + 15)), at(box(L, 130, 14, foam), (x0 + x1) / 2, 65, s * (W / 2 - 6)));
+  room.add(at(box(20, 18, door + 50, gold), lx - 6, doorTop + 8, 0), makeSign({ x: lx - 14, y: 0, z: doorTop + 64, w: 300, h: 76, turn: Math.PI, text: '사격장', back: '#C8342A', glow: true }));
+  for (const s of [-1, 1]) room.add(at(box(20, H, (W - door) / 2, foam), x0 + 10, H / 2, s * (door / 2 + (W - door) / 4)));
+  room.add(at(box(20, H - doorTop, door, foam), x0 + 10, (H + doorTop) / 2, 0));
+  // 탄을 받는 뒷벽: 고무 판을 겹친 모습
+  room.add(at(box(30, H, W, foam), x1 - 15, H / 2, 0)); for (let i = 0; i < 9; i++) room.add(at(box(40, 70, W, mat(i % 2 ? '#4A525E' : '#5A6470', { rough: 1, metal: 0 })), x1 - 60, 40 + i * 82, 0, { rz: 0.35 }));
+  // 쏘는 자리: 긴 탁자와 칸막이, 거리 줄
+  room.add(at(box(70, 66, W, surfaceMat('#6A4A32')), line, 33, 0), at(box(84, 8, W, dark), line, 70, 0), at(box(12, 2, W, red), line - 90, 3, 0));
+  for (let y = y0 + 160; y < y1; y += 230) if (Math.abs(y) > 60) room.add(at(box(110, 130, 8, dark), line + 30, 139, y), at(box(110, 6, 12, gold), line + 30, 206, y));
+  for (const m of [10, 15, 20, 30]) { const x = line + m * 100; room.add(at(box(10, 2, W, m === 15 ? white : red), x, 3, 0)); for (const s of [-1, 1]) room.add(makeSign({ x, y: s * (W / 2 - 16), z: 210, w: 170, h: 84, turn: -s * Math.PI / 2, text: `${m}m`, back: '#1D2A44', glow: true })); }
+  for (let x = line + 100; x < x1; x += 640) for (const s of [-1, 1]) room.add(at(box(360, 12, 40, glow), x, H - 12, s * 430), at(box(376, 16, 56, dark), x, H - 6, s * 430));
+  // 과녁 받침: 서 있는 것은 다리, 움직이는 것은 바닥 레일과 천장 줄
+  for (const t of TARGETS) if (t.move) { const [a, b] = t.move; room.add(at(box(16, 10, b - a + 160, dark), t.x + 14, t.z ? t.z + mid + board + 40 : 5, (a + b) / 2)); if (t.z) for (const e of [a - 70, b + 70]) room.add(at(box(12, H - t.z - mid - board - 40, 12, dark), t.x + 14, (H + t.z + mid + board + 40) / 2, e)); } else room.add(at(box(30, 8, 90, dark), t.x + 14, 4, t.y), at(cyl(6, 6, mid, dark, 8), t.x + 14, mid / 2, t.y));
+  // 과녁판과 맞은 자국
+  const face = tools.canvasTexture(256, 256, (g) => { ['#F6F2E6', '#F6F2E6', '#22262C', '#22262C', '#3E8FD0', '#3E8FD0', '#E0382E', '#E0382E', '#F6D23A', '#F6D23A'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(128, 128, 126 * (1 - i / 10), 0, Math.PI * 2); g.fill(); g.strokeStyle = i === 2 || i === 3 ? '#8A8F96' : '#22262C'; g.lineWidth = 1.5; g.stroke(); }); g.fillStyle = '#22262C'; g.fillRect(122, 127, 12, 2); g.fillRect(127, 122, 2, 12); });
+  const group = new THREE.Group(), faceMat = new THREE.MeshStandardMaterial({ map: face, roughness: 0.8, metalness: 0, emissive: '#FFFFFF', emissiveMap: face, emissiveIntensity: 0.25 });
+  const plates = TARGETS.map((t) => { const g = new THREE.Group(), back = at(cyl(board, board, 8, dark, 36), 5, 0, 0, { rz: Math.PI / 2 }), disc = at(new THREE.Mesh(new THREE.CircleGeometry(board, 40), faceMat), -0.4, 0, 0, { ry: -Math.PI / 2 }); g.add(back, disc); if (t.move) { const up = t.z > 0; g.add(at(cyl(4, 4, up ? 40 : mid - 10, dark, 6), 12, up ? board + 20 : -(mid - 10) / 2 - 5, 0)); } g.position.set(t.x, t.z + mid, t.y); group.add(g); return g; });
+  const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(3.6, 10).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0A0A0C' }), TARGETS.length * 10), o = new THREE.Object3D(); holes.frustumCulled = false; group.add(holes);
+  // 점수판
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 400; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  group.add(at(new THREE.Mesh(new THREE.PlaneGeometry(900, 352), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), line + 760, 560, -430, { ry: -Math.PI / 2 }));
+  let key = null;
+  const paint = (hub) => {
+    const k = hub.targets.map((t) => `${t.score.shots},${t.score.total}`).join('|'); if (k === key) return; key = k;
+    const g = c.getContext('2d'); g.fillStyle = '#0E1420'; g.fillRect(0, 0, 1024, 400); g.strokeStyle = '#D9A93A'; g.lineWidth = 10; g.strokeRect(5, 5, 1014, 390); g.textBaseline = 'middle';
+    const row = (a, y, colors, size) => { g.font = `bold ${size}px sans-serif`; a.forEach((v, i) => { g.fillStyle = colors[i] ?? colors[0]; g.textAlign = i ? 'right' : 'left'; g.fillText(v, [36, 640, 800, 985][i], y); }); };
+    row(['과녁', '마지막', '맞힌 수', '평균'], 40, ['#9FB0CC'], 28);
+    hub.targets.forEach((t, i) => { const s = t.score; row([t.board.name, s.last === null ? '-' : `${s.last}점`, String(s.shots), s.shots ? (s.total / s.shots).toFixed(1) : '-'], 94 + i * 53, ['#FFFFFF', '#FFE24A', '#8FE07A', '#7FD0FF'], 34); });
+    tex.needsUpdate = true;
+  };
+  return { group, update(hub, still) {
+    paint(hub);
+    hub.targets.forEach((t, i) => {
+      const g = plates[i]; g.position.z = t.y; g.rotation.z = still ? 0 : Math.sin((0.5 - (t.swing ?? 0)) * 30) * (t.swing ?? 0) * 0.16;
+      for (let k = 0; k < 10; k++) { const q = t.score.marks[k], on = q && Math.hypot(q[0], q[1] - mid) < board; o.position.set(t.x - 1.4, t.z + (on ? q[1] : 0), t.y + (on ? q[0] : 0)); o.scale.setScalar(on ? 1 : 0); o.updateMatrix(); holes.setMatrixAt(i * 10 + k, o.matrix); }
+    });
+    holes.instanceMatrix.needsUpdate = true;
+  } };
+}
+const surfaceMat = (c) => mat(c, { rough: 0.7, metal: 0.05 });
+
 // ── 로비 ──
 export function buildLobby(group, match, tools) {
   const hub = match.hub, plan = hub.plan, { minX, maxX, minY, maxY, height: H } = LOBBY, W = maxX - minX, D = maxY - minY, room = new THREE.Group();
@@ -316,7 +363,8 @@ export function buildLobby(group, match, tools) {
   // 바닥·천장·벽(아래는 나무 판, 위는 보라 벽지)
   room.add(tiledFloor('marble', W, D, [0, 0, 0], { tint: '#E6DAD8' }), at(new THREE.Mesh(new THREE.CircleGeometry(470, 48), mat('#6A2A3E', { rough: 0.95, metal: 0 })), 0, 1.4, 0, { rx: -Math.PI / 2 }), at(new THREE.Mesh(new THREE.RingGeometry(430, 450, 48), gold), 0, 2.2, 0, { rx: -Math.PI / 2 }));
   room.add(at(box(W, 20, D, mat('#6A5490', { rough: 0.9, emissive: '#2E2246' })), 0, H + 10, 0));
-  for (const [w, d, x, z] of [[W, 30, 0, minY - 15], [W, 30, 0, maxY + 15], [30, D, minX - 15, 0], [30, D, maxX + 15, 0]]) {
+  const side = (D - RANGE.door) / 2;
+  for (const [w, d, x, z] of [[W, 30, 0, minY - 15], [W, 30, 0, maxY + 15], [30, D, minX - 15, 0], [30, side, maxX + 15, minY + side / 2], [30, side, maxX + 15, maxY - side / 2]]) { // 동쪽 벽은 사격장 문만큼 비운다
     room.add(at(new THREE.Mesh(tiledBox('wallpaper', w, H - 150, d), paper), x, 150 + (H - 150) / 2, z), at(new THREE.Mesh(tiledBox('planks', w + 8, 150, d + 8), panel), x, 75, z), at(box(w + 12, 10, d + 12, gold), x, 152, z), at(box(w + 20, 22, d + 20, gold), x, H - 12, z));
   }
   for (let x = minX + 400; x < maxX; x += 800) room.add(at(box(34, 40, D, wood), x, H - 20, 0));
@@ -351,8 +399,9 @@ export function buildLobby(group, match, tools) {
   for (const [r, y, n] of [[240, H - 120, 16], [150, H - 86, 10]]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 7, 8, 40), gold); room.add(at(t, 0, y, 0, { rx: Math.PI / 2 })); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; room.add(at(ball(13, bulb, 10, 8), Math.cos(a) * r, y + 18, Math.sin(a) * r)); } }
   // 샌드백 받침과 점수판
   BAGS.forEach((b) => room.add(at(box(260, 14, 260, dark), b.x, 7, b.y), at(box(18, 640, 18, wood), b.x + 130, 320, b.y), at(box(170, 18, 18, wood), b.x + 60, 640, b.y)));
+  const range = buildRange(room, tools);
   fuse(room, { cast: true });
-  const lights = [[0, 520, 0, '#FFD9A0', 1.5], [-1500, 460, 0, '#FF9AC0', 1], [1450, 460, 0, '#FFE6C0', 1.1]].map(([x, y, z, c, k]) => { const l = new THREE.PointLight(c, k * 420000, 2600, 2); l.position.set(x, y, z); return l; });
+  const lights = [[0, 520, 0, '#FFD9A0', 1.5], [-1500, 460, 0, '#FF9AC0', 1], [1450, 460, 0, '#FFE6C0', 1.1], [3700, 560, 0, '#FFF2DC', 3.4]].map(([x, y, z, c, k]) => { const l = new THREE.PointLight(c, k * 420000, 2600, 2); l.position.set(x, y, z); return l; });
   // 벽에 걸린 총: 네 무기고를 합치면 게임의 모든 무기가 있다
   const guns = new THREE.Group();
   const hung = new Map();
@@ -394,9 +443,10 @@ export function buildLobby(group, match, tools) {
     line('초당 피해(DPS)', m.dps ? m.dps.toFixed(m.dps < 100 ? 1 : 0) : '0', 86, '#FFE24A', 70); line('마지막 한 방', String(m.last), 156, m.head ? '#FF6A5A' : '#FFFFFF', 52); line('연속 피해 합계', String(m.total), 222, '#8FE07A', 46); line('최고 초당 피해', m.best.toFixed(0), 284, '#7FD0FF', 40);
     q.tex.needsUpdate = true;
   };
-  group.add(room, guns, store, ...cases, ...lights);
+  group.add(room, guns, store, range.group, ...cases, ...lights);
   return { moving: [...group.children], update(m, time, still) {
     if (m.hub.stores !== shown) { shown = m.hub.stores; refill(shown); }
+    range.update(m.hub, still);
     bags.forEach((q) => { const t = m.hub.bags[q.i].meter, a = t.swing > 0 && !still ? Math.sin((1 - t.swing) * 11) * t.swing * Math.min(0.22, 0.04 + t.last / 900) : 0; q.swing.rotation.z = Math.cos(t.dir) * a; q.swing.rotation.x = -Math.sin(t.dir) * a; paint(q, t); });
   } };
 }

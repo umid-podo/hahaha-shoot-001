@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHub, hubSave, heldItem, hourOf, isNight, answerDuel, refit, DAY, HUB } from '../src/game/hub.js';
-import { lobbyPlan, ARMORIES, ARMORY_SLOTS, RACK_WEAPONS, RACKS, RACK_SIZE, ALL_WEAPONS, POSTERS } from '../src/game/lobby.js';
+import { createHub, hubSave, heldItem, hourOf, isNight, answerDuel, refit, tryGun, DAY, HUB } from '../src/game/hub.js';
+import { lobbyPlan, ARMORIES, ARMORY_SLOTS, RACK_WEAPONS, RACKS, RACK_SIZE, ALL_WEAPONS, POSTERS, RANGE, TARGETS, RANGE_GUNS } from '../src/game/lobby.js';
 import { cityPlan, onRoad, SHORE, COLS, ROWS } from '../src/game/city.js';
 import { createInputs } from '../src/game/state.js';
 import { step } from '../src/game/update.js';
@@ -146,4 +146,36 @@ test('떠났다 돌아오면 자리·시각·가방이 이어진다', () => {
   const g = start('city'); g.me.bag = ['apple']; put(g, 9300, 9300, 1); g.m.hub.clock = 222;
   const back = start('city', { saved: hubSave(g.m) });
   assert.deepEqual([back.me.x, back.me.y, back.me.bag[0], back.m.hub.clock], [9300, 9300, 'apple', 222]);
+});
+
+test('로비 사격장: 과녁 여섯 개, 가운데를 맞히면 10점, 움직이는 과녁은 빠르기가 셋이다', () => {
+  const g = start('lobby'), { targets } = g.m.hub;
+  assert.deepEqual(TARGETS.filter((t) => !t.move).map((t) => t.far), [10, 20, 30]);
+  const speeds = TARGETS.filter((t) => t.move).map((t) => t.move[2]);
+  assert.ok(speeds.length === 3 && speeds[0] < speeds[1] && speeds[1] < speeds[2]);
+  g.m.players = [g.me, ...targets];
+  // 문으로 걸어 들어가 쏘는 자리에 선다. 그 앞으로는 나가지 못한다
+  put(g, 1850, 0, 0); run(g, 8, () => { g.inputs.P1.moveAxis = 1; }); g.inputs.P1.moveAxis = 0;
+  assert.ok(g.me.x > RANGE.line - 120 && g.me.x < RANGE.line, `${g.me.x}`);
+  tryGun(g.m, 'P1', {}, 'dmr'); g.me = g.m.players.find((p) => p.id === 'P1');
+  assert.equal(g.me.weapon, 'dmr');
+  for (const t of targets.slice(0, 3)) {
+    put(g, g.me.x, t.y, 0); g.inputs.P1.pitch = Math.atan2(RANGE.mid - 128, t.x - g.me.x);
+    run(g, 0.3); g.inputs.P1.ads = true; run(g, 0.5); g.inputs.P1.firePress = true; run(g, 0.4); g.inputs.P1.ads = false;
+    assert.ok(t.score.shots >= 1 && t.score.last >= 8, `${t.board.name} ${JSON.stringify(t.score)}`);
+  }
+  const y0 = targets[5].y; run(g, TICK); assert.ok(Math.abs(targets[5].y - y0) > 5);
+  // 나가면 원래 총으로 돌아가라고 알린다
+  put(g, 1900, 0, Math.PI); assert.ok(run(g, 0.1).some((e) => e.type === 'range-exit'));
+});
+
+test('사격장에서 고를 수 있는 총은 모두 쏠 수 있다', () => {
+  const g = start('lobby');
+  for (const id of RANGE_GUNS) {
+    tryGun(g.m, 'P1', {}, id); g.me = g.m.players.find((p) => p.id === 'P1'); assert.equal(g.me.weapon, id);
+    put(g, RANGE.line - 90, -640, 0); g.m.players = [g.me, ...g.m.hub.targets]; g.inputs.P1.aiming = false; run(g, 0.2);
+    const events = run(g, 2.2, () => { g.inputs.P1.aiming = true; });
+    g.inputs.P1.aiming = false; events.push(...run(g, 0.2)); // 샷건처럼 떼면 쏘는 것
+    assert.ok(events.some((e) => e.playerId === 'P1' || e.ownerId === 'P1'), id);
+  }
 });
