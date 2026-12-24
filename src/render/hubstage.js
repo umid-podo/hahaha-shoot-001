@@ -334,7 +334,7 @@ function buildRange(room, tools) {
   const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(3.6, 10).rotateY(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0A0A0C' }), TARGETS.length * 10), o = new THREE.Object3D(); holes.frustumCulled = false; group.add(holes);
   // 점수판
   const c = document.createElement('canvas'); c.width = 1024; c.height = 400; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  group.add(at(new THREE.Mesh(new THREE.PlaneGeometry(900, 352), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), line + 760, 560, -430, { ry: -Math.PI / 2 }));
+  group.add(at(new THREE.Mesh(new THREE.PlaneGeometry(900, 352), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), line + 760, 560, -370, { ry: -Math.PI / 2 }));
   let key = null;
   const paint = (hub) => {
     const k = hub.targets.map((t) => `${t.score.shots},${t.score.total}`).join('|'); if (k === key) return; key = k;
