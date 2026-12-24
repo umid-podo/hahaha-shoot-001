@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createZombieMatch, zombieCount, zombieOver, zombiesLeft, ZOMBIE } from '../src/game/zombie.js';
+import { createZombieMatch, zombieCount, zombieOver, zombiesLeft, ZOMBIE, ZOMBIE_MAPS } from '../src/game/zombie.js';
 import { createInputs } from '../src/game/state.js';
 import { step } from '../src/game/update.js';
-import { TICK } from '../src/game/config.js';
+import { TICK, MAPS } from '../src/game/config.js';
 
 const run = (match, seconds, each = () => {}) => {
   const inputs = createInputs(match.players), out = [];
@@ -54,4 +54,13 @@ test('웨이브를 막으면 총알·체력이 차고 쓰러진 동료가 일어
   step(m, createInputs(m.players), TICK);
   assert.equal(m.phase, 'result');
   assert.ok(zombiesLeft(m) >= 0 && ZOMBIE.perWave === 3);
+});
+
+test('좀비 모드는 고속도로와 2인 대결의 모든 맵에서 할 수 있고, 어디서나 좀비가 사람을 찾아온다', () => {
+  assert.deepEqual(ZOMBIE_MAPS.map((m) => m.id).sort(), ['highway', ...Object.keys(MAPS)].sort());
+  for (const { id } of ZOMBIE_MAPS) {
+    const m = createZombieMatch([{}], { seed: 3, map: id }), inputs = createInputs(m.players); let hurt = false;
+    for (let i = 0; i < 40 / TICK && !hurt; i++) hurt = step(m, inputs, TICK).some((e) => e.type === 'hit' && e.weapon === 'zombie');
+    assert.ok(hurt, id);
+  }
 });
