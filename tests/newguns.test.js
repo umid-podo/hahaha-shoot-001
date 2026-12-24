@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createMatch, createInputs } from '../src/game/state.js';
 import { step, spawnProjectile } from '../src/game/update.js';
 import { ENDLESS } from '../src/game/story.js';
-import { TICK, WEAPONS, PRIMARY_IDS } from '../src/game/config.js';
+import { TICK, WEAPONS, PRIMARY_IDS, SECONDARY_IDS } from '../src/game/config.js';
 
 function playing(weapon) {
   const match = createMatch({ P1: { weapon }, P2: { weapon: 'pistol' } }, 1);
@@ -62,26 +62,24 @@ test('3점사 소총: 한 번 당기면 3발이 빠르게, 개틀링은 아주 �
   assert.ok(WEAPONS.ak47.damage > WEAPONS.rifle.damage && WEAPONS.ak47.interval > WEAPONS.rifle.interval * 0.5);
 });
 
-test('투척용 쌍수단검: 단검 2개를 빠르게 연달아 던지고(빠른 탄속), 2개 다 던지면 돌리며 다시 채운다', () => {
+test('투척용 쌍단검: 단검 2개를 빠르게 연달아 던지고(빠른 탄속), 2개 다 던지면 돌리며 다시 채운다', () => {
   const w = WEAPONS.throwknives;
   assert.equal(w.burst, 2);
   assert.equal(w.mag, 2);
-  assert.ok(w.speed >= WEAPONS.rifle.speed * 1.5, '탄속이 빠르다');
+  assert.equal(w.travelSpeed ?? w.speed, 1300 * 5 * 3, '탄속 5배');
+  assert.ok(SECONDARY_IDS.includes('throwknives') && PRIMARY_IDS.includes('throwknives'), '보조무기로도');
   const { match, inputs, P1 } = playing('throwknives');
   inputs.P1.aiming = true;
   const ev = run(match, inputs, w.burstGap + 2 * TICK);
   inputs.P1.aiming = false;
   assert.equal(fires(ev, 'throwknives'), 2, '2연속');
-  const knives = match.projectiles.filter((b) => b.weapon === 'throwknives');
-  assert.equal(knives.length, 2);
-  assert.notEqual(knives[0].x, knives[1].x, '양손에서 번갈아');
+  const hands = ev.filter((e) => e.type === 'fire').map((e) => e.hand);
+  assert.notEqual(hands[0], hands[1], '양손에서 번갈아');
   // 2개 다 던졌으면 장전(돌리기)
   const rl = run(match, inputs, TICK);
   assert.ok(P1.reload && P1.reload.weapon === 'throwknives' || rl.some((e) => e.type === 'reload'), '다시 채우는 중');
   run(match, inputs, w.reload + 0.1);
   assert.equal(P1.ammo.throwknives, 2, '다시 2개');
-  // 단검은 멀리까지는 날아가지 않는다(life)
-  assert.ok(w.speed * w.life < 4000, `사거리 ${w.speed * w.life}`);
 });
 
 test('쌍 카타나(전설): 투척용 쌍수단검보다 세고 넓은 초승달 검기 2개를 번갈아 날리고, 상점에서 사야 한다', () => {

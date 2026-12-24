@@ -1,10 +1,12 @@
+import { VEHICLES } from './vehicles.js';
+
 /**
  * 로비와 도시의 설계도. 벽·바닥·가구를 한 번만 적으면 부딪히는 벽(highs)과 3D 모습(boxes·props)이 함께 나온다.
  * 좌표는 경기장과 같고(x, y가 바닥, 높이는 base~top), boxes의 paint는 무늬 이름(render/paint.js), color는 단색이다.
  * detail이면 가까이 갔을 때만 그린다(건물 안의 가구).
  */
 export class Plan {
-  constructor() { this.boxes = []; this.highs = []; this.props = []; this.spots = []; this.signs = []; this.homes = []; this.n = 0; }
+  constructor() { this.boxes = []; this.highs = []; this.props = []; this.spots = []; this.signs = []; this.pools = []; this.homes = []; this.n = 0; }
 
   /** 막는 벽 하나(모습 없음) */
   solid(x, y, w, h, base, top, extra = {}) {
@@ -81,6 +83,11 @@ export class Plan {
     }
     void inner;
   }
+}
+
+/** 세워 둔 차는 부딪히는 벽이다 */
+export function parkedWalls(p) {
+  for (const c of p.parked) { const v = VEHICLES[c.kind], side = Math.abs(Math.sin(c.turn)) > 0.7; p.solid(c.x, c.y, side ? v.h : v.w, side ? v.w : v.h, 0, v.height); }
 }
 
 /** 집거나 먹고 마실 수 있는 물건. food: 배고픔, drink: 목마름이 차는 만큼 */

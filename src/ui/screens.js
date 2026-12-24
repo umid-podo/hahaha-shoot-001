@@ -95,7 +95,6 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
     row.className = 'choices weapons';
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', `${s.id} ${label}`);
-    // 숨겨진 무기(아킴보 석궁)는 쌍권총 버튼을 빠르게 2번 눌러 부른다
     row.append(...weaponButtons(WEAPONS, ids, current, (id) => onPick(s.id, key, id)));
     const heading = document.createElement('div');
     heading.className = 'field-label';
@@ -114,13 +113,13 @@ function slotItem(s, loadout, onPick, heading = `${s.id} · ${TEAM_NAME[s.team]}
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', `${s.id} 보조무기(최대 ${MAX_SECONDARIES}개)`);
     // 전설 보조무기(구급상자·워프스톤)는 상점에서 산 뒤에만 고를 수 있다(안 샀으면 자물쇠, 고른 목록에서도 뺀다)
-    const owned = (id) => !WEAPONS[id].legendary || modStore().ownsWeapon(id);
+    const owned = (id) => modStore().ownsSecondary(id);
     if (picked.some((id) => !owned(id))) {
       picked = normalizeSecondaries(picked.filter(owned));
       onPick(s.id, 'secondaries', picked);
       onPick(s.id, 'secondary', picked[0]);
     }
-    const items = SECONDARY_IDS.filter((id) => !WEAPONS[id].hidden).map((id) => {
+    const items = SECONDARY_IDS.map((id) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = WEAPONS[id].legendary ? 'choice legendary' : 'choice';

@@ -4,7 +4,7 @@ import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from '
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
 import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
-import { createHub, hubSave, answerDuel, greet, npcGun, refit, HUB } from './game/hub.js';
+import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, HUB } from './game/hub.js';
 import { createDuelCard } from './ui/hub.js';
 import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
@@ -53,7 +53,7 @@ let mode = 'versus';
 // 랭크전 설정(경기 종류·AI 난이도·모함 점령전 제한시간): 브라우저에 저장
 settings.ranked = { mode: 'tank', difficulty: 'normal', captureTime: RANKED.capture.time, ...settings.ranked };
 if (!RANKED_MODES[settings.ranked.mode]) settings.ranked.mode = 'tank';
-settings.zombie = { people: 1, level: 'normal', ai: [false, false, false], ...settings.zombie };
+settings.zombie = { people: 1, level: 'normal', map: 'highway', ai: [false, false, false], ...settings.zombie };
 if (!(settings.zombie.people >= 1 && settings.zombie.people <= MAX_PARTY)) settings.zombie.people = 1;
 settings.duels ??= true; // AI 플레이어의 대결 신청 받기
 settings.hubParty ??= 1; // 로비·도시를 함께 다니는 사람 수
@@ -101,7 +101,7 @@ let humans = [];
  */
 function musicSong() {
   const story = match?.story;
-  if (match && !story && !match.ranked) return MAP_SONG[match.map] ?? 'battle'; // 맵마다 어울리는 곡
+  if (match && !story && !match.ranked) return match.zombie ? 'zombie' : MAP_SONG[match.map] ?? 'battle'; // 맵마다 어울리는 곡
   if (!story || match.cutscene || match.phase === 'result') return 'battle';
   // 연속 플레이는 고른 경기장의 곡
   if (story.endless && MAP_SONG[match.map]) return MAP_SONG[match.map];
@@ -162,8 +162,8 @@ function ownedPicks() {
   for (const pick of [loadout.P1, loadout.P2, coopLoadout.P2, party.P2, party.P3, party.P4]) {
     if (pick && !modStore().ownsWeapon(pick.weapon)) pick.weapon = FALLBACK_WEAPON;
     // 사지 않은 전설 보조무기(구급상자·워프스톤)는 고른 목록에서 뺀다
-    if (pick?.secondaries?.some((id) => !modStore().ownsWeapon(id))) {
-      pick.secondaries = pick.secondaries.filter((id) => modStore().ownsWeapon(id));
+    if (pick?.secondaries?.some((id) => !modStore().ownsSecondary(id))) {
+      pick.secondaries = pick.secondaries.filter((id) => modStore().ownsSecondary(id));
       if (!pick.secondaries.length) pick.secondaries = ['smg'];
       pick.secondary = pick.secondaries[0];
     }
@@ -195,7 +195,7 @@ function startMatch() {
   const endless = storyMode() && !resumeFrom && single.storyStart === 'endless';
   storyClean = storyMode() && !startAt && !endless && (resumeFrom ? resumeFrom.clean === true : true);
   match = mode === 'ranked' ? createRankedMatch(settings.ranked.mode, loadout.P1, { difficulty: settings.ranked.difficulty, captureTime: settings.ranked.captureTime })
-    : mode === 'zombie' ? createZombieMatch(zombiePicks(), { difficulty: settings.zombie.level })
+    : mode === 'zombie' ? createZombieMatch(zombiePicks(), { difficulty: settings.zombie.level, map: settings.zombie.map })
     : mode === 'duel' ? createDuel()
     : mode === 'training' ? createTrainingMatch(loadout.P1)
     : storyMode() ? createStoryMatch(resumeFrom?.pick ?? loadout.P1, story, Date.now(), resumeFrom ?? startAt, storyPartner(), storyAllies(), { endless, endlessMap: single.endlessMap, endlessDifficulty: single.endlessDifficulty, endlessCount: single.endlessCount })
@@ -307,7 +307,7 @@ function toggleDuels() {
   return settings.duels;
 }
 /** 로비·도시에서 상호작용한 것에 맞는 창을 연다 */
-function useSpot(spot) {
+function useSpot(spot, who = 'P1') {
   if (spot.kind === 'door') { if (spot.to === 'city') enterHub('city', 'lobby'); else enterHub('lobby'); return; }
   if (spot.kind === 'menu') { openMenu(); return; }
   if (spot.kind === 'workshop') { leaveHub(); screens.openWorkshop(); return; }
@@ -317,10 +317,12 @@ function useSpot(spot) {
   if (spot.kind === 'armory') {
     screens.hub.armory(spot.armory, loadout, stores, (key, value) => {
       loadout.P1 = { ...loadout.P1, [key]: value };
+      ownedPicks(); // 해금하지 않은 무기는 어떤 길로도 들 수 없다
       refit(match, 'P1', loadout.P1);
       connectPlayers();
     });
   }
+  if (spot.kind === 'range') screens.hub.range(match.players.find((p) => p.id === who)?.weapon, (weapon) => { tryGun(match, who, party[who], weapon); connectPlayers(); });
   if (spot.kind === 'npc') { const q = match.players.find((p) => p.id === spot.npc); if (q) screens.hub.talk(q, npcGun(q)); else resume(); }
 }
 
@@ -604,7 +606,8 @@ function frame(now) {
       playEvents(events);
       if (match.hub) {
         const used = events.find((e) => e.type === 'use');
-        if (used) { useSpot(used.spot); break; }
+        if (used) { useSpot(used.spot, used.playerId); break; }
+        for (const e of events) if (e.type === 'range-exit') { refit(match, e.playerId, party[e.playerId]); connectPlayers(); }
         if (events.some((e) => e.type === 'duel-ask')) screens.announce(`${match.hub.ask.name}이(가) 대결을 신청했습니다. Y 수락, U 거절.`);
         continue;
       }

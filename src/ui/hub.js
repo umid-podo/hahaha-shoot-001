@@ -1,7 +1,8 @@
 import { WEAPONS, MAPS, PRIMARY_IDS, SECONDARY_IDS, CHARACTERS } from '../game/config.js';
 import { modStore, SLOT, GRADE, MOD_WEAPONS, canMount } from '../game/mods.js';
-import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS } from '../game/lobby.js';
+import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS, RANGE_GUNS } from '../game/lobby.js';
 import { ENDLESS_MAPS } from '../game/story.js';
+import { ZOMBIE_MAPS } from '../game/zombie.js';
 import { LANDMARK } from '../render/modehud.js';
 import { choiceButton, weaponIcon } from './widgets.js';
 
@@ -29,9 +30,7 @@ const MODE_INFO = {
   ranked: '탱크 쟁탈전·모함 점령전·단검 배틀', training: '1·2·3·4로 맞받아치기 연습', city: '집·쇼핑몰·자동차가 있는 도시로',
 };
 /** 길 안내로 고를 수 있는 명소 */
-const GUIDES = { home: '우리 집', lobby: '로비', mall: '쇼핑몰', harbor: '항구', arboretum: '수목원', grandcafe: '대형 카페', school: '학교', skytower: '대형 빌딩', airport: '공항', hotel: '호텔', police: '경찰서', fire: '소방서', hospital: '병원', park: '공원' };
-/** 산(또는 공짜) 무기인지 */
-const owned = (id) => modStore().ownsWeapon(id);
+const GUIDES = { home: '우리 집', lobby: '로비', mall: '쇼핑몰', harbor: '항구', island: '화산 섬 놀이공원', arboretum: '수목원', grandcafe: '대형 카페', school: '학교', skytower: '대형 빌딩', airport: '공항', hotel: '호텔', police: '경찰서', fire: '소방서', hospital: '병원', park: '공원' };
 
 export function createHubPanels({ show, slotItem, handlers }) {
   const title = $('#hub-title'), body = $('#hub-body'), row = $('#hub-row'), card = $('#screen-hub .card');
@@ -70,11 +69,14 @@ export function createHubPanels({ show, slotItem, handlers }) {
     const same = (a, b) => (a.weapon ? a.weapon === b.weapon : a.part?.id === b.part?.id);
     let tab = 'weapon';
     const say = (text) => { info.textContent = text; };
-    function use(it) {
+    /** 그 무기를 들 수 있는 칸: 해금한 주무기, 쓸 수 있는 보조무기(권총·리볼버는 둘 다 될 수 있다) */
+    const roles = (id) => [...(store.ownsPrimary(id) ? ['weapon'] : []), ...(store.ownsSecondary(id) ? ['secondary'] : [])];
+    function use(it, role) {
       if (it.weapon) {
-        if (PRIMARY_IDS.includes(it.weapon) && !(SECONDARY_IDS.includes(it.weapon))) onPick('weapon', it.weapon);
+        if (!roles(it.weapon).includes(role)) return;
+        if (role === 'weapon') onPick('weapon', it.weapon);
         else { const list = [it.weapon, ...(loadout.P1.secondaries ?? [loadout.P1.secondary]).filter((id) => id !== it.weapon)].slice(0, 3); onPick('secondaries', list); onPick('secondary', list[0]); }
-        say(`${nameOf(it)}을(를) 들었어요.`);
+        say(`${nameOf(it)}을(를) ${role === 'weapon' ? '주무기' : '보조무기'}로 들었어요.`);
       } else {
         const list = Object.keys(MOD_WEAPONS).filter((w) => canMount(w, it.part.slot)), w = list.includes(loadout.P1.weapon) ? loadout.P1.weapon : null;
         if (w) { store.equip(w, it.part.id); say(`${WEAPONS[w].name}에 ${nameOf(it)}을(를) 달았어요.`); } else say(`지금 든 ${WEAPONS[loadout.P1.weapon].name}에는 달 수 없는 파츠예요.`);
@@ -85,15 +87,17 @@ export function createHubPanels({ show, slotItem, handlers }) {
       grid.replaceChildren(...Array.from({ length: ARMORY_SLOTS }, (_, i) => {
         const it = shelf[i], cell = el('div', `armory-cell${it ? ' full' : ''}`);
         if (!it) { cell.append(el('small', '', '빈 칸')); return cell; }
+        const can = it.weapon ? roles(it.weapon) : [];
+        cell.classList.toggle('locked', !!it.weapon && !can.length);
         if (it.part) cell.style.setProperty('--grade', GRADE[it.part.grade].color);
-        cell.append(iconOf(it), el('span', '', nameOf(it)), it.weapon && !owned(it.weapon) ? el('small', '', '전시용 · 사면 들 수 있어요') : button(it.weapon ? '들기' : '달기', () => use(it), 'small'), button('빼기', () => { shelf.splice(i, 1); handlers.onStores(stores); render(); }, 'small'));
+        cell.append(iconOf(it), el('span', '', nameOf(it)), ...(it.part ? [button('달기', () => use(it), 'small')] : can.length ? can.map((r) => button(r === 'weapon' ? '주무기로 들기' : '보조무기로 들기', () => use(it, r), 'small')) : [el('small', '', '🔒 전시용 · 해금하면 쓸 수 있어요')]), button('빼기', () => { shelf.splice(i, 1); handlers.onStores(stores); render(); }, 'small'));
         return cell;
       }));
       const all = tab === 'weapon' ? ALL_WEAPONS.map((weapon) => ({ weapon })) : store.items.map((part) => ({ part }));
       const free = all.filter((it) => !stores.some((s) => s.some((o) => same(o, it))));
       tray.replaceChildren(...(free.length ? free.slice(0, 80).map((it) => {
         const b = button('', () => { if (shelf.length >= ARMORY_SLOTS) { say('이 무기고는 가득 찼어요. 다른 무기고를 쓰거나 하나를 빼세요.'); return; } shelf.push(it); handlers.onStores(stores); say(`${nameOf(it)}을(를) 넣었어요.`); render(); }, 'choice');
-        b.append(iconOf(it), el('span', '', nameOf(it)), el('small', '', it.part ? `${SLOT[it.part.slot].name} · ${GRADE[it.part.grade].name}` : `${PRIMARY_IDS.includes(it.weapon) ? '주무기' : '보조무기'}${owned(it.weapon) ? '' : ' · 전시용'}`));
+        b.append(iconOf(it), el('span', '', nameOf(it)), el('small', '', it.part ? `${SLOT[it.part.slot].name} · ${GRADE[it.part.grade].name}` : `${PRIMARY_IDS.includes(it.weapon) ? '주무기' : '보조무기'}${roles(it.weapon).length ? '' : ' · 🔒 전시용'}`));
         return b;
       }) : [el('p', 'hint', tab === 'weapon' ? '모든 무기를 무기고에 전시했어요!' : '아직 파츠가 없어요. 총기 개조 작업실에서 뽑을 수 있어요.')]));
       const p = loadout.P1;
@@ -110,7 +114,18 @@ export function createHubPanels({ show, slotItem, handlers }) {
     render();
     const gear = el('details', 'hub-gear'), ul = el('ul', 'slot-list'); gear.append(el('summary', '', '캐릭터·주무기·보조무기 모두 보기(주무기 사기)'), ul);
     ul.append(slotItem({ id: 'P1', team: 'earth' }, loadout, (id, key, value) => { onPick(key, value); render(); }, '내 장비'));
-    open(ARMORIES[index].name, [picked, el('div', 'field-label', `보관함 (${ARMORY_SLOTS}칸)`), grid, info, el('div', 'field-label', '넣을 물건(아직 사지 않은 무기도 전시할 수 있어요)'), showAll, tabs, tray, gear], [], { wide: true });
+    open(ARMORIES[index].name, [picked, el('div', 'field-label', `보관함 (${ARMORY_SLOTS}칸)`), grid, info, el('div', 'field-label', '넣을 물건(해금하지 않은 무기는 전시만 할 수 있어요)'), showAll, tabs, tray, gear], [], { wide: true });
+  }
+
+  /** 사격장: 게임의 모든 총을 빌려 쏴 본다(나가면 돌려준다) */
+  function range(current, onTry) {
+    const store = modStore(), grid = el('div', 'armory-tray range-tray');
+    for (const id of RANGE_GUNS) {
+      const b = button('', () => { onTry(id); handlers.onResume(); }, 'choice'), src = weaponIcon(id), own = store.ownsPrimary(id) || store.ownsSecondary(id);
+      if (src) { const img = el('img'); img.src = src; img.alt = ''; b.append(img); } else b.append(el('b', 'armory-icon', '🔫'));
+      b.append(el('span', '', WEAPONS[id].name), el('small', '', id === current ? '지금 든 총' : own ? '내 총' : '빌려 쓰기')); b.setAttribute('aria-pressed', String(id === current)); grid.append(b);
+    }
+    open('사격장 총 고르기', [el('p', 'hint', '아직 사지 않은 총도 사격장 안에서는 쏴 볼 수 있어요. 나가면 원래 총으로 돌아가요.'), grid], [], { wide: true });
   }
 
   /** AI 플레이어와 대화 */
@@ -144,7 +159,7 @@ export function createHubPanels({ show, slotItem, handlers }) {
       : 'Q(LB) 상호작용 · Y 대결 수락 · U 대결 거절 · T 대결 신청 켜기/끄기');
     open(kind === 'city' ? '도시' : '로비', [list, ...(kind === 'city' ? [el('div', 'field-label', '길 안내(고르면 약도 아래 화살표가 알려 줘요)'), guide] : []), el('div', 'field-label', '함께 돌아다닐 사람(화면을 나눠요. 세 번째부터는 컨트롤러)'), people, keys], [], { closeText: '계속' });
   }
-  return { statue, armory, talk, ask, pause };
+  return { statue, armory, range, talk, ask, pause };
 }
 
 /** 화면 위에 뜨는 대결 신청 카드와 대결 신청 켜기/끄기 버튼 */
@@ -165,11 +180,12 @@ export function createDuelCard({ onAnswer, onToggle }) {
 
 /** 좀비 모드 준비: 인원 1~4명, 자리마다 사람 또는 AI 동료 */
 export function createZombieSetup({ show, slotItem, onStart }) {
-  const party = $('#zombie-party'), list = $('#zombie-slots'), level = $('#zombie-level');
+  const party = $('#zombie-party'), maps = $('#zombie-maps'), list = $('#zombie-slots'), level = $('#zombie-level');
   $('#zombie-start-btn').addEventListener('click', onStart);
   return function openZombie(setup, loadout, onPick, onChange) {
     const render = () => {
       party.replaceChildren(...[1, 2, 3, 4].map((n) => choiceButton(labelled(n === 1 ? '혼자' : `${n}인`, `1웨이브 좀비 ${3 * n}마리`), setup.people === n, () => { setup.people = n; onChange(setup); render(); })));
+      maps.replaceChildren(...ZOMBIE_MAPS.map((m) => choiceButton(labelled(m.name, m.info), setup.map === m.id, () => { setup.map = m.id; onChange(setup); render(); })));
       level.replaceChildren(...[['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움']].map(([id, n]) => choiceButton(n, setup.level === id, () => { setup.level = id; onChange(setup); })));
       const bots = setup.ai.slice(0, setup.people - 1).some(Boolean);
       level.hidden = $('#zombie-level-title').hidden = !bots;

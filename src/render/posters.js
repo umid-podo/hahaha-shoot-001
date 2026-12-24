@@ -54,10 +54,13 @@ export function makePoster(s) {
   return plate(s, lit(`${s.glow ? 'g' : 'l'}:${key}`, map, s.glow ? 0.35 : 0.45));
 }
 export function makeSign(s) {
-  const H = 128, W = Math.min(1536, Math.max(128, Math.round((H * s.w) / s.h))), key = `t:${s.text}:${s.back}:${W}`;
+  const H = 128, W = Math.min(1536, Math.max(128, Math.round((H * s.w) / s.h))), key = `t:${s.text}:${s.back}:${s.ink ?? ''}${s.flat ? 'f' : ''}:${W}`;
   const map = texture(key, W, H, (g) => {
-    g.fillStyle = s.back; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, W, H * 0.42); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.strokeRect(6, 6, W - 12, H - 12);
-    g.fillStyle = '#FFF'; g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, s.text, W * 0.9, 84); g.fillText(s.text, W / 2, H / 2 + 4);
+    g.fillStyle = s.back; g.fillRect(0, 0, W, H);
+    if (!s.flat) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(0, 0, W, H * 0.42); g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.strokeRect(6, 6, W - 12, H - 12); }
+    g.textAlign = 'center'; g.textBaseline = 'middle'; fit(g, s.text, W * 0.9, s.flat ? 104 : 84);
+    if (s.edge) { g.fillStyle = s.edge; for (let i = 7; i > 0; i--) g.fillText(s.text, W / 2 + i, H / 2 + 4 + i); } // 벽에서 도드라진 글자
+    g.fillStyle = s.ink ?? '#FFF'; g.fillText(s.text, W / 2, H / 2 + 4);
   });
   return plate(s, lit(`${s.glow ? 'g' : 'l'}:${key}`, map, s.glow ? 0.35 : 0.3));
 }

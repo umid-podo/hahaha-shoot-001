@@ -4,6 +4,7 @@ import { ARENAS, ARENA_IDS } from '../src/game/arenas.js';
 import { MAPS, RAIL_Y } from '../src/game/config.js';
 import { createMatch, createInputs } from '../src/game/state.js';
 import { step } from '../src/game/update.js';
+import { cityPlan } from '../src/game/city.js';
 import { navDir } from '../src/game/nav.js';
 import { groundAt } from '../src/game/terrain.js';
 import { createAI, updateAI } from '../src/game/ai.js';
@@ -12,13 +13,13 @@ const load = (map) => { const m = createMatch(undefined, 7, { wide: true, map })
 const box = (o) => [o.x - o.w / 2, o.x + o.w / 2, o.y - o.h / 2, o.y + o.h / 2];
 const cross = (a, b, m = 0) => a[0] - m < b[1] && a[1] + m > b[0] && a[2] - m < b[3] && a[3] + m > b[2];
 
-test('새 맵 7곳: 고르는 목록에 있고, 구조물이 시작 자리·점프 패드·엄폐물과 겹치지 않는다', () => {
-  assert.equal(ARENA_IDS.length, 7);
+test('새 맵 9곳: 고르는 목록에 있고, 구조물이 시작 자리·점프 패드·엄폐물과 겹치지 않는다', () => {
+  assert.equal(ARENA_IDS.length, 9);
   for (const id of ARENA_IDS) {
     assert.ok(MAPS[id]?.name && MAPS[id].info, id);
     const m = load(id), B = m.bounds;
     assert.equal(m.map, id);
-    const solid = m.highs.filter((g) => !g.bridge && !g.hill);
+    const solid = m.highs.filter((g) => !g.bridge && !g.hill && !((g.base ?? 0) > 200));
     for (const g of solid) assert.ok(!cross(box(g), [0, 1600, 40, 960]), `${id}: ${g.id}가 시작 자리에`);
     for (const p of m.pads) {
       assert.ok(!solid.some((g) => cross(box(g), [p.x - 70, p.x + 70, p.y - 70, p.y + 70])), `${id}: 패드 ${p.id}`);
@@ -43,7 +44,8 @@ test('맵마다 어울리는 요소: 성문 위 다리·비석·모래주머니�
   assert.ok(br.x - br.w / 2 <= deck.x + deck.w / 2 && br.x + br.w / 2 >= base.x - base.w / 2, '다리가 양쪽에 닿는다');
   const mall = load('mall');
   assert.ok(Number.isFinite(mall.ceiling));
-  assert.equal(new Set(mall.highs.filter((g) => g.skin === 'gallery' && g.bridge).map((g) => g.height)).size, 2);
+  assert.equal(new Set(mall.highs.filter((g) => g.bridge).map((g) => g.height)).size, 3, '2층·3층 바닥과 지붕');
+  assert.equal(mall.highs.filter((g) => g.ramp).length, 8, '에스컬레이터');
   has('sands', (g) => g.skin === 'skypark' && g.w * g.h > 2e6);
   assert.ok(load('maze').highs.filter((g) => g.skin === 'hedge').every((g) => g.height > 450 + 18));
 });
@@ -60,6 +62,21 @@ test('벽을 돌아가는 길: 두 시작 자리와 모든 점프 패드가 이�
       }
       assert.ok(n < 1200, `${id}: ${goal.id ?? '시작 자리'}에 닿지 못함`);
     }
+  }
+});
+
+test('쇼핑몰: 도시와 맵이 같은 건물이고, 에스컬레이터로 3층까지 걸어 오르내린다', () => {
+  const m = load('mall'), city = cityPlan(), lot = city.places.find((q) => q.lot?.zone === 'mall').tpl;
+  const shape = (list, x, y) => list.filter((g) => g.ramp || g.bridge).map((g) => `${Math.round(g.x - x)},${Math.round(g.y - y)},${g.w},${g.h},${g.height}`).sort();
+  const one = lot.highs.find((g) => g.ramp), two = m.highs.find((g) => g.ramp);
+  assert.deepEqual(shape(lot.highs, one.x, one.y), shape(m.highs, two.x, two.y));
+  for (const [from, goal] of [[[800, 860, 0], { x: 800, y: -500, z: 940 }], [[2900, 1500, 940], { x: -2000, y: 1500, z: 0 }], [[800, 3500, 0], { x: 4300, y: 1500, z: 470 }]]) {
+    let [x, y, z] = from, n = 0;
+    while ((Math.hypot(goal.x - x, goal.y - y) > 200 || Math.abs(z - goal.z) > 40) && n++ < 900) {
+      const d = navDir(m, x, y, goal, z); assert.ok(d, `길이 끊김 ${[x, y, z].map(Math.round)}`);
+      x += d[0] * 25; y += d[1] * 25; const g = groundAt(m, x, y, z + 20); assert.ok(Math.abs(g - z) < 60, `벽이나 구멍 ${[x, y, z, g].map(Math.round)}`); z = g;
+    }
+    assert.ok(n < 900, `${goal.x},${goal.y},${goal.z}에 닿지 못함: ${[x, y, z].map(Math.round)}`);
   }
 });
 

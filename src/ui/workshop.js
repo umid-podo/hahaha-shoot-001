@@ -218,7 +218,7 @@ export function createWorkshop({ show, onClose }) {
     const bb = new THREE.Box3().setFromObject(model);
     const size = bb.getSize(new THREE.Vector3()), center = bb.getCenter(new THREE.Vector3());
     model.position.sub(center);
-    const fit = (['pistol', 'dual', 'energydual'].includes(shown) ? 44 : shown === 'crossbow' ? 52 : 74) / Math.max(size.x, 1);
+    const fit = (['pistol', 'dual', 'energydual'].includes(shown) ? 44 : 74) / Math.max(size.x, 1);
     holder.scale.setScalar(fit);
     holder.add(model);
     holder.position.set(-8, size.y * fit * 0.5 + 3, 4);

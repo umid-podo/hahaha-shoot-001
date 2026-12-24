@@ -68,6 +68,12 @@ export const PLACES = {
     for (const e of [-1, 1]) rail(p, x + e * (l.w / 2 - 6), quay + 200, 12, 400, 0, metal);
     for (const [px, w] of piers) { rail(p, px, far - 6, w, 12, 0, metal); rail(p, px + w / 2 - 6, (edge + far) / 2, 12, far - edge, 0, metal); }
     rail(p, piers[1][0] - 224, (edge + far) / 2, 12, far - edge, 0, metal);
+    // 1번 부두 동쪽: 화산 섬으로 가는 전용 보트 네 대
+    p.boatDock = { x: piers[0][0], y: (edge + far) / 2, w: 460, h: far - edge };
+    for (let i = 0; i < 4; i++) { const b = edge + 330 + i * 460; p.spot('dock', piers[0][0] + 150, b, 0, '보트 부르기', { r: 170, moor: i, side: 'harbor' }); p.prop('bollard', piers[0][0] + 190, b - 130, 2, 0); }
+    p.sign(piers[0][0], edge - 60, 330, 620, 110, -PI / 2, { text: '화산 섬 가는 보트', back: '#C8453A', glow: true }); for (const e of [-1, 1]) p.box(piers[0][0] + e * 290, edge - 54, 20, 20, 0, 385, { color: '#3A4048' });
+    // 보트가 지나가지 못하는 배와 부두
+    p.seaWalls = [{ x: piers[0][0] - 540, y: (edge + far) / 2 + 60, w: 660, h: far - edge + 700 }, { x: piers[1][0], y: (edge + far) / 2, w: 1420, h: far - edge }, { x: x + 3100, y: edge + 640, w: 2700, h: 540 }];
     // 여객선 바다호: 1번 부두에서 다리를 건너 갑판에 오른다
     const sx = piers[0][0] - 230 - 310, sy = (edge + far) / 2 + 30, len = 1700, D = 150, white = { color: '#F6F8FA' };
     const px = piers[0][0], top = sy - len / 2, bottom = sy + len / 2;

@@ -23,17 +23,17 @@ import { createAI, AI_CHARACTERS, DIFFICULTY } from './ai.js';
  *   쓰러질 때 저마다 한마디, 2웨이브 4명 중 마지막 요원은 건 카타 5번, 3웨이브 5명. 일반 요원은 모두 보통 난이도). 전투기 대신 다리 가운데가 벌어지며
  *   배(config.js SHIP)가 지나가 대포를 쏜다(명중 20, 폭발 8). 보스는 존슨 요원(체력 900, 보통): "내가 처리하지… 멍청이들…" 뒤
  *   1.5초마다 빨간 조준선을 따라 저격총 3발(체력 절반 아래면 5발). 쓰러뜨리면 건 카타 → 엔딩 컷씬(얼음에 미끄러져 강으로) 뒤 스토리 클리어.
- * 일반 요원의 무작위 주무기는 RPG·저격총·아킴보 석궁을 뺀 주무기 중 하나. 스미스 요원 말고는 보조무기·수류탄을 쓰지 않는다.
+ * 일반 요원의 무작위 주무기는 RPG·저격총·크로스보우을 뺀 주무기 중 하나. 스미스 요원 말고는 보조무기·수류탄을 쓰지 않는다.
  * 웨이브별 요원 체력·난이도·피해·탄속·이동 속도·히트박스와 요원마다의 주무기(R-10 빼고)는 스토리 설정(밸런스 칸)에서 바꾼다.
  * 2인 협동: P2도 지구방위팀으로 함께 싸운다(COOP_SLOT). 둘 다 쓰러지면 패배, 한 명이라도 서 있으면 계속한다.
  * AI 동료: 지구방위팀 AI를 MAX_ALLIES명까지 데려갈 수 있다(캐릭터·주무기를 직접 고르고, 동료는 주무기만 쓴다). 대신 동료 수만큼 일반 웨이브마다 보통 난이도의
  *   돌격소총 요원이 더 나온다(보스전 제외). 사람 주인공이 모두 쓰러지면 동료가 남아 있어도 패배.
  *   쓰러진 동료는 스테이지를 깰 때 체력 가득으로 다시 일어난다. 요원·포탑은 가까운 쪽 주인공을 노린다.
  */
-// 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검·총칼·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 요원 무작위 무기에 넣지 않는다
+// 새 주무기(3점사 소총·개틀링·AK-47·투척용 쌍수단검·총검·산탄총·경기관총·지정사수소총·리볼버·기관권총)는 요원 무작위 무기에 넣지 않는다
 // (스토리 설정에서 요원마다 고를 수는 있다)
 export const STORY_WEAPONS = PRIMARY_IDS.filter((id) => !['frostburst', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
-  'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
+  'bayonet', 'pumpshotgun', 'wildcat', 'lmg', 'dmr', 'revolver', 'machinepistol'].includes(id) && !WEAPONS[id].legendary);
 export const BOSS_NAME = '스미스 요원';
 export const R10_NAME = 'R-10';
 export const WILSON_NAME = '윌슨 요원';

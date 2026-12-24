@@ -4,7 +4,8 @@ import { MIN_X, MAX_X, BULLET_RADIUS, TICK, WEAPONS, RULES, ZONE, JUMP, SHOT_HEI
 const SKY_ALT_WANDER = 110;
 import { segmentRectTime } from './collision.js';
 import { lineBlocked } from './terrain.js';
-import { spent } from './ammo.js';
+import { spent, hasMag, ammoOf } from './ammo.js';
+import { smokeBetween } from './gadgets.js';
 import { navDir } from './nav.js';
 import { createRng, between } from './state.js';
 
@@ -107,6 +108,7 @@ function blockedAt(match, me, x, target, y = me.y) {
   const x0 = x, y0 = y, x1 = target.x, y1 = target.y;
   return match.covers.some((c) => c.hp > 0 && segmentRectTime(
     x0 - c.x, y0 - c.y, x1 - c.x, y1 - c.y, c.w / 2 + BULLET_RADIUS, c.h / 2 + BULLET_RADIUS) !== null)
+    || smokeBetween(match, x0, y0, x1, y1)
     || (match.highs?.length > 0 && lineBlocked(match, x0, y0, (me.z ?? 0) + SHOT_HEIGHT, x1, y1, (target.z ?? 0) + SHOT_HEIGHT));
 }
 
@@ -204,7 +206,7 @@ function wanderDir(ai, match, me, target, dt) {
   const dist = Math.hypot(gx, gy);
   // 높은 벽이 가로막으면(미로·성벽) 벽을 돌아가는 길로
   if (match.nav && dist > 60 && lineBlocked(match, me.x, me.y, (me.z ?? 0) + 30, ai.wanderX, ai.wanderY, (me.z ?? 0) + 30)) {
-    const way = navDir(match, me.x, me.y, needsClearShot ? target : { x: ai.wanderX, y: ai.wanderY });
+    const way = navDir(match, me.x, me.y, needsClearShot ? target : { x: ai.wanderX, y: ai.wanderY, z: me.z }, me.z);
     if (way) return way;
   }
   return dist < 10 ? [0, 0] : [gx / dist, gy / dist];
@@ -217,6 +219,12 @@ export function nearestTarget(match, me) {
     if (!p.alive || p.entering || p.team === me.team) continue;
     const d = Math.hypot(p.x - me.x, p.y - me.y);
     if (d < dist) { best = p; dist = d; }
+  }
+  // 상대가 세운 터렛이 훨씬 가까우면 그것부터 부순다
+  for (const t of match.turrets ?? []) {
+    if (!best || !t.alive || t.team === me.team) continue;
+    const d = Math.hypot(t.x - me.x, t.y - me.y) * 1.6;
+    if (d < dist) { best = t; dist = d; }
   }
   return best;
 }
@@ -313,6 +321,8 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     const dist = Math.hypot(target.x - me.x, target.y - me.y);
     const usable = (id) => !cooling(id) && !WEAPONS[id]?.boost && !spent(me, WEAPONS[id])
       && (id !== 'katana' || dist < WEAPONS.katana.slash.range + 60)
+      && (id !== 'spear' || dist < WEAPONS.spear.thrust.range)
+      && (id !== 'smokebomb' || me.hp < me.maxHp * 0.5)
       && (id !== 'riotshield' || (list.length > 0 && !me.shield));
     const smgHot = !!WEAPONS[me.weapon]?.heat && (me.overheat > 0 || me.heat > WEAPONS[me.weapon].heat.max * 0.85);
     const held = me.slot !== 'primary' ? me.weapon : null;
@@ -320,7 +330,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     // 상대가 가까우면 카타나, 탄이 날아오면 방패를 바로 꺼낸다
     const urgent = choices.find((c) => c.id === 'katana') ?? choices.find((c) => c.id === 'riotshield');
     // 카타나는 멀어지면, 방패는 세우고 나면 다른 무기로 바꾼다(주무기를 다 썼으면 그대로)
-    const done = held && (cooling(held) && WEAPONS[held].interval >= 1 || (held === 'katana' && !usable('katana')) || (held === 'riotshield' && me.shield) || spent(me, WEAPONS[held]));
+    const done = held && (cooling(held) && WEAPONS[held].interval >= 1 || ((held === 'katana' || held === 'spear') && !usable(held)) || (held === 'riotshield' && me.shield) || spent(me, WEAPONS[held]));
     if ((smgHot || done) && !spent(me, WEAPONS[me.primary]) && ai.charge === null) {
       frame.select = 'primary';
       ai.swapTimer = between(ai.rng, ai.diff.swap);
@@ -339,7 +349,7 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     ai.charge = null;
     return;
   }
-  // 조준키 능력: 총칼은 칼 모드일 때 상대에게 돌진, 만년서리는 얼음광선, 카타나는 상대가 겨누고 있으면 반사. 난이도가 높을수록 자주
+  // 조준키 능력: 총검은 칼 모드일 때 상대에게 돌진, 만년서리는 얼음광선, 카타나는 상대가 겨누고 있으면 반사. 난이도가 높을수록 자주
   const gap = Math.hypot(target.x - me.x, target.y - me.y);
   const ability = (weapon.lunge && me.blade && gap > weapon.slash.range && !(me.cooldowns.lunge > 0))
     || (weapon.beam && !(me.cooldowns.beam > 0) && !blockedAt(match, me, me.x, target)) || (weapon.reflect && !(me.cooldowns.reflect > 0) && target.fireHeld);
@@ -352,6 +362,9 @@ export function updateAI(ai, match, inputs, dt = TICK) {
     frame.aiming = !me.shield && !(me.cooldown > 0);
     return;
   }
+
+  // 쉴 때 탄창이 많이 비었으면 미리 장전한다
+  if (!ai.firing && hasMag(weapon) && !me.reload && ammoOf(me, weapon) < weapon.mag * 0.4) frame.reload = true;
 
   // 수류탄: 쿨타임이 끝나고 난이도별 대기가 지나면 상대 쪽으로 던진다.
   ai.grenadeTimer -= dt;

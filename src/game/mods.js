@@ -8,7 +8,7 @@
  * 등급이 높을수록 종류가 다양해지고(소음기·드럼 탄창·열상 조준경…) 재질·무늬·금빛·발광 장식이 붙어 더 멋있어진다.
  */
 
-import { WEAPONS, PRIMARY_IDS, FREE_WEAPONS, UNLOCK_PRICE } from './config.js';
+import { WEAPONS, PRIMARY_IDS, SECONDARY_IDS, FREE_WEAPONS, UNLOCK_PRICE } from './config.js';
 import { ACCOUNTS } from './rank.js';
 
 export const GRADES = [
@@ -187,7 +187,7 @@ export function rollItem(rng = Math.random, slot = null) {
 /** 상점 가격(코인) */
 export const SHOP_PRICE = { rare: 3, elite: 8 };
 const SHOP_WEAPON_NAME = {
-  rifle: '돌격소총', smg: '기관단총', sniper: '저격총', shotgun: '샷건', pistol: '권총', dual: '쌍권총', rpg: 'RPG', crossbow: '아킴보 석궁',
+  rifle: '돌격소총', smg: '기관단총', sniper: '저격총', shotgun: '샷건', pistol: '권총', dual: '쌍권총', rpg: 'RPG', crossbow: '크로스보우',
 };
 /** 개조할 수 있는 총 중 지금 작업실에 보일 총: 전설 무기는 산 것만 */
 export const moddableWeapons = (owns = () => true) => Object.keys(MOD_WEAPONS).filter((id) => !LEGEND_IDS.has(id) || owns(id));
@@ -259,7 +259,7 @@ export const SHOP_BY_ID = Object.fromEntries([...LEGEND_SHOP, ...GACHA_LEGENDS, 
 /** 그 무기를 얻는 상점·뽑기 항목(전설 무기가 아니면 null) */
 export const legendFor = (weaponId) => LEGEND_SHOP.find((g) => g.unlocks === weaponId) ?? GACHA_LEGENDS.find((g) => g.unlocks === weaponId) ?? null;
 /** 코인을 내고 해금해야 하는 주무기인지(전설 무기와 처음부터 쓸 수 있는 무기 빼고) */
-export const needsUnlock = (weaponId) => PRIMARY_IDS.includes(weaponId) && !WEAPONS[weaponId]?.legendary && !WEAPONS[weaponId]?.hidden
+export const needsUnlock = (weaponId) => PRIMARY_IDS.includes(weaponId) && !WEAPONS[weaponId]?.legendary
   && !FREE_WEAPONS.includes(weaponId);
 
 // ── 배낭·장착 저장 ──
@@ -394,7 +394,6 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
     get owned() { return state.owned; },
     owns(shopId) { return state.owned.includes(shopId); },
     canBuy(shopId) { const g = SHOP_BY_ID[shopId]; return !!g && g.kind !== 'gacha' && !this.owns(shopId) && !(g.unlocks && this.ownsWeapon(g.unlocks)) && state.coins >= g.price; },
-    /** 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 사거나 뽑기에서 얻었을 때만, 해금 무기는 10코인을 냈을 때만, 나머지는 언제나 */
     /**
      * 그 무기를 쓸 수 있는지: 전설 무기는 상점에서 사거나 뽑기에서 얻었을 때만, 해금 무기는 10코인을 냈을 때만, 나머지는 언제나.
      * 산·해금한 총은 이 기기의 다른 계정(1~4)에서도 함께 쓴다(코인·총기 스킨은 계정마다 따로).
@@ -405,6 +404,9 @@ export function createModStore(storage = defaultStorage(), { starterCoins = STAR
       if (g) return this.owns(g.id) || shared.owned.has(g.id);
       return !needsUnlock(weaponId) || state.unlocked.includes(weaponId) || shared.unlocked.has(weaponId);
     },
+    /** 그 무기를 주무기(또는 보조무기)로 들 수 있는지. 권총·리볼버는 보조무기로는 공짜지만 주무기로는 해금해야 한다 */
+    ownsPrimary(weaponId) { return PRIMARY_IDS.includes(weaponId) && this.ownsWeapon(weaponId); },
+    ownsSecondary(weaponId) { return SECONDARY_IDS.includes(weaponId) && (!legendFor(weaponId) || this.ownsWeapon(weaponId)); },
     /** 전설 무기를 이미 가졌는지(이 계정이든 다른 계정이 샀든) */
     ownsLegend(shopId) { const g = SHOP_BY_ID[shopId]; return this.owns(shopId) || (!!g?.unlocks && this.ownsWeapon(g.unlocks)); },
     /** 그 캐릭터를 고를 수 있는지: 상점 탈것(shop)이면 샀을 때만 */

@@ -263,7 +263,7 @@ test('스토리 모드 전체 흐름: 1웨이브 → 헬기 2명 → 헬기 3명
   assert.equal(match.story.roster.length, 7 + 1 + 2 + 4 + 1 + 2 + 3 + 4 + 1 + 2 + 3 + 4 + 1 + 3 + 4 + 5 + 1, '결과 화면용: 나온 적 전원');
 });
 
-test('무작위 무기는 RPG·저격총·아킴보 석궁을 뺀 무기 중 하나', () => {
+test('무작위 무기는 RPG·저격총·크로스보우을 뺀 무기 중 하나', () => {
   assert.deepEqual(STORY_WEAPONS, ['rifle', 'pistol', 'dual']);
   const seen = new Set();
   for (let seed = 1; seed < 30; seed++) {
@@ -802,9 +802,9 @@ test('요원별 주무기: 모든 요원(R-10 빼고)의 주무기를 정할 수
     ['random', 'random', 'random'], ['random', 'random', 'random', 'random'], ['random', 'random', 'random', 'random', 'random'], [],
   ]);
   assert.deepEqual(AGENT_WEAPON_CHOICES, ['random', 'rifle', 'pistol', 'dual', 'rpg', 'sniper', 'crossbow', 'flamethrower', 'burstrifle', 'gatling', 'ak47', 'throwknives',
-    'bayonet', 'pumpshotgun', 'lmg', 'dmr', 'revolver', 'machinepistol']);
+    'bayonet', 'pumpshotgun', 'wildcat', 'lmg', 'dmr', 'revolver', 'machinepistol']);
 
-  // 정한 무기대로 나온다(무작위가 아니면 RPG·저격총·석궁도)
+  // 정한 무기대로 나온다(무작위가 아니면 RPG·저격총·크로스보우도)
   settings.waves[0].weapons = ['sniper'];
   settings.waves[1].weapons = ['rpg', 'crossbow'];
   settings.waves[3].weapons = ['dual'];

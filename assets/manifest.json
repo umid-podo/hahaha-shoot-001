@@ -389,14 +389,14 @@
       "frames": 1
     },
     {
-      "id": "akimbo-crossbow",
-      "name": "아킴보 석궁",
-      "path": "ui/akimbo-crossbow.svg",
-      "width": 200,
-      "height": 150,
-      "bytes": 2080,
-      "format": "svg",
-      "source": "hand-written SVG(받은 권총형 석궁 그림을 보고 새로 그림)",
+      "id": "crossbow",
+      "name": "크로스보우",
+      "path": "weapons/crossbow.webp",
+      "width": 480,
+      "height": 300,
+      "bytes": 10300,
+      "format": "webp",
+      "source": "rendered from src/render/guns.js",
       "kind": "ui"
     },
     {

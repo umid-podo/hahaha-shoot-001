@@ -286,14 +286,14 @@ export function createRenderer(canvas, wrap, assets) {
     if (p.weapon === 'instakill') drawMegaCannon(p, time, reducedMotion);
     if (p.weapon === 'dualrpg') drawDualRpg(p);
     if (p.weapon === 'jsniper') drawSniperRifle(p);
-    // 아킴보 석궁: 권총형 석궁 두 자루를 조준 방향으로 겨눈 모습으로 덧그린다
+    // 크로스보우: 조준 방향으로 겨눈 모습으로 덧그린다
     if (p.weapon === 'crossbow') {
-      const { img: bow } = assets['akimbo-crossbow'];
+      const { img: bow } = assets.crossbow;
       ctx.save();
       ctx.translate(p.x + Math.cos(p.aim) * 30, p.y - 4 + Math.sin(p.aim) * 30);
       ctx.rotate(p.aim);
       if (Math.cos(p.aim) < 0) ctx.scale(1, -1); // 왼쪽을 겨눠도 뒤집혀 보이지 않게
-      ctx.drawImage(bow, -30, -30, 80, 60);
+      ctx.drawImage(bow, -34, -28, 90, 56);
       ctx.restore();
     }
 
@@ -3121,6 +3121,7 @@ export function createRenderer(canvas, wrap, assets) {
     // 고지대(옅은 네모)
     ctx.fillStyle = 'rgba(255,214,94,0.28)';
     for (const g of match.highs ?? []) {
+      if (g.hidden && (g.bridge || (g.base ?? 0) > (p.z ?? 0) + 180 || g.height < (p.z ?? 0) + 60)) continue; // 건물 안에서는 지금 있는 층의 벽만
       ctx.beginPath();
       [[g.x - g.w / 2, g.y - g.h / 2], [g.x + g.w / 2, g.y - g.h / 2], [g.x + g.w / 2, g.y + g.h / 2], [g.x - g.w / 2, g.y + g.h / 2]].forEach(([x, y], i) => {
         const [sx, sy] = toScreen(x, y);
@@ -3306,8 +3307,15 @@ export function createRenderer(canvas, wrap, assets) {
       ctx.fillStyle = reloading ? '#4FB3FF' : left <= Math.max(1, Math.ceil(weapon.mag * 0.25)) ? '#FF6A5A' : '#FFFFFF';
       // 탄창에 남은 총알 / 이번 판에 남은 예비 총알(AI·전용 무기는 무한)
       const rest = reserveOf(p, weapon);
-      ctx.fillText(reloading ? '장전 중…' : spent(p, weapon) ? '총알 없음' : `${left} / ${Number.isFinite(rest) ? rest : '∞'}`, wx + 286, wy + 20);
+      ctx.fillText(reloading && weapon.shellReload ? `장전 ${left} / ${weapon.mag}` : reloading ? '장전 중…' : spent(p, weapon) ? '총알 없음' : `${left} / ${Number.isFinite(rest) ? rest : '∞'}`, wx + 286, wy + 20);
       ctx.textAlign = 'left';
+      // 와일드캣: 수동 장전 뒤 공격력이 오른 동안 붉은 띠, 창: 던지는 법
+      if (weapon.rage && p.rage > 0) {
+        ctx.fillStyle = 'rgba(255,80,40,0.9)';
+        ctx.beginPath(); ctx.roundRect(wx, wy - 30, 300 * Math.min(1, p.rage / weapon.rage.time), 24, 8); ctx.fill();
+        ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(`공격력 +${Math.round(weapon.rage.bonus * 100)}%`, wx + 12, wy - 17);
+      }
     } else if (weapon.energy) {
       // 탄약 무한(에너지 쌍권총)
       ctx.textAlign = 'right';
@@ -3556,7 +3564,7 @@ export function createRenderer(canvas, wrap, assets) {
     ctx.restore();
   }
 
-  /** 조준키 능력(카타나 반사·총칼 돌진·얼음광선): 조준점 아래에 준비·남은 쿨타임. 총칼은 지금 총 모드인지 칼 모드인지도 */
+  /** 조준키 능력(카타나 반사·총검 돌진·얼음광선): 조준점 아래에 준비·남은 쿨타임. 총검은 지금 총 모드인지 칼 모드인지도 */
   function drawAbility(p, rect) {
     if (!p.alive) return;
     const w = WEAPONS[p.weapon];

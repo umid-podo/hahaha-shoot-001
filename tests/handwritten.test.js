@@ -113,9 +113,9 @@ test('만년서리: 2점사, 맞으면 0.5초 동안 절반으로 느려지고, 
   assert.ok(step(match, inputs).some((e) => e.weapon === 'frostbeam'));
 });
 
-test('점사소총은 가까울수록 약하고 멀수록 세다', () => {
+test('점사소총은 가까이에서도 피해가 줄지 않고 멀수록 세다', () => {
   const w = WEAPONS.burstrifle;
-  assert.ok(falloffDamage(w, w.damage, 100) < w.damage && falloffDamage(w, w.damage, 3000) > w.damage);
+  assert.ok(falloffDamage(w, w.damage, 100) === w.damage && falloffDamage(w, w.damage, 3000) > w.damage);
   assert.ok(falloffDamage(w, w.damage, 900) < falloffDamage(w, w.damage, 1500));
 });
 

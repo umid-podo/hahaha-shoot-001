@@ -1,8 +1,9 @@
-import { Plan, FOODS, DRINKS, GOODS } from './plan.js';
+import { Plan, parkedWalls, FOODS, DRINKS, GOODS } from './plan.js';
 import { createRng } from './state.js';
 import { VEHICLES } from './vehicles.js';
 import { BUILD, SHOPS } from './cityblocks.js';
 import { PLACES } from './cityplaces.js';
+import { islandTemplate, STROLLS, ISLAND } from './island.js';
 
 /**
  * 도시: 가로 20칸·세로 15칸(예전 6×5의 10배)의 구역과 그 사이 도로. 가운데는 대형 쇼핑몰과 고층 상점가, 바깥으로 갈수록 아파트와 주택가다.
@@ -13,7 +14,9 @@ import { PLACES } from './cityplaces.js';
 export const COLS = 20, ROWS = 15, BLOCK = 2600, ROAD = 1000, WALK = 190, PITCH = BLOCK + ROAD;
 /** 남쪽 바닷가(마지막 도로의 남쪽 끝). 항구의 부두만 그 너머로 나간다 */
 export const SHORE = ROWS * PITCH + ROAD;
-export const CITY = { minX: 60, maxX: COLS * PITCH + ROAD - 60, minY: 60, maxY: SHORE + 2560 };
+/** 남쪽 바다 건너 화산 섬의 가운데. 항구에서 보트로만 갈 수 있다 */
+export const ISLE = { x: 34600, y: SHORE + 22500 };
+export const CITY = { minX: 60, maxX: COLS * PITCH + ROAD - 60, minY: 60, maxY: ISLE.y + ISLAND.r + 2600 };
 /** 벽과 물건을 나눠 담는 칸 크기 */
 export const CELL = 1200;
 const blockAt = (c, r) => ({ x: c * PITCH + ROAD + BLOCK / 2, y: r * PITCH + ROAD + BLOCK / 2 });
@@ -21,10 +24,12 @@ const blockAt = (c, r) => ({ x: c * PITCH + ROAD + BLOCK / 2, y: r * PITCH + ROA
 /** 정해진 자리의 구역. 여러 칸을 합친 곳(SPAN)은 첫 칸에만 적는다 */
 const ZONES = {
   '0,8': 'lobby', '2,8': 'home', '9,7': 'mall', '15,0': 'airport', '8,14': 'harbor', '4,5': 'arboretum', '6,8': 'grandcafe', '5,10': 'school', '10,5': 'skytower',
-  '7,6': 'police', '12,6': 'fire', '11,8': 'hotel', '8,9': 'hospital', '12,9': 'park',
+  '7,6': 'police', '12,6': 'fire', '12,8': 'hotel', '8,9': 'hospital', '12,9': 'park',
   '15,11': 'police', '3,2': 'fire', '16,6': 'hospital', '15,8': 'school', '4,12': 'park', '9,2': 'park', '17,4': 'park', '1,5': 'park',
 };
-const SPAN = { mall: 2, airport: 3, harbor: 3, arboretum: 2 };
+const SPAN = { home: 2, mall: 3, airport: 3, harbor: 3, arboretum: 2 };
+/** 남북으로도 여러 칸인 곳 */
+const DEEP = { mall: 2 };
 /** 돌려 쓰는 설계도의 벌 수(없으면 한 벌) */
 const VARIANTS = { shops: 10, houses: 6, apartments: 4 };
 /** 나머지 칸: 가운데에서 멀어질수록 상점가 → 아파트 → 주택가 */
@@ -37,13 +42,12 @@ function commonZone(c, r, rng) {
 
 /** 구역 설계도 한 벌(가운데가 원점) */
 function makeTemplate(zone, variant, next) {
-  const p = new Plan(), w = BLOCK + ((SPAN[zone] ?? 1) - 1) * PITCH, rng = createRng(20261222 + variant * 7919 + zone.length * 131 + zone.charCodeAt(0));
-  Object.assign(p, { zone, variant, w, h: BLOCK, parked: [], landmarks: {}, trees: [], clerks: [] });
-  (BUILD[zone] ?? PLACES[zone])(p, { x: 0, y: 0, w, h: BLOCK, zone, c: variant, r: 0 }, rng, next);
-  // 세워 둔 차는 부딪히는 벽이다
-  for (const c of p.parked) { const v = VEHICLES[c.kind], side = Math.abs(Math.sin(c.turn)) > 0.7; p.solid(c.x, c.y, side ? v.h : v.w, side ? v.w : v.h, 0, v.height); }
+  const p = new Plan(), w = BLOCK + ((SPAN[zone] ?? 1) - 1) * PITCH, h = BLOCK + ((DEEP[zone] ?? 1) - 1) * PITCH, rng = createRng(20261222 + variant * 7919 + zone.length * 131 + zone.charCodeAt(0));
+  Object.assign(p, { zone, variant, w, h, parked: [], landmarks: {}, trees: [], clerks: [] });
+  (BUILD[zone] ?? PLACES[zone])(p, { x: 0, y: 0, w, h, zone, c: variant, r: 0 }, rng, next);
+  parkedWalls(p);
   // 인도의 쓰레기통과 소화전
-  for (const q of [0, 1, 2, 3]) p.prop(q % 2 ? 'hydrant' : 'trash', (q < 2 ? -1 : 1) * (w / 2 - 50), (q % 2 ? -1 : 1) * (BLOCK / 2 + 120), 0, 0, {}, [40, 40, 80]);
+  for (const q of [0, 1, 2, 3]) p.prop(q % 2 ? 'hydrant' : 'trash', (q < 2 ? -1 : 1) * (w / 2 - 50), (q % 2 ? -1 : 1) * (h / 2 + 120), 0, 0, {}, [40, 40, 80]);
   return p;
 }
 
@@ -63,7 +67,7 @@ function makeBridge(axis, text) {
   return p;
 }
 /** 육교 자리: [칸, 줄, 건너는 쪽]. y는 그 칸 북쪽 도로를, x는 그 칸 서쪽 도로를 건넌다 */
-const BRIDGES = [[8, 7, 'y'], [10, 8, 'y'], [9, 7, 'x'], [11, 7, 'x'], [6, 8, 'y'], [2, 8, 'x'], [12, 9, 'y'], [5, 10, 'y'], [8, 6, 'x'], [12, 6, 'x'], [11, 5, 'x'], [9, 14, 'y'], [15, 8, 'y'], [16, 1, 'y'], [4, 5, 'y'], [14, 11, 'x'], [4, 12, 'x'], [9, 3, 'y'], [17, 6, 'y'], [7, 12, 'x']];
+const BRIDGES = [[8, 7, 'y'], [10, 7, 'y'], [9, 7, 'x'], [12, 7, 'x'], [6, 8, 'y'], [2, 8, 'x'], [12, 9, 'y'], [5, 10, 'y'], [8, 6, 'x'], [12, 6, 'x'], [11, 5, 'x'], [9, 14, 'y'], [15, 8, 'y'], [16, 1, 'y'], [4, 5, 'y'], [14, 11, 'x'], [4, 12, 'x'], [9, 3, 'y'], [17, 6, 'y'], [7, 12, 'x']];
 
 let cached = null;
 /** 도시 설계도. 한 번만 만든다 */
@@ -76,10 +80,10 @@ export function cityPlan() {
   const template = (key, make) => { if (!templates.has(key)) templates.set(key, make()); return templates.get(key); };
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     if (taken.has(`${c},${r}`)) continue;
-    const zone = ZONES[`${c},${r}`] ?? commonZone(c, r, rng), span = SPAN[zone] ?? 1, n = VARIANTS[zone] ?? 1, variant = (c * 3 + r * 7 + Math.floor(rng() * 2)) % n;
-    for (let i = 0; i < span; i++) taken.add(`${c + i},${r}`);
+    const zone = ZONES[`${c},${r}`] ?? commonZone(c, r, rng), span = SPAN[zone] ?? 1, deep = DEEP[zone] ?? 1, n = VARIANTS[zone] ?? 1, variant = (c * 3 + r * 7 + Math.floor(rng() * 2)) % n;
+    for (let i = 0; i < span; i++) for (let j = 0; j < deep; j++) taken.add(`${c + i},${r + j}`);
     const a = blockAt(c, r), tpl = template(`${zone}${variant}`, () => makeTemplate(zone, variant, next));
-    const lot = { x: a.x + ((span - 1) * PITCH) / 2, y: a.y, w: tpl.w, h: tpl.h, zone, c, r, span };
+    const lot = { x: a.x + ((span - 1) * PITCH) / 2, y: a.y + ((deep - 1) * PITCH) / 2, w: tpl.w, h: tpl.h, zone, c, r, span: span * deep };
     p.lots.push(lot);
     stamp(p, tpl, lot.x, lot.y, lot);
   }
@@ -88,6 +92,10 @@ export function cityPlan() {
     stamp(p, tpl, x, y, null);
     p.crossings.push({ x, y, axis, top: 430 });
   });
+  const isle = islandTemplate(), n = p.places.length;
+  stamp(p, isle, ISLE.x, ISLE.y, null);
+  for (const l of isle.lamps) p.lamps.push({ x: l.x + ISLE.x, y: l.y + ISLE.y, turn: l.turn, n });
+  p.strolls = STROLLS.map((r) => ({ x: ISLE.x, y: ISLE.y, r, length: Math.PI * 2 * r }));
   streets(p, rng);
   shore(p);
   for (const g of p.highs) cells(p.grid, g, g.x - g.w / 2, g.x + g.w / 2, g.y - g.h / 2, g.y + g.h / 2);
@@ -108,7 +116,8 @@ function stamp(p, tpl, x, y, lot) {
   for (const c of tpl.clerks) p.clerks.push(move(c));
   for (const t of tpl.trees) p.trees.push({ ...move(t), n });
   for (const [id, m] of Object.entries(tpl.landmarks)) { let k = id, i = 2; while (p.landmarks[k]) k = `${id}${i++}`; p.landmarks[k] = { ...move(m), zone: id }; }
-  for (const k of ['runway', 'pool', 'carHome', 'tv']) if (tpl[k]) p[k] = move(tpl[k]);
+  if (tpl.seaWalls) p.seaWalls = tpl.seaWalls.map(move);
+  for (const k of ['runway', 'pool', 'carHome', 'tv', 'boatDock']) if (tpl[k]) p[k] = move(tpl[k]);
 }
 
 /** 도로 둘레: 가로등·가로수(육교 계단이 놓인 곳은 비운다) */
@@ -141,6 +150,7 @@ export const LANE = WALK + 150;
 export function laneOf(lot) { const a = lot.w / 2 + LANE, b = lot.h / 2 + LANE; return { x: lot.x, y: lot.y, a, b, length: (a + b) * 4 }; }
 /** 네모 길에서 s만큼 간 자리와 방향(시계 방향: 도로 오른쪽으로 달린다) */
 export function onLoop(loop, s) {
+  if (loop.r) { const q = s / loop.r; return [loop.x + Math.cos(q) * loop.r, loop.y + Math.sin(q) * loop.r, q + Math.PI / 2]; } // 둥근 산책길
   const { x, y, a, b } = loop, L = loop.length;
   s = ((s % L) + L) % L;
   if (s < 2 * a) return [x - a + s, y - b, 0];

@@ -17,6 +17,7 @@ import {
 } from './story.js';
 import { updateZombies, stepZombie, zombieOver } from './zombie.js';
 import { updateHub } from './hub.js';
+import { targetsOf, placeTurret, updateTurrets, stickSpear, pickSpears, spearTop, spawnSmoke, updateSmokes } from './gadgets.js';
 import { needsGunKata, startGunKata, updateGunKata, kataOn } from './gunkata.js';
 
 const OUT_MARGIN = 40;
@@ -66,17 +67,19 @@ function baseDamage(player, weaponId) {
  * 탄 한 발을 만든다. offset은 조준 방향에 수직으로 비켜 놓는 거리(나란히 쏘는 화살),
  * group은 한 번에 함께 나간 탄들의 공용 기록(명중 수를 방아쇠 한 번당 한 번만 세려고)이다.
  */
-export function spawnProjectile(match, player, aim, weaponId = player.weapon, { offset = 0, group = null } = {}) {
+export function spawnProjectile(match, player, aim, weaponId = player.weapon, { offset = 0, group = null, tilt = 0 } = {}) {
   const weapon = WEAPONS[weaponId];
   const { damage: base, splash } = weaponDamage(player, weaponId);
   // 과냉각 중 주무기는 연사가 빨라지는 대신 한 발 피해가 boost.damage(기본 1)
   const boost = player.boost > 0 && weaponId === player.primary ? WEAPONS[(player.secondaries ?? [player.secondary]).find((id) => WEAPONS[id]?.boost)]?.boost : null;
-  const damage = Number.isFinite(boost?.damage) ? boost.damage : base;
+  // 와일드캣: 수동 장전 뒤 잠깐 피해가 는다
+  const rage = weapon.rage && player.rage > 0 ? 1 + weapon.rage.bonus : 1;
+  const damage = Math.round((Number.isFinite(boost?.damage) ? boost.damage : base) * rage);
   // bulletSpeedScale: 싱글플레이 AI 탄속 배율(기본 1)
   const speed = weapon.speed * (player.bulletSpeedScale ?? 1);
   // 위아래 시선(pitch): 사람 플레이어는 바라보는 높낮이 그대로 쏜다(가로 속도 cos, 위아래 속도 sin). 던지는 무기는 포물선이라 빼고
   // 반동(player.recoil): 쏠수록 총구가 위로 튀어 탄도 조금씩 위로 날아간다(기관단총). AI는 반동을 눌러 잡는다(탄퍼짐은 그대로)
-  const pitch = weapon.thrown ? 0 : clampPitch((player.pitch ?? 0) + (player.ai ? 0 : player.recoil ?? 0));
+  const pitch = weapon.thrown ? 0 : clampPitch((player.pitch ?? 0) + (player.ai ? 0 : player.recoil ?? 0)) + tilt;
   const flat = Math.cos(pitch);
   const x = player.x + Math.cos(aim) * MUZZLE_OFFSET * flat - Math.sin(aim) * offset;
   const y = player.y + Math.sin(aim) * MUZZLE_OFFSET * flat + Math.cos(aim) * offset;
@@ -100,6 +103,8 @@ export function spawnProjectile(match, player, aim, weaponId = player.weapon, { 
     // 화염폭탄: 떨어진 자리에 불길, 섬광탄: 떨어진 자리에서 섬광
     ...(weapon.fire ? { fire: weapon.fire } : {}),
     ...(weapon.flash ? { flash: weapon.flash } : {}),
+    ...(weapon.smoke ? { smoke: weapon.smoke } : {}),
+    ...(weapon.spear ? { spear: true, gravity: weapon.gravity, aim } : {}),
     ...(weapon.warp ? { warp: true } : {}),
     // 탄속 무한(히트스캔): 한 틱 만에 맵 끝까지 간다. 지나간 선분은 빛줄기(tracer)로 그린다
     ...(weapon.hitscan ? { hitscan: true } : {}),
@@ -377,7 +382,7 @@ function bounceOffWalls(b, walls) {
  * 불꽃·검기·폭발탄·공중전과 비행체·드론은 헤드샷이 없다.
  */
 function headshot(match, b, p, t) {
-  if (b.z === undefined || b.flame || b.pierce || b.splash || b.thrown || match.story?.stage === 'sky') return false;
+  if (p.board || b.z === undefined || b.flame || b.pierce || b.splash || b.thrown || match.story?.stage === 'sky') return false;
   if (p.flier || p.plane || p.drone || p.radius > BODY_RADIUS * 1.5) return false;
   const z = b.previousZ + ((b.z ?? 0) - b.previousZ) * t;
   return z + SHOT_HEIGHT + (b.aimLift ?? 0) - (p.z ?? 0) >= HEAD_Z * (p.scale ?? 1);
@@ -440,7 +445,7 @@ function damage(match, victim, amount, shot, events, from = null, head = false) 
   events.push({ type: 'hit', x: victim.x, y: victim.y, team: shot.team, damage: amount, victimId: victim.id, ownerId: shot.ownerId, weapon: shot.weapon, ...(head ? { headshot: true } : {}) });
   if (match.ranked) rankedDamage(match, attacker, victim, dealt, events);
   const ws = weaponStats(match, shot.ownerId, shot.weapon);
-  // 샷건·석궁처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
+  // 샷건·라이트닝처럼 여러 발이 함께 나가면 한 번이라도 맞은 방아쇠 한 번을 명중 1로 센다.
   const tracker = shot.group ?? shot;
   if (ws) {
     ws.damage += dealt;
@@ -474,13 +479,13 @@ function raiseShield(p, weapon, events) {
  * 구조물에 가리지 않은)에게 피해. 무적(돌진 중·내려오는 중)은 맞지 않는다.
  */
 function slashKatana(match, p, weapon, events) {
-  const { range, arc } = weapon.slash;
+  const { range, arc } = weapon.thrust ?? weapon.slash;
   const half = (arc * Math.PI) / 360;
   const dmg = weaponDamage(p, weapon.id).damage;
   const shot = { team: p.team, ownerId: p.id, weapon: weapon.id, connected: false };
   const z = p.z ?? 0;
   let hit = false;
-  for (const q of match.players) {
+  for (const q of targetsOf(match)) {
     if (!q.alive || q.team === p.team || invulnerable(q)) continue;
     const d = Math.hypot(q.x - p.x, q.y - p.y);
     if (d > range + q.radius || Math.abs((q.z ?? 0) - z) > 150) continue;
@@ -491,7 +496,8 @@ function slashKatana(match, p, weapon, events) {
     hit = true;
   }
   events.push({ type: 'fire', playerId: p.id, weapon: weapon.id, ...(weapon.bayonet ? { melee: true } : {}) });
-  events.push({ type: 'slash', playerId: p.id, x: p.x, y: p.y, h: z, aim: p.aim, range, arc });
+  events.push(weapon.thrust ? { type: 'thrust', playerId: p.id, x: p.x, y: p.y, h: z, aim: p.aim, range, hit }
+    : { type: 'slash', playerId: p.id, x: p.x, y: p.y, h: z, aim: p.aim, range, arc });
   return hit;
 }
 
@@ -519,11 +525,13 @@ export function falloffDamage(weapon, amount, dist) {
   return Math.max(1, Math.round(amount * (f.min + (f.max - f.min) * k)));
 }
 
+/** 이 사람이 디딜 수 있는 바닥 높이: 지형에 더해, 우리 팀이 벽에 박아 둔 창 위도 디딜 수 있다(상대는 못 올라간다) */
+export const footing = (match, p) => Math.max(groundAt(match, p.x, p.y, p.z ?? 0), match.spears?.length ? spearTop(match, p) : 0);
 /** 발이 땅(고지대·다리 위 포함)에 닿아 있는지 */
-export const grounded = (match, p) => (p.vz ?? 0) <= 0 && (p.z ?? 0) <= groundAt(match, p.x, p.y, p.z ?? 0) + 0.5;
+export const grounded = (match, p) => (p.vz ?? 0) <= 0 && (p.z ?? 0) <= footing(match, p) + 0.5;
 
 /**
- * 조준키(줌인)를 새로 눌렀을 때 무기마다 다른 능력: 카타나 반사, 총칼 돌진, 만년서리 얼음광선. 나머지 무기는 줌인만 한다.
+ * 조준키(줌인)를 새로 눌렀을 때 무기마다 다른 능력: 카타나 반사, 총검 돌진, 만년서리 얼음광선. 나머지 무기는 줌인만 한다.
  */
 function aimAbility(match, p, input, events) {
   const w = WEAPONS[p.weapon];
@@ -553,7 +561,7 @@ function aimAbility(match, p, input, events) {
   }
 }
 
-/** 총칼 돌진 한 틱: 정한 방향으로 곧장(공중에서는 위아래로도). 벽·엄폐물에는 걸을 때처럼 막힌다 */
+/** 총검 돌진 한 틱: 정한 방향으로 곧장(공중에서는 위아래로도). 벽·엄폐물에는 걸을 때처럼 막힌다 */
 function updateLunge(match, p, dt) {
   const l = p.lunge, t = Math.min(dt, l.t);
   const flat = Math.hypot(l.dx, l.dy);
@@ -616,7 +624,7 @@ function updateGrapple(match, p, dt) {
 function explode(match, b, x, y, directVictim, directCover, events) {
   const { splash } = b;
   events.push({ type: 'explode', x, y, z: b.z ?? 0, radius: splash.radius, weapon: b.weapon, ...(b.shock ? { energy: true } : {}) });
-  for (const p of match.players) {
+  for (const p of targetsOf(match)) {
     if (!p.alive || p.team === b.team || p === directVictim || invulnerable(p)) continue;
     // 높이가 폭발 범위보다 한참 다르면(고지대 위·아래) 닿지 않는다
     if (b.z !== undefined && Math.abs((p.z ?? 0) - b.z) > splash.radius + 120) continue;
@@ -693,7 +701,7 @@ function updateStrikes(match, dt, events) {
     if (s.t > 1e-9) continue;
     events.push({ type: 'sky-laser', x: s.x, y: s.y, h: s.h, radius: s.radius, weapon: s.weapon });
     const shot = { team: s.team, ownerId: s.ownerId, weapon: s.weapon, connected: false };
-    for (const p of match.players) {
+    for (const p of targetsOf(match)) {
       if (!p.alive || p.team === s.team || invulnerable(p)) continue;
       if (Math.hypot(p.x - s.x, p.y - s.y) > s.radius + p.radius) continue;
       if ((p.z ?? 0) > s.h + 220 || (p.z ?? 0) + 200 < s.h) continue;
@@ -764,7 +772,7 @@ function updateFields(match, dt, events) {
       if (f.tick + 1e-9 < FIRE_TICK) continue;
       f.tick -= FIRE_TICK;
       const shot = { team: f.team, ownerId: f.ownerId, weapon: f.weapon ?? 'firebomb', connected: false };
-      for (const p of match.players) {
+      for (const p of targetsOf(match)) {
         if (!p.alive || p.team === f.team || invulnerable(p)) continue;
         if (Math.abs((p.z ?? 0) - f.h) > 60 || Math.hypot(p.x - f.x, p.y - f.y) > r + p.radius) continue;
         damage(match, p, Math.max(1, Math.round(f.dps * FIRE_TICK)), shot, events);
@@ -772,7 +780,7 @@ function updateFields(match, dt, events) {
       }
       continue;
     }
-    for (const p of match.players) {
+    for (const p of targetsOf(match)) {
       if (!p.alive || p.team === f.team || invulnerable(p) || f.hit.includes(p.id)) continue;
       // 높이 뛰어 있으면 전기에 닿지 않는다
       if (Math.abs((p.z ?? 0) - f.h) > 40) continue;
@@ -873,9 +881,15 @@ function fire(match, p, events) {
   const ws = weaponStats(match, p.id, weapon.id);
   if (ws) ws.shots++;
   if (weapon.battery) p.battery--;
-  // 총칼의 칼 모드: 총알을 쓰지 않고 앞을 벤다. 명중하면 총 모드로 돌아간다
+  // 총검의 칼 모드: 총알을 쓰지 않고 앞을 벤다. 명중하면 총 모드로 돌아간다
   if (weapon.bayonet && p.blade) {
     if (slashKatana(match, p, weapon, events)) { p.blade = false; events.push({ type: 'bayonet-mode', playerId: p.id, blade: false }); }
+    return;
+  }
+  // 창: 던지지 않으면 찌르기(창은 줄지 않는다)
+  if (weapon.thrust) {
+    if (p.hurling) { hurlSpear(match, p, weapon, events); return; }
+    slashKatana(match, p, weapon, events);
     return;
   }
   if (hasMag(weapon)) { p.ammo ??= {}; p.ammo[weapon.id] = ammoOf(p, weapon) - 1; }
@@ -893,6 +907,7 @@ function fire(match, p, events) {
   if (weapon.grapple) { fireGrapple(match, p, weapon, events); return; }
   if (weapon.slash && !weapon.bayonet) { slashKatana(match, p, weapon, events); return; }
   if (weapon.shield) { raiseShield(p, weapon, events); return; }
+  if (weapon.turret) { placeTurret(match, p, weapon, events); return; }
   // 구급상자: 팔에 붕대를 감기 시작(다 감으면 회복, updateHeal). 경기마다 uses번
   if (weapon.heal) {
     p.used = { ...p.used, [weapon.id]: (p.used?.[weapon.id] ?? 0) + 1 };
@@ -906,12 +921,23 @@ function fire(match, p, events) {
     // 샷건: spread도 부채꼴 안에 pellets발을 고르게
     const n = Math.max(1, Math.round(weapon.pellets));
     const spread = (weapon.spread * Math.PI) / 180;
+    if (weapon.exact) {
+      // 산탄총: exact발은 조준점에, 나머지는 둘레에 원으로. 조준(줌인) 중에는 위아래로 흩어지지 않고 가로 한 줄로
+      const exact = Math.min(n, Math.round(weapon.exact)), rest = n - exact;
+      for (let i = 0; i < exact; i++) spawnProjectile(match, p, p.aim, weapon.id, { group });
+      for (let i = 0; i < rest; i++) {
+        const a = (i / rest) * Math.PI * 2 + 0.3, line = rest > 1 ? i / (rest - 1) - 0.5 : 0;
+        spawnProjectile(match, p, p.aim + (p.ads ? line * spread * 0.5 : Math.cos(a) * spread * 0.5), weapon.id, { group, tilt: p.ads ? 0 : Math.sin(a) * spread * 0.35 });
+      }
+      events.push({ type: 'fire', playerId: p.id, weapon: p.weapon });
+      return;
+    }
     for (let i = 0; i < n; i++) {
       const angle = (n === 1 ? p.aim : p.aim - spread / 2 + (spread * i) / (n - 1)) + spreadAngle(match, p, weapon);
       spawnProjectile(match, p, angle, weapon.id, { group });
     }
   } else if (weapon.arrows) {
-    // 아킴보 석궁: 같은 방향으로 나란히
+    // 라이트닝 기관포: 같은 방향으로 나란히
     const n = Math.max(1, Math.round(weapon.arrows));
     const aim = p.aim + spreadAngle(match, p, weapon);
     for (let i = 0; i < n; i++) {
@@ -931,6 +957,14 @@ function fire(match, p, events) {
     else spawnProjectile(match, p, p.aim + spreadAngle(match, p, weapon));
   }
   events.push({ type: 'fire', playerId: p.id, weapon: p.weapon, ...(weapon.alternate ? { hand: p.hand } : {}) });
+}
+
+/** 창 던지기: 한 자루를 던진다. 닿은 벽·바닥에 박힌다(gadgets.js stickSpear) */
+function hurlSpear(match, p, weapon, events) {
+  p.ammo ??= {};
+  p.ammo[weapon.id] = ammoOf(p, weapon) - 1;
+  spawnProjectile(match, p, p.aim, weapon.hurl.weapon);
+  events.push({ type: 'fire', playerId: p.id, weapon: weapon.hurl.weapon });
 }
 
 /**
@@ -1135,39 +1169,54 @@ function updateDash(match, p, dt, events) {
 }
 
 /**
- * 장전: 든 무기의 총알이 다 떨어지면 reload초 동안 탄창을 갈아 끼우고 예비 총알에서 채운다.
- * 다른 무기로 바꾸면 장전이 끊긴다(다시 들면 처음부터). 예비 총알까지 다 쓰면 그 판에는 못 쓰므로 쓸 수 있는 다음 무기로 저절로 바꾼다.
+ * 장전: 든 무기의 총알이 다 떨어지거나 장전키를 누르면(manual, 총알이 남아 있을 때) reload초 동안 탄창을 갈아 끼우고 예비 총알에서 채운다.
+ * 남은 총알은 버리지 않고 모자란 만큼만 예비 총알에서 뺀다. 다른 무기로 바꾸면 장전이 끊긴다(다시 들면 처음부터).
+ * 예비 총알까지 다 쓰면 그 판에는 못 쓰므로 쓸 수 있는 다음 무기로 저절로 바꾼다.
  */
-function updateReload(p, weapon, dt, events) {
+function updateReload(p, weapon, dt, events, manual = false) {
+  p.rage = Math.max(0, (p.rage ?? 0) - dt);
   if (p.reload && p.reload.weapon !== weapon.id) p.reload = null;
   if (!hasMag(weapon)) return;
-  if (!p.reload && p.burstLeft === 0 && ammoOf(p, weapon) <= 0) {
-    if (reserveOf(p, weapon) <= 0) {
+  const have = ammoOf(p, weapon), left = reserveOf(p, weapon), load = Math.min(weapon.mag - Math.max(0, have), left);
+  const wanted = manual && have > 0 && load > 0 && weapon.reload > 0 && !p.healing && !(p.charge > 0);
+  if (!p.reload && p.burstLeft === 0 && (have <= 0 || wanted)) {
+    if (left <= 0) {
       if (p.shield || p.blade || p.primaryOnly) return;
       const next = slotsOf(p).find((sl) => { const w = WEAPONS[weaponOfSlot(p, sl)]; return w && !w.boost && !spent(p, w); });
       if (next && next !== p.slot) { events.push({ type: 'dry', playerId: p.id, weapon: weapon.id }); selectSlot(p, next, events); }
       return;
     }
     const total = Math.max(0.05, weapon.reload ?? 1.5);
-    p.reload = { weapon: weapon.id, t: total, total };
-    events.push({ type: 'reload', playerId: p.id, weapon: weapon.id, time: total, rounds: Math.min(weapon.mag, reserveOf(p, weapon)) });
+    p.reload = { weapon: weapon.id, t: total, total, load, ...(wanted ? { manual: true } : {}) };
+    events.push({ type: 'reload', playerId: p.id, weapon: weapon.id, time: total, rounds: load, ...(wanted ? { manual: true } : {}) });
     return;
   }
   if (!p.reload) return;
   p.reload.t -= dt;
-  // 리볼버: 실린더를 열고(ROUND_START) 총알을 하나씩 넣은 뒤(ROUND_END) 닫는다
-  if (weapon.roundReload) {
-    const n = roundsIn(p.reload, weapon, Math.min(weapon.mag, reserveOf(p, weapon)));
-    if (n > (p.reload.n ?? 0)) { p.reload.n = n; events.push({ type: 'reload-round', playerId: p.id, weapon: weapon.id, n }); }
+  // 리볼버: 실린더를 열고(ROUND_START) 총알을 하나씩 넣은 뒤(ROUND_END) 닫는다. 산탄총은 넣은 한 발 한 발이 바로 쏠 수 있는 총알이 된다
+  if (weapon.roundReload || weapon.shellReload) {
+    const n = Math.min(p.reload.load, roundsIn(p.reload, weapon, p.reload.load)), before = p.reload.n ?? 0;
+    if (n > before) {
+      p.reload.n = n;
+      if (weapon.shellReload) loadRounds(p, weapon, n - before);
+      events.push({ type: 'reload-round', playerId: p.id, weapon: weapon.id, n });
+    }
   }
   if (p.reload.t <= 1e-9) {
+    const { manual: byHand, load: rounds, n = 0 } = p.reload;
     p.reload = null;
-    const left = reserveOf(p, weapon), load = Math.min(weapon.mag, left);
-    p.ammo ??= {};
-    p.ammo[weapon.id] = load;
-    if (Number.isFinite(left)) { p.reserve ??= {}; p.reserve[weapon.id] = left - load; }
+    loadRounds(p, weapon, weapon.shellReload ? rounds - n : rounds);
+    if (byHand && weapon.rage) { p.rage = weapon.rage.time; events.push({ type: 'rage', playerId: p.id, weapon: weapon.id, time: weapon.rage.time }); }
     events.push({ type: 'reloaded', playerId: p.id, weapon: weapon.id });
   }
+}
+
+/** 예비 총알에서 n발을 탄창으로 옮긴다 */
+function loadRounds(p, weapon, n) {
+  const have = Math.max(0, ammoOf(p, weapon)), left = reserveOf(p, weapon), load = Math.max(0, Math.min(n, left, weapon.mag - have));
+  p.ammo ??= {};
+  p.ammo[weapon.id] = have + load;
+  if (Number.isFinite(left)) { p.reserve ??= {}; p.reserve[weapon.id] = left - load; }
 }
 
 /** 탄약 외 제약(배터리·과열·무기별 쿨타임·즉사기 대기) 때문에 지금 쏠 수 없는지. 장전 중이거나 총알이 없어도 못 쏜다. */
@@ -1176,7 +1225,7 @@ function blocked(p, weapon, match) {
   if (p.healing) return true;
   if (weapon.uses && (p.used?.[weapon.id] ?? 0) >= weapon.uses) return true;
   if (weapon.shield && p.shield) return true; // 세운 방패가 있는 동안은 새로 세우지 않는다
-  if (hasMag(weapon) && !(weapon.bayonet && p.blade) && (p.reload || ammoOf(p, weapon) <= 0)) return true;
+  if (hasMag(weapon) && !(weapon.bayonet && p.blade) && ((p.reload && !weapon.shellReload) || ammoOf(p, weapon) <= 0)) return true;
   if (weapon.instakill) return elapsed(match) < weapon.readyAfter; // 쏜 뒤 대기는 공통 쿨타임(p.cooldown)
   if (weapon.battery) return p.battery <= 0;
   if (weapon.heat) return p.overheat > 0;
@@ -1329,7 +1378,7 @@ function updateEvadeCharges(p, dt) {
  */
 export function updateJump(match, p, jump, dt, events, held = false) {
   p.z ??= 0; p.vz ??= 0;
-  let ground = groundAt(match, p.x, p.y, p.z);
+  let ground = footing(match, p);
   // 이번 틱에 걸어서 오르내릴 수 있는 높이(빨리 걸을수록 비탈에서 한 틱에 더 오르내린다)
   const climb = climbFor(Math.hypot(p.x - (p.previousX ?? p.x), p.y - (p.previousY ?? p.y)));
   // 막혀야 할 높은 단 위에 밀려 들어간 경우(가장자리 계산 오차)에는 순간 이동하지 않는다
@@ -1444,6 +1493,11 @@ export function step(match, inputs, dt = TICK) {
   updateJet(match, dt, events);
   updateFields(match, dt, events);
   updateStrikes(match, dt, events);
+  updateSmokes(match, dt);
+  updateTurrets(match, dt, events, (t, aim, pitch) => {
+    const owner = match.players.find((q) => q.id === t.ownerId);
+    spawnProjectile(match, { ...t, id: t.ownerId, primary: null, weapon: 'turret', pitch, damageScale: owner?.damageScale ?? 1, secondaries: [], ai: true }, aim, 'turretshot');
+  });
   // 랭크전: 다시 살아나기·목표(탱크·폭탄·마커)·승패
   if (match.ranked) {
     updateRanked(match, dt, events);
@@ -1462,7 +1516,7 @@ export function step(match, inputs, dt = TICK) {
       stepZombie(match, p, dt, events, (victim, amount, z) => { if (!invulnerable(victim)) damage(match, victim, amount, { ownerId: z.id, weapon: 'zombie', team: z.team }, events, z); });
       continue;
     }
-    if (p.npc || p.ride || p.seated) continue; // 도시·로비의 AI 플레이어(hub.js가 움직인다)
+    if (p.npc || p.ride || p.seated || p.fun) continue; // 도시·로비의 AI 플레이어(hub.js가 움직인다)
     const input = inputs[p.id];
     updateHeal(p, dt, events);
     // 반자동 무기용: 발사 버튼을 새로 누른 순간(TRIGGER_BUFFER초 동안 기억). 조준키도 새로 누른 순간을 본다
@@ -1487,7 +1541,12 @@ export function step(match, inputs, dt = TICK) {
     const carry = Math.min(0, p.cooldown - dt);
     p.cooldown = Math.max(0, p.cooldown - dt);
     updateResources(p, input.aiming, dt);
-    updateReload(p, weapon, dt, events);
+    // 장전키: 수동 장전. 근처 벽에 박힌 창이 있으면 그것부터 뽑는다
+    const manual = !!input.reload;
+    input.reload = false;
+    if (match.spears?.length) pickSpears(match, p, manual, events);
+    if (p.spearSpin > 0) p.spearSpin = Math.max(0, p.spearSpin - dt);
+    updateReload(p, weapon, dt, events, manual);
     p.aim = input.aim;
     // 위아래 시선(사람 플레이어). 쏘는 탄도 이 각도로 날아간다
     p.pitch = clampPitch(input.pitch ?? 0);
@@ -1588,16 +1647,19 @@ export function step(match, inputs, dt = TICK) {
     } else if (p.cooldown <= EPS && !blocked(p, weapon, match) && !weapon.autoFire && wantsFire(p, weapon, input)) {
       const slash = weapon.bayonet && p.blade;
       p.trigger = 0;
+      if (weapon.shellReload) p.reload = null; // 장전하다 쏘면 넣은 만큼만 채우고 바로 쏜다
+      p.hurling = !!weapon.hurl && p.ads;
       fire(match, p, events);
       // 단검·샷건은 그 무기 쿨타임만 돌고, 다른 무기는 바로 쓸 수 있다.
       if (weapon.grapple) { /* 쿨타임은 걸렸을 때만(fireGrapple) */ }
       else if (weapon.ownCooldown) p.cooldowns[weapon.id] = weapon.interval;
       else if (slash) p.cooldown = weapon.slash.interval;
+      else if (p.hurling) p.cooldown = weapon.hurl.interval;
       // 리볼버: 줌인한 채로는 남은 총알을 빠르게 연사
       else if (weapon.fan && p.ads) p.cooldown = weapon.fan;
       else if (weapon.semi) p.cooldown = (p.ai ? weapon.aiInterval ?? weapon.interval : weapon.interval) * fireRate(p);
       else p.cooldown = weapon.interval * fireRate(p) + (weapon.trigger !== 'release' && p.wasAiming ? carry : 0);
-      p.burstLeft = slash ? 0 : weapon.burst - 1;
+      p.burstLeft = slash || p.hurling ? 0 : weapon.burst - 1;
       p.burstTimer = weapon.burstGap ?? 0;
       p.burstGap = weapon.burstGap;
     }
@@ -1608,6 +1670,7 @@ export function step(match, inputs, dt = TICK) {
   const removed = new Set();
   const contacts = [];
   const sky = match.story?.stage === 'sky';
+  const targets = targetsOf(match);
   for (const b of match.projectiles) {
     b.previousX = b.x; b.previousY = b.y; b.previousZ = b.z ?? 0;
     if (b.hitscan) { b.trace = { x: b.x, y: b.y, z: b.z ?? 0 }; b.traceEnd = null; }
@@ -1615,6 +1678,7 @@ export function step(match, inputs, dt = TICK) {
     if (b.pattern) flyPattern(match, b, dt, events);
     if (b.homing && (!b.pattern || b.pattern.phase === 'home')) steer(match, b, b.homing.turnRate, dt);
     b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.gravity) b.vz = (b.vz ?? 0) - b.gravity * dt;
     if (b.vz) b.z = (b.z ?? 0) + b.vz * dt;
     b.life -= dt;
     let earliest = null;
@@ -1628,7 +1692,7 @@ export function step(match, inputs, dt = TICK) {
     const coverHit = b.overCovers ? null : coverContact(match, b);
     if (coverHit && (!earliest || coverHit.t < earliest.t)) earliest = { t: coverHit.t, projectile: b, victim: null, cover: coverHit.cover };
     // 전투기는 하늘 높이 날기 때문에 탄환은 그 밑으로 지나간다(막지 않음).
-    for (const p of match.players) {
+    for (const p of targets) {
       // 단검 돌진 중(무적)인 플레이어는 탄이 그냥 지나간다
       if (!p.alive || p.team === b.team || invulnerable(p) || b.hits?.includes(p.id)) continue;
       const t = segmentCircleTime(
@@ -1684,19 +1748,24 @@ export function step(match, inputs, dt = TICK) {
       // 얼음광선: 피해 없이 얼린다
       if (b.freeze) { stun(victim, 'freeze', b.freeze, events); events.push({ type: 'frozen', playerId: victim.id, x: victim.x, y: victim.y, time: b.freeze }); if (!b.damage) continue; }
       if (w?.slow) { victim.slowed = Math.max(victim.slowed ?? 0, w.slow.time); victim.slowFactor = w.slow.factor; }
-      // 총칼: 총알이 명중하면 칼 모드로
+      // 총검: 총알이 명중하면 칼 모드로
       const owner = w?.bayonet && match.players.find((q) => q.id === b.ownerId);
       if (owner && !owner.blade) { owner.blade = true; events.push({ type: 'bayonet-mode', playerId: owner.id, blade: true }); }
       // 헤드샷: 저격총은 즉사, 나머지는 RULES.headshotBonus만큼 더
       const amount = head ? (w?.headshotKill ? Math.max(base, victim.hp + (victim.shield?.hp ?? 0)) : base + (RULES.headshotBonus ?? 15)) : base;
       if (head) events.push({ type: 'headshot', x, y, h: z + SHOT_HEIGHT, victimId: victim.id, ownerId: b.ownerId, weapon: b.weapon });
       damage(match, victim, amount, b, events, { x: b.previousX, y: b.previousY }, head);
+      // 사격장 과녁: 탄이 판(x가 같은 면)을 지나는 자리
+      const mark = victim.board && b.z !== undefined && victim.meter.hits.at(-1), dx = b.x - b.previousX;
+      if (mark && dx > 1) mark.spot = [b.previousY + ((b.y - b.previousY) * (victim.x - b.previousX)) / dx - victim.y, b.z + SHOT_HEIGHT + (b.aimLift ?? 0) - (victim.z ?? 0)];
+      if (mark) mark.owner = b.ownerId;
     } else events.push({ type: 'block', x, y, ...(b.z !== undefined ? { h: z + SHOT_HEIGHT } : {}) });
     // 빛의 무기: 닿은 자리(사람이면 그 발밑)에 마법진
     if (b.strike) {
       const fx = victim ? victim.x : x, fy = victim ? victim.y : y;
       spawnStrike(match, b, fx, fy, victim ? victim.z ?? 0 : groundAt(match, fx, fy, z + SHOT_HEIGHT), events);
     }
+    if (b.spear) stickSpear(match, b, { x, y, z, wall, cover, victim }, events);
     if (cover) damageCover(match, cover, coverDamage(b), b, events);
     if (b.splash) explode(match, b, x, y, victim, cover, events);
   }
@@ -1724,15 +1793,25 @@ export function step(match, inputs, dt = TICK) {
     b.trace = null;
   }
 
+  // 던진 창이 경기장 끝까지 가면 바깥 벽에 박힌다
+  for (const b of match.projectiles) {
+    if (!b.spear || removed.has(b)) continue;
+    const f = fieldOf(match), x = Math.min(f.x1, Math.max(f.x0, b.x)), y = Math.min(f.y1, Math.max(f.y0, b.y));
+    if (x === b.x && y === b.y) continue;
+    removed.add(b);
+    stickSpear(match, b, { x, y, z: b.z ?? 0, wall: { axis: 'x' } }, events);
+  }
+
   // 빗나간 RPG·전투기 미사일은 경로 끝에서 터져 주변에 폭발 피해를 준다.
   for (const b of match.projectiles) {
-    if (removed.has(b) || !(b.splash || b.field || b.fire || b.flash || b.warp)) continue;
+    if (removed.has(b) || !(b.splash || b.field || b.fire || b.flash || b.warp || b.smoke)) continue;
     const end = rocketEnd(b, match);
     if (!end) continue;
     removed.add(b);
     if (b.warp) warpTo(match, b, end.x, end.y, events);
     if (b.field || b.fire) spawnField(match, b, end.x, end.y, events);
     if (b.flash) flashBurst(match, b, end.x, end.y, events);
+    if (b.smoke) spawnSmoke(match, b, end.x, end.y, events);
     if (b.splash) explode(match, b, end.x, end.y, null, null, events);
   }
 

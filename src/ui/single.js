@@ -61,7 +61,6 @@ export function createSingleSetup(onChange) {
       info.textContent = DIFFICULTY_HINT[id];
       return choiceButton([name, info], single.difficulty === id, () => { single.difficulty = id; changed(); });
     }));
-    // 숨겨진 무기(아킴보 석궁)는 쌍권총 버튼을 빠르게 2번 눌러 부른다
     $('#ai-weapon').replaceChildren(...weaponButtons(WEAPONS, PRIMARY_IDS, single.aiWeapon, (id) => {
       if (single.aiWeapon !== id) single.aiDamage.primary = null; // 무기를 바꾸면 주무기 피해는 새 무기 기본값부터
       single.aiWeapon = id;
@@ -348,7 +347,7 @@ export function createSingleSetup(onChange) {
       if (!STAGE_ORDER.includes(single.storyStart) && single.storyStart !== 'endless') single.storyStart = 'rooftop';
       buildStart();
       buildMode();
-      // 목록에서 빠진 무기(예: 전용 무기가 된 아킴보 석궁)가 저장돼 있으면 기본값으로
+      // 목록에서 빠진 무기가 저장돼 있으면 기본값으로
       if (!PRIMARY_IDS.includes(single.aiWeapon)) single.aiWeapon = defaultSingle().aiWeapon;
       if (!SECONDARY_IDS.includes(single.aiSecondary)) single.aiSecondary = SECONDARY_IDS[0];
       buildChoices();

@@ -107,7 +107,7 @@ test('조준하면 바로 발사, 유지하는 동안 총기 간격마다 자동
   assert.equal(shots(run(match, inputs, 1), 'P1'), 0, '조준을 풀면 발사 없음');
 });
 
-test('쌍권총은 0.5초마다 2점사, 점사 중 조준을 풀어도 두 번째 탄까지 나감', () => {
+test('쌍권총은 0.25초마다 2점사, 점사 중 조준을 풀어도 두 번째 탄까지 나감', () => {
   const { match, inputs } = playing({ P1: { weapon: 'dual' } });
   inputs.P1.aiming = true;
   assert.equal(shots(step(match, inputs), 'P1'), 1);
@@ -115,7 +115,7 @@ test('쌍권총은 0.5초마다 2점사, 점사 중 조준을 풀어도 두 번�
   assert.equal(shots(run(match, inputs, WEAPONS.dual.burstGap + TICK), 'P1'), 1, '두 번째 탄');
   assert.equal(shots(run(match, inputs, 1), 'P1'), 0, '그 뒤로는 없음');
   inputs.P1.aiming = true;
-  assert.equal(shots(run(match, inputs, 1), 'P1'), 4, '유지하면 0.5초마다 2발');
+  assert.equal(shots(run(match, inputs, 1), 'P1'), 8, '유지하면 0.25초마다 2발');
 });
 
 test('입력 취소 후 발사 없음, 이동 0', () => {
@@ -128,8 +128,8 @@ test('입력 취소 후 발사 없음, 이동 0', () => {
   assert.equal(P1.x, x);
 });
 
-test('총기별 피해: 돌격소총 7, 권총 20, 쌍권총 10, RPG 40', () => {
-  for (const [weapon, dmg] of [['rifle', 7], ['pistol', 20], ['dual', 10], ['rpg', 40]]) {
+test('총기별 피해: 돌격소총 7, 권총 20, 쌍권총 5, RPG 40', () => {
+  for (const [weapon, dmg] of [['rifle', 7], ['pistol', 20], ['dual', 5], ['rpg', 40]]) {
     const { match, inputs, P1, P2 } = playing({ P1: { weapon } });
     bulletNear(match, P1, P2, UP);
     step(match, inputs);
@@ -643,8 +643,8 @@ test('기관단총: 한 발 4, 0.02초 간격으로 과열(쿨타임) 없이 계
   assert.ok(WEAPONS.smg.bloom >= 10, '탄퍼짐이 심함');
 });
 
-test('수류탄(아이템): 버튼을 누르면 든 무기와 상관없이 조준 방향으로 던지고, 엄폐물을 넘어 던지는 거리(600)에서 터져 반경 1200(예전 240의 5배) 안 적에게 50, 10초 쿨타임', () => {
-  assert.equal(WEAPONS.grenade.splash.radius, 240 * 5);
+test('수류탄(아이템): 버튼을 누르면 든 무기와 상관없이 조준 방향으로 던지고, 엄폐물을 넘어 던지는 거리(600)에서 터져 반경 600 안 적에게 50, 50초 쿨타임', () => {
+  assert.equal(WEAPONS.grenade.splash.radius, 600);
   const { match, inputs, P1, P2 } = playing({ P1: { weapon: 'rifle' } });
   const cover = coverById(match, 'center');
   P1.x = P1.previousX = cover.x; P2.x = P2.previousX = cover.x + 200; // 가운데 엄폐물 뒤, 착탄점에서 200px
@@ -656,14 +656,17 @@ test('수류탄(아이템): 버튼을 누르면 든 무기와 상관없이 조�
   assert.ok(!events.some((e) => e.type === 'block'), '엄폐물에 막히지 않고 넘어감');
   const boom = events.find((e) => e.type === 'explode');
   assert.ok(Math.abs(boom.y - (P1.y - MUZZLE_OFFSET - RULES.throwRange)) < 1e-6, '던지는 거리만큼 날아가 터짐');
-  assert.equal(boom.radius, 1200);
+  assert.equal(boom.radius, 600);
   assert.equal(P2.hp, MAX_HP - 50);
 
   inputs.P1.item = true;
   assert.equal(shots(step(match, inputs), 'P1'), 0, '쿨타임 중엔 못 던짐');
-  run(match, inputs, 8);
+  run(match, inputs, 45);
   inputs.P1.item = true;
-  assert.equal(shots(step(match, inputs), 'P1'), 1, '10초 뒤 다시 던짐');
+  assert.equal(shots(step(match, inputs), 'P1'), 0, '47초에도 아직');
+  run(match, inputs, 3);
+  inputs.P1.item = true;
+  assert.equal(shots(step(match, inputs), 'P1'), 1, '50초 뒤 다시 던짐');
 
   const drone = playing({ P1: { characterId: 'r10' } });
   drone.inputs.P1.item = true;
@@ -923,29 +926,25 @@ test('샷건: 조준 후 떼면 부채꼴로 10발(유도 없음), 1발 40, 2발
   assert.equal(c.match.stats.P1.weapons.shotgun.hits, 1);
 });
 
-test('아킴보 석궁(모든 캐릭터 주무기): 0.7초마다 화살 2개가 나란히, 탄속 4500(원래 1500의 3배), 한 발 12', () => {
+test('크로스보우: 누를 때마다 강한 화살 한 발(75), 쏠 때마다 1.1초 동안 다시 건다', () => {
   const { match, inputs, P1, P2 } = playing({ P1: { weapon: 'crossbow' } });
-  assert.equal(P1.weapon, 'crossbow');
   P1.x = P1.previousX = 300; P2.x = P2.previousX = 300; P2.radius = 60;
   inputs.P1.aim = UP;
   inputs.P1.aiming = true;
   const first = step(match, inputs);
   assert.equal(shots(first, 'P1'), 1);
-  const arrows = match.projectiles.filter((b) => b.weapon === 'crossbow');
-  assert.equal(arrows.length, 2);
-  assert.ok(Math.abs(Math.abs(arrows[0].x - arrows[1].x) - WEAPONS.crossbow.arrowGap) < 1e-6, '나란히');
-  assert.ok(arrows.every((b) => Math.abs(b.vy + 1500 * BULLET_SPEED_SCALE) < 1e-6), '같은 방향·탄속');
-  assert.equal(shots(run(match, inputs, 1.4 - TICK / 2), 'P1'), 2, '0.7초 간격');
+  assert.equal(match.projectiles.filter((b) => b.weapon === 'crossbow').length, 1, '한 발');
+  assert.equal(shots(run(match, inputs, 1.5), 'P1'), 0, '누르고 있어도 한 번만');
+  assert.equal(P2.hp, MAX_HP - 75);
   inputs.P1.aiming = false;
-  run(match, inputs, 1);
-  assert.equal(P2.hp, MAX_HP - 12 * 6, '세 번 쏴서 6발 적중');
+  run(match, inputs, 0.1);
+  inputs.P1.aiming = true;
+  assert.equal(shots(run(match, inputs, 0.2), 'P1'), 1, '다시 건 뒤 다시 누르면 또 한 발');
 });
 
-test('아킴보 석궁은 숨겨진 무기(쌍권총 2번)이고, 모든 일반 캐릭터가 주무기로 쓸 수 있다', () => {
-  assert.ok(PRIMARY_IDS.includes('crossbow'), '경기에서는 주무기로 인정');
-  assert.equal(WEAPONS.crossbow.hidden, true, '목록에는 안 보임');
-  assert.equal(WEAPONS.crossbow.unlockFrom, 'dual');
-  assert.equal(WEAPONS.crossbow.unlockTaps, 2);
+test('크로스보우는 10코인으로 해금하는 보통 주무기이고, 아킴보 석궁은 없다', () => {
+  assert.ok(PRIMARY_IDS.includes('crossbow'));
+  assert.ok(!Object.values(WEAPONS).some((w) => w.hidden || w.name.includes('아킴보')));
   for (const c of CHARACTERS.filter((ch) => !ch.weapon && !ch.loadout)) { // 무기 구성이 정해진 강습 건쉽은 빼고
     const { P1 } = playing({ P1: { characterId: c.id, weapon: 'crossbow' } });
     assert.equal(P1.weapon, 'crossbow', c.name);
