@@ -1,5 +1,6 @@
 import { CAR_COLORS } from './vehicles.js';
 import { buildMall } from './mall.js';
+import { buildHome } from './home.js';
 
 /**
  * 도시 구역의 모습: 상점가·주택가·공원·집·쇼핑몰·로비 건물·경찰서·소방서·호텔·병원·공항.
@@ -113,49 +114,7 @@ export const BUILD = {
     for (const [x, y, t] of [[550, -120, -Math.PI / 2], [200, -450, 0], [900, -450, Math.PI], [60, 200, 0]]) { p.prop('bench', l.x + x, l.y + y, 0, t, {}, [60, 170, 46]); p.spot('seat', l.x + x, l.y + y, 0, '앉기', { r: 130, turn: t }); }
     p.landmarks.park = { x: l.x, y: l.y, name: '공원' };
   },
-  home(p, l) {
-    // 우리 집: 1층 부엌·거실, 2층 침대 네 개, 마당의 자동차와 수영장
-    const x = l.x - 420, y = l.y - 250, w = 1300, h = 1000, F = 400;
-    p.boxes.push({ x: l.x, y: l.y, w: l.w - 40, h: l.h - 40, base: 0, top: 2, floor: true, paint: 'grass' });
-    const wall = { paint: 'siding', tint: '#F2EDE0' }, wood = { paint: 'planks' };
-    p.walls(x, y, w, h, 0, F, wall, { doors: [{ side: 's', at: 250, width: 220 }], glass: ['e'] });
-    p.boxes.push({ x, y, w, h, base: 0, top: 4, floor: true, ...wood });
-    // 계단은 북쪽 벽을 따라 동쪽으로 오른다
-    p.stairs(x - 60, y - h / 2 + 125, 760, 200, 0, F, 'x', 1, wood);
-    p.slab(x - w / 2, y - h / 2, x + w / 2, y + h / 2, F, wood, [[x - 440, y - h / 2 + 20, x + 318, y - h / 2 + 226]]);
-    p.walls(x, y, w, h, F, F + 360, wall, { doors: [{ side: 's', at: -200, width: 260 }], glass: ['e'] });
-    p.box(x - 60, y - h / 2 + 232, 760, 10, F, F + 90, { color: '#8A5A36' });
-    p.slab(x - w / 2 - 40, y - h / 2 - 40, x + w / 2 + 40, y + h / 2 + 40, F + 390, { color: '#6E4A3A' });
-    p.props.push({ kind: 'gable', x, y, z: F + 390, turn: 0, w: w + 160, d: h + 160, color: '#A8483A' });
-    // 2층 발코니
-    p.floorPiece(x - 420, y + h / 2, x + 20, y + h / 2 + 220, F, wood);
-    p.box(x - 200, y + h / 2 + 214, 440, 10, F, F + 90, { color: '#F4F4F0' }); for (const s of [-420, 20]) p.box(x + s, y + h / 2 + 110, 10, 220, F, F + 90, { color: '#F4F4F0' });
-    p.sign(x + 250, y + h / 2 + 14, 300, 260, 60, Math.PI / 2, { text: '우리 집', back: '#7A4A36' });
-    // 부엌(서쪽)
-    p.prop('fridge', x - 580, y - 210, 0, 0, { detail: true }, [80, 110, 210]); p.prop('stove', x - 580, y - 70, 0, 0, { detail: true }, [80, 120, 110]); p.prop('sink', x - 580, y + 70, 0, 0, { detail: true }, [80, 150, 110]); p.prop('oven', x - 580, y + 220, 0, 0, { detail: true }, [80, 130, 170]);
-    goods(p, 'water', x - 530, y - 210, 90); goods(p, 'bread', x - 560, y + 70, 112); goods(p, 'apple', x - 330, y + 60, 78); goods(p, 'milk', x - 290, y + 100, 78);
-    p.prop('table', x - 310, y + 80, 0, 0, { detail: true, big: true }, [150, 220, 74]);
-    for (const [a, b, t] of [[-120, -60, 0], [-120, 60, 0], [120, -60, Math.PI], [120, 60, Math.PI]]) { p.prop('chair', x - 310 + a, y + 80 + b, 0, t, { detail: true }); p.spot('seat', x - 310 + a, y + 80 + b, 0, '앉기', { r: 90, turn: t }); }
-    // 거실(동쪽)
-    p.prop('rug', x + 290, y + 60, 4, 0, { detail: true }); p.prop('sofa', x + 130, y + 60, 0, 0, { detail: true, color: '#3E8A8A', wide: 320 }, [100, 320, 50]); p.spot('seat', x + 130, y + 60, 0, '소파에 앉기', { r: 160, turn: 0 });
-    p.prop('table', x + 300, y + 60, 0, 0, { detail: true, low: true }, [90, 150, 40]); p.prop('tv', x + 470, y + 60, 90, Math.PI, { detail: true, big: true, home: true }); p.tv = { x: x + 470, y: y + 60, z: 90 }; p.solid(x + 490, y + 60, 60, 280, 0, 80); p.prop('plant', x + 560, y - 160, 0, 0, { detail: true }, [50, 50, 120]); p.prop('lampstand', x + 80, y - 170, 0, 0, { detail: true });
-    p.spot('tv', x + 420, y + 60, 0, 'TV 켜고 끄기', { r: 150 });
-    // 2층: 침대 네 개
-    for (const [i, [a, b]] of [[-480, 120], [-480, 370], [-60, 370], [400, 370]].entries()) { const turn = i < 2 ? 0 : -Math.PI / 2; p.prop('bed', x + a, y + b - (i > 1 ? 10 : 0), F, turn, { detail: true, color: ['#C8453A', '#2F6FB4', '#E0B02E', '#3E8A5A'][i] }, [230, 130, 50]); p.spot('bed', x + a, y + b, F, '침대에서 자기(아침까지)', { r: 160, turn }); }
-    p.prop('bookcase', x + 560, y + 60, F, Math.PI / 2, { detail: true, seed: 3 }, [240, 60, 220]); p.prop('rug', x - 60, y + 100, F + 2, 0, { detail: true });
-    // 수영장
-    const px = l.x + 760, py = l.y - 350;
-    p.boxes.push({ x: px, y: py, w: 760, h: 1160, base: 0, top: 6, floor: true, paint: 'paving', tint: '#EDE6DA' }, { x: px, y: py, w: 560, h: 960, base: 6, top: 9, floor: true, paint: 'water', tint: '#7FE4F4' });
-    p.pool = { x: px, y: py, w: 560, h: 960 };
-    for (const b of [-300, 0, 300]) { p.prop('sunbed', px + 330, py + b, 0, Math.PI, {}, [170, 70, 40]); p.spot('seat', px + 330, py + b, 0, '눕기', { r: 120, turn: Math.PI }); }
-    p.prop('parasol', px + 330, py + 150, 0, 0); p.prop('divingboard', px, py - 540, 0, Math.PI / 2, {});
-    // 차고 앞마당
-    p.boxes.push({ x: l.x - 350, y: l.y + 870, w: 1100, h: 640, base: 0, top: 4, floor: true, paint: 'paving' });
-    p.carHome = { x: l.x - 500, y: l.y + 900, turn: Math.PI / 2 };
-    p.landmarks.home = { x: x + 250, y: y + h / 2 + 260, name: '우리 집' };
-    // 울타리(남쪽 가운데는 차가 드나들게 열어 둔다)
-    for (const [fx, fy, fw, fh] of [[l.x, l.y - 1270, 2540, 12], [l.x - 1270, l.y, 12, 2540], [l.x + 1270, l.y, 12, 2540], [l.x - 1140, l.y + 1270, 260, 12], [l.x + 760, l.y + 1270, 1020, 12]]) p.box(fx, fy, fw, fh, 0, 90, { color: '#F8F8F4' });
-  },
+  home: buildHome,
   mall(p, l) {
     // 도시 한가운데의 대형 쇼핑몰(두 줄 세 칸): 쇼핑몰 맵과 같은 건물이다(mall.js)
     p.boxes.push({ x: l.x, y: l.y, w: l.w - 40, h: l.h - 40, base: 0, top: 2, floor: true, paint: 'paving' });

@@ -24,7 +24,7 @@ const ZONES = {
   '7,6': 'police', '12,6': 'fire', '12,8': 'hotel', '8,9': 'hospital', '12,9': 'park',
   '15,11': 'police', '3,2': 'fire', '16,6': 'hospital', '15,8': 'school', '4,12': 'park', '9,2': 'park', '17,4': 'park', '1,5': 'park',
 };
-const SPAN = { mall: 3, airport: 3, harbor: 3, arboretum: 2 };
+const SPAN = { home: 2, mall: 3, airport: 3, harbor: 3, arboretum: 2 };
 /** 남북으로도 여러 칸인 곳 */
 const DEEP = { mall: 2 };
 /** 돌려 쓰는 설계도의 벌 수(없으면 한 벌) */
