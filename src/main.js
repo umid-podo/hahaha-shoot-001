@@ -4,7 +4,7 @@ import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from '
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
 import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
-import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, HUB } from './game/hub.js';
+import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, teleport, HUB } from './game/hub.js';
 import { createDuelCard } from './ui/hub.js';
 import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
@@ -279,6 +279,7 @@ function holdHub() { cancelAllInput(); match.phase = 'paused'; mouse.release(); 
 function chooseMode(state, go) {
   if (state.mode === 'city') { enterHub('city', 'lobby'); return; }
   if (state.map) settings.versusMap = state.map;
+  if (state.mode === 'zombie' && state.zombieMap) settings.zombie.map = state.zombieMap;
   settings.hubMode = state.mode; saveSettings(settings);
   mode = { versus: 'versus', zombie: 'zombie', ranked: 'ranked', training: 'training' }[state.mode] ?? 'single';
   if (mode === 'single') {
@@ -306,6 +307,12 @@ function toggleDuels() {
   screens.announce(`AI 플레이어 대결 신청 ${settings.duels ? '켜짐' : '꺼짐'}`);
   return settings.duels;
 }
+/** 도시의 순간이동 창 */
+function openTravel() {
+  if (match?.hub?.kind !== 'city') return;
+  holdHub();
+  screens.hub.travel(match.players.find((p) => p.id === 'P1'));
+}
 /** 로비·도시에서 상호작용한 것에 맞는 창을 연다 */
 function useSpot(spot, who = 'P1') {
   if (spot.kind === 'door') { if (spot.to === 'city') enterHub('city', 'lobby'); else enterHub('lobby'); return; }
@@ -313,7 +320,7 @@ function useSpot(spot, who = 'P1') {
   if (spot.kind === 'workshop') { leaveHub(); screens.openWorkshop(); return; }
   if (spot.kind === 'poster') { chooseMode({ mode: spot.mode }, false); return; }
   holdHub();
-  if (spot.kind === 'statue') screens.hub.statue({ mode: settings.hubMode ?? 'free', map: settings.versusMap, endlessMap: single.endlessMap });
+  if (spot.kind === 'statue') screens.hub.statue({ mode: settings.hubMode ?? 'free', map: settings.versusMap, endlessMap: single.endlessMap, zombieMap: settings.zombie.map });
   if (spot.kind === 'armory') {
     screens.hub.armory(spot.armory, loadout, stores, (key, value) => {
       loadout.P1 = { ...loadout.P1, [key]: value };
@@ -509,6 +516,8 @@ const screens = createScreens({
     guide: () => guide,
     onGuide(id) { guide = id; if (match?.hub) match.hub.guide = id; },
     onTravel(to) { if (to === 'home') enterHub('city', 'home'); else enterHub('lobby'); },
+    onTravelList: () => openTravel(),
+    onTeleport(dest) { teleport(match, dest); resume(); screens.announce(`${dest.name}에 도착했습니다.`); },
     onWorkshop() { leaveHub(); screens.openWorkshop(); },
     onFullMenu: openMenu,
     onMute: () => toggle('muted'),
@@ -556,12 +565,13 @@ const togglePause = () => {
   return match?.phase === 'paused' ? resume() : pause();
 };
 // 로비·도시: Y 대결 수락, U 거절, T 대결 신청 켜기/끄기
-const duelCard = createDuelCard({ onAnswer: answer, onToggle: toggleDuels });
+const duelCard = createDuelCard({ onAnswer: answer, onToggle: toggleDuels, onTravel: openTravel });
 window.addEventListener('keydown', (e) => {
   if (!match?.hub || match.phase !== 'playing' || e.repeat) return;
   if (e.code === 'KeyY') answer(true);
   else if (e.code === 'KeyU') answer(false);
   else if (e.code === 'KeyT') toggleDuels();
+  else if (e.code === 'KeyP') openTravel();
 });
 /** 컨트롤러 Back(View) 단추: 온 대결 신청을 창으로 연다 */
 const openAsk = () => { if (match?.hub?.ask && match.phase === 'playing') { const q = match.hub.ask; holdHub(); screens.hub.ask(q); } };

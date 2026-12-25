@@ -39,7 +39,7 @@ export const RANGE_GUNS = [...PRIMARY_IDS.filter((id) => id !== 'twinkatana'), '
 /** 모드 포스터: 누르면 그 모드의 준비 화면 */
 export const POSTERS = [
   { mode: 'versus', title: '2인 대결', sub: '한 화면에서 맞붙는다' }, { mode: 'story', title: '스토리 모드', sub: '데스스타를 격추하라' },
-  { mode: 'zombie', title: '좀비 모드', sub: '밤의 고속도로에서 버텨라' }, { mode: 'ranked', title: '랭크전', sub: '탱크·모함·단검 2:2' },
+  { mode: 'zombie', title: '좀비 모드', sub: '어느 맵에서든 버텨라' }, { mode: 'ranked', title: '랭크전', sub: '탱크·모함·단검 2:2' },
   { mode: 'endless', title: '연속 플레이', sub: '끝없이 몰려오는 요원' }, { mode: 'training', title: '건 카타 수련장', sub: '1·2·3·4로 맞받아쳐라' },
   { mode: 'free', title: '자유 대전', sub: 'AI와 1:1, 맵은 마음대로' }, { mode: 'city', title: '도시', sub: '문밖에 집과 차가 기다린다' },
 ];

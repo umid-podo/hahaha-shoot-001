@@ -14,7 +14,8 @@ import { cityPlan, CITY, CELL, laneOf, onLoop, onRoad, WALK, PITCH, ROAD, VEHICL
 import { CAR_COLORS } from './vehicles.js';
 import { ITEMS } from './plan.js';
 import { citizenName } from './names.js';
-import { setupFun, updateFun, funSpots, rideLabel, dockUseful, useFun, leaveFun, restPlace, tell } from './fun.js';
+import { arrival } from './teleport.js';
+import { setupFun, updateFun, funSpots, rideLabel, dockUseful, useFun, leaveFun, quitFun, restPlace, tell } from './fun.js';
 
 /** 하루의 길이(초): 10분에 낮과 밤이 한 바퀴 돈다 */
 export const DAY = 600;
@@ -512,6 +513,22 @@ export function tryGun(match, id, pick, weapon) {
   if (!main) { p.slot = 'secondary'; p.weapon = weapon; }
   p.trial = true;
   for (const t of match.hub.targets) t.score = { shots: 0, total: 0, last: null, marks: [] };
+}
+
+/** 도시의 순간이동: 함께 다니는 사람 모두 dest(teleport.js의 장소)로 간다. 타고 있던 것에서는 내린다 */
+export function teleport(match, dest) {
+  const hub = match.hub, people = humansOf(match), to = arrival(dest, people[0]);
+  people.forEach((p, i) => {
+    if (p.ride === hub.car) leaveCar(match, hub, p, []); else if (p.ride || p.fun) quitFun(hub, p);
+    standUp(p);
+    // 옆 사람과 겹치지 않게 나란히 선다. 옆이 막혔으면 같은 자리에
+    const side = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 90, x = to.x - Math.sin(to.aim) * side, y = to.y + Math.cos(to.aim) * side, ok = !hub.plan.highs.some((g) => (g.base ?? 0) < (to.z ?? 0) + 160 && g.height > (to.z ?? 0) + 20 && Math.abs(x - g.x) < g.w / 2 + 40 && Math.abs(y - g.y) < g.h / 2 + 40);
+    Object.assign(p, { x: ok ? x : to.x, y: ok ? y : to.y, z: to.z ?? 0, vz: 0, evade: null, holding: false, turnTo: to.aim });
+    p.previousX = p.x; p.previousY = p.y;
+    tell(hub, p, `${dest.name}에 도착했어요`);
+  });
+  hub.highKey = null; hub.gather = 0;
+  nearby(match, hub);
 }
 
 /** 다음에 돌아왔을 때 이어질 것(시각·가방·배고픔) */
