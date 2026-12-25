@@ -9,6 +9,7 @@ import { createDuelCard } from './ui/hub.js';
 import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
 import { createControls } from './input/pointer.js';
+import { attachScreenTouch } from './input/screentouch.js';
 import { createKataKeys, KATA_CODES } from './input/kata.js';
 import { glowingKey, createTrainingMatch } from './game/gunkata.js';
 import { attachKeyboard, applyKeyboard, clearKeys } from './input/keyboard.js';
@@ -115,6 +116,7 @@ function musicSong() {
 const active = () => match && ['playing', 'countdown', 'cutscene', 'killcam', 'gunkata'].includes(match.phase);
 
 function cancelAllInput() {
+  screenTouch.cancelAll();
   controls.cancelAll();
   clearKeys();
   clearGamepads();
@@ -573,6 +575,28 @@ window.addEventListener('keydown', (e) => {
   else if (e.code === 'KeyT') toggleDuels();
   else if (e.code === 'KeyP') openTravel();
 });
+// 조작키 숨기기(H): 게임 화면만 보이게. 고른 대로 기억한다
+const gameEl = document.querySelector('#game'), bareBtn = document.querySelector('#bare-btn'), barePause = document.querySelector('#bare-pause');
+const screenTouch = attachScreenTouch(document.querySelector('#arena-wrap'),
+  () => (settings.bare && active() && !match.gunkata ? humans.slice(0, 2).map((p) => inputs[p.id]) : null),
+  (frame) => { if (match.hub) frame.item = true; });
+function showBare() {
+  gameEl.classList.toggle('bare', !!settings.bare);
+  bareBtn.textContent = settings.bare ? '🎮 조작키' : '조작키 숨기기 (H)';
+  bareBtn.setAttribute('aria-label', settings.bare ? '조작키 보이기' : '조작키 숨기기');
+  bareBtn.setAttribute('aria-pressed', String(!!settings.bare));
+  barePause.hidden = !settings.bare;
+}
+function toggleBare() {
+  if (match) cancelAllInput(); // 누르고 있던 스틱이 숨은 채 눌린 것으로 남지 않게
+  settings.bare = !settings.bare; saveSettings(settings);
+  showBare();
+  screens.announce(settings.bare ? '조작키를 숨겼습니다. 화면 왼쪽을 밀면 이동, 오른쪽을 밀면 시선과 발사입니다.' : '조작키가 보입니다.');
+}
+bareBtn.addEventListener('click', () => { toggleBare(); bareBtn.blur(); }); // 초점이 남으면 스페이스(점프)로 다시 눌린다
+barePause.addEventListener('click', () => { barePause.blur(); pause(); });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyH' && !e.repeat && active()) toggleBare(); });
+showBare();
 /** 컨트롤러 Back(View) 단추: 온 대결 신청을 창으로 연다 */
 const openAsk = () => { if (match?.hub?.ask && match.phase === 'playing') { const q = match.hub.ask; holdHub(); screens.hub.ask(q); } };
 attachKeyboard(() => (active() ? humanInputs() : null), togglePause);
