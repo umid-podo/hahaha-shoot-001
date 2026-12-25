@@ -254,6 +254,14 @@ export function leaveFun(match, hub, p, events) {
     settle(p, ISLE.x + KART_GATE.x, ISLE.y + KART_GATE.y); events.push({ type: 'car-door', playerId: p.id });
   }
 }
+/** 순간이동할 때: 어디서든 탈것과 놀이기구에서 바로 내린다 */
+export function quitFun(hub, p) {
+  if (p.fun) { exitRide(hub, p); return; }
+  const q = p.ride;
+  q.riders = q.riders.filter((id) => id !== p.id);
+  if (!q.riders.length) { q.v = 0; if (q.kind === 'kart') { q.leave = 1; q.near = undefined; } }
+  settle(p, p.x, p.y);
+}
 /** 걷는 사람은 섬 밖(바다)과 화산 울타리 안으로 나가지 못한다 */
 export function keepOnLand(p) {
   const x = p.x - ISLE.x, y = p.y - ISLE.y, d = Math.hypot(x, y);

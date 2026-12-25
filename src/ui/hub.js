@@ -3,6 +3,7 @@ import { modStore, SLOT, GRADE, MOD_WEAPONS, canMount } from '../game/mods.js';
 import { ARMORIES, ARMORY_SLOTS, ALL_WEAPONS, POSTERS, RANGE_GUNS } from '../game/lobby.js';
 import { ENDLESS_MAPS } from '../game/story.js';
 import { ZOMBIE_MAPS } from '../game/zombie.js';
+import { destinations, arrival } from '../game/teleport.js';
 import { LANDMARK } from '../render/modehud.js';
 import { choiceButton, weaponIcon } from './widgets.js';
 
@@ -24,9 +25,9 @@ function button(text, onClick, className = '') {
 }
 const labelled = (name, info) => [el('span', '', name), ...(info ? [el('small', '', info)] : [])];
 /** 고른 맵이 쓰이는 모드 */
-const MAP_MODES = { versus: Object.values(MAPS), free: Object.values(MAPS), endless: ENDLESS_MAPS };
+const MAP_MODES = { versus: Object.values(MAPS), free: Object.values(MAPS), endless: ENDLESS_MAPS, zombie: ZOMBIE_MAPS };
 const MODE_INFO = {
-  versus: '화면을 나눠 두 사람이 맞붙어요', free: 'AI 한 명과 1:1', story: '옥상부터 대교까지 다섯 스테이지', endless: '맵을 골라 끝없이 버텨요', zombie: '1~4명, 밤의 고속도로 · 웨이브마다 3마리씩 늘어나요',
+  versus: '화면을 나눠 두 사람이 맞붙어요', free: 'AI 한 명과 1:1', story: '옥상부터 대교까지 다섯 스테이지', endless: '맵을 골라 끝없이 버텨요', zombie: '1~4명, 맵을 골라 버텨요 · 웨이브마다 3마리씩 늘어나요',
   ranked: '탱크 쟁탈전·모함 점령전·단검 배틀', training: '1·2·3·4로 맞받아치기 연습', city: '집·쇼핑몰·자동차가 있는 도시로',
 };
 /** 길 안내로 고를 수 있는 명소 */
@@ -50,12 +51,12 @@ export function createHubPanels({ show, slotItem, handlers }) {
     const sync = () => {
       const list = MAP_MODES[state.mode];
       maps.hidden = mapTitle.hidden = !list;
-      if (list) { const now = state.mode === 'endless' ? 'endlessMap' : 'map'; maps.replaceChildren(...list.map((m) => choiceButton(labelled(m.name, m.info), state[now] === m.id, () => { state[now] = m.id; }))); }
+      if (list) { const now = { endless: 'endlessMap', zombie: 'zombieMap' }[state.mode] ?? 'map'; maps.replaceChildren(...list.map((m) => choiceButton(labelled(m.name, m.info), state[now] === m.id, () => { state[now] = m.id; }))); }
       start.textContent = state.mode === 'city' ? '도시로 나가기' : '바로 시작'; setup.hidden = ['city', 'training'].includes(state.mode);
     };
     const start = button('', () => handlers.onStart(state), 'primary'), setup = button('캐릭터·무기 고르고 시작', () => handlers.onSetup(state));
     const modes = el('div', 'choices hub-modes');
-    modes.append(...POSTERS.map((q) => choiceButton(labelled(q.title, MODE_INFO[q.mode]), state.mode === q.mode, () => { state.mode = q.mode; sync(); })));
+    modes.append(...POSTERS.map((q) => choiceButton(labelled(q.title, MODE_INFO[q.mode]), state.mode === q.mode, () => { state.mode = q.mode; sync(); if (!maps.hidden) mapTitle.scrollIntoView({ block: 'start' }); })));
     sync();
     open('모드와 맵 고르기', [el('div', 'field-label', '모드'), modes, mapTitle, maps], [start, setup], { wide: true });
   }
@@ -136,6 +137,20 @@ export function createHubPanels({ show, slotItem, handlers }) {
   /** 대결 신청이 왔을 때 창으로 크게 보기(컨트롤러용) */
   function ask(q) { open('대결 신청', [el('p', 'hub-say', `${q.name}: “나랑 한판 붙자!”`), el('p', 'hint', `상대 무기: ${WEAPONS[q.weapon].name}`)], [button('수락', () => handlers.onAnswer(true), 'primary'), button('거절', () => handlers.onAnswer(false))]); }
 
+  /** 도시의 순간이동: 갈 수 있는 모든 장소. 누르면 바로 간다 */
+  function travel(me, back = handlers.onResume) {
+    const nodes = destinations().flatMap(({ title, list }) => {
+      const grid = el('div', 'choices travel-list');
+      grid.append(...list.map((d) => {
+        const a = arrival(d, me), b = button('', () => handlers.onTeleport(d), 'choice travel-spot');
+        b.append(el('b', '', d.emoji ?? LANDMARK[d.zone]), el('span', '', d.name), el('small', '', `${Math.round(Math.hypot(a.x - me.x, a.y - me.y) / 100)}m`));
+        return b;
+      }));
+      return [el('div', 'field-label', title), grid];
+    });
+    open('순간이동', nodes, [], { wide: true, close: back });
+  }
+
   /** 로비·도시에서 잠시 멈춤 */
   function pause({ kind, duels, party }) {
     const toggle = button('', () => { duels = handlers.onDuels(); sync(); });
@@ -150,6 +165,7 @@ export function createHubPanels({ show, slotItem, handlers }) {
       const goal = handlers.guide();
       guide.append(choiceButton('안내 끄기', !goal, () => handlers.onGuide(null)), ...Object.entries(GUIDES).map(([id, name]) => choiceButton(`${LANDMARK[id]} ${name}`, goal === id, () => handlers.onGuide(id))));
     }
+    if (kind === 'city') list.append(button('📍 순간이동', handlers.onTravelList, 'primary'));
     if (kind === 'city') list.append(button('로비로 돌아가기', () => handlers.onTravel('lobby')), button('집으로 가기', () => handlers.onTravel('home')));
     list.append(button('총기 개조 작업실', handlers.onWorkshop), button('전체 메뉴·설정', handlers.onFullMenu));
     const mute = button($('.mute-toggle').getAttribute('aria-pressed') === 'true' ? '소리 켜기' : '음소거', () => { handlers.onMute(); mute.textContent = $('.mute-toggle').getAttribute('aria-pressed') === 'true' ? '소리 켜기' : '음소거'; });
@@ -159,18 +175,19 @@ export function createHubPanels({ show, slotItem, handlers }) {
       : 'Q(LB) 상호작용 · Y 대결 수락 · U 대결 거절 · T 대결 신청 켜기/끄기');
     open(kind === 'city' ? '도시' : '로비', [list, ...(kind === 'city' ? [el('div', 'field-label', '길 안내(고르면 약도 아래 화살표가 알려 줘요)'), guide] : []), el('div', 'field-label', '함께 돌아다닐 사람(화면을 나눠요. 세 번째부터는 컨트롤러)'), people, keys], [], { closeText: '계속' });
   }
-  return { statue, armory, range, talk, ask, pause };
+  return { statue, armory, range, travel, talk, ask, pause };
 }
 
 /** 화면 위에 뜨는 대결 신청 카드와 대결 신청 켜기/끄기 버튼 */
-export function createDuelCard({ onAnswer, onToggle }) {
-  const card = $('#duel-card'), who = $('#duel-who'), bar = $('#duel-time'), toggle = $('#duel-toggle');
+export function createDuelCard({ onAnswer, onToggle, onTravel }) {
+  const card = $('#duel-card'), who = $('#duel-who'), bar = $('#duel-time'), toggle = $('#duel-toggle'), travel = $('#travel-btn');
+  travel.addEventListener('click', onTravel);
   $('#duel-yes').addEventListener('click', () => onAnswer(true)); $('#duel-no').addEventListener('click', () => onAnswer(false)); toggle.addEventListener('click', onToggle);
   let shown = null, on = null;
   return {
     sync(hub, live, total) {
       const ask = live ? hub?.ask : null;
-      toggle.hidden = !live || !hub;
+      toggle.hidden = !live || !hub; travel.hidden = !live || hub?.kind !== 'city';
       if (hub && hub.duels !== on) { on = hub.duels; toggle.textContent = `대결 신청 ${on ? '켜짐' : '꺼짐'} (T)`; toggle.setAttribute('aria-pressed', String(on)); }
       if (ask !== shown) { shown = ask; card.hidden = !ask; if (ask) who.textContent = `${ask.name}의 대결 신청! (${WEAPONS[ask.weapon].name})`; }
       if (ask) bar.style.width = `${Math.max(0, (ask.t / total) * 100)}%`;

@@ -73,7 +73,7 @@ function coaster(fixed, group) {
   beam(fixed, [q[0] - Math.cos(a) * 64, q[2] + 40, q[1] - Math.sin(a) * 64], [q[0] + Math.cos(a) * 64, q[2] + 40, q[1] + Math.sin(a) * 64], 16, white);
   // 정거장
   fixed.add(at(box(1100, 56, 170, W('#8A6A4E')), 0, 28, 2860), at(box(1100, 6, 170, W('#C9A272')), 0, 59, 2860), at(box(1240, 26, 620, W('#5A2A7E')), 0, 430, 2760), at(box(1260, 30, 20, gold), 0, 430, 3074));
-  for (const x of [-560, 0, 560]) for (const z of [2500, 3040]) fixed.add(at(cyl(17, 17, 420, white, 10), x, 210, z));
+  for (const [x, z] of [[-560, 2500], [0, 2500], [560, 2500], [-560, 3040], [560, 3040]]) fixed.add(at(cyl(17, 17, 420, white, 10), x, 210, z));
   for (let i = 0; i < 16; i++) fixed.add(at(ball(13, bulb, 8, 6), -600 + i * 80, 410, 3080));
   const cars = [], build = (front) => merged((g) => {
     g.add(at(box(150, 34, 96, W(front ? '#E8443A' : '#2F8FE0')), 0, 22, 0), at(box(150, 6, 100, gold), 0, 40, 0), at(box(12, 58, 92, black), -58, 66, 0)); for (const s of [-1, 1]) g.add(at(box(150, 24, 8, W(front ? '#E8443A' : '#2F8FE0')), 0, 48, s * 48), at(cyl(5, 5, 44, black, 8), 34, 62, s * 24, { rz: 0.4 }));

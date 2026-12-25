@@ -356,7 +356,7 @@ export const WEAPONS = {
   /**
    * 우지: 각진 검은 몸통에 긴 탄창이 손잡이 밑으로 나온 기관단총(우밋이 준 사진). 기관단총보다 연사는 느리지만 훨씬 정확하다.
    */
-  uzi: { id: 'uzi', name: '우지', interval: 0.11, damage: 9, speed: 900, burst: 1, mag: 32, reload: 1.6, total: 256, bloom: 1.2, zoom: 1.7 },
+  uzi: { id: 'uzi', name: '우지', interval: 0.11, damage: 14, speed: 900, burst: 1, mag: 32, reload: 1.6, total: 256, bloom: 1.2, zoom: 1.7 },
   /**
    * 스프레이: 권총처럼 생긴 5점사 총(우밋이 준 사진). 옆으로 눕혀 들고 쏜다. guardBreak: 폭동 진압 방패의 방어와 카타나의 반사를 무시한다.
    */

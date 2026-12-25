@@ -4,11 +4,12 @@ import { SLOTS, createMatch, createInputs, cancelInputs, defaultLoadout } from '
 import { step } from './game/update.js';
 import { createAI, updateAI, AI_CHARACTERS, DIFFICULTY } from './game/ai.js';
 import { createZombieMatch, MAX_PARTY } from './game/zombie.js';
-import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, HUB } from './game/hub.js';
+import { createHub, hubSave, answerDuel, greet, npcGun, refit, tryGun, teleport, HUB } from './game/hub.js';
 import { createDuelCard } from './ui/hub.js';
 import { ALL_WEAPONS } from './game/lobby.js';
 import { createStoryMatch, checkpoint, waveLabel, COOP_SLOT, STAGES, stageStart, nextStageOf, WAVES, ENDLESS } from './game/story.js';
 import { createControls } from './input/pointer.js';
+import { attachScreenTouch } from './input/screentouch.js';
 import { createKataKeys, KATA_CODES } from './input/kata.js';
 import { glowingKey, createTrainingMatch } from './game/gunkata.js';
 import { attachKeyboard, applyKeyboard, clearKeys } from './input/keyboard.js';
@@ -115,6 +116,7 @@ function musicSong() {
 const active = () => match && ['playing', 'countdown', 'cutscene', 'killcam', 'gunkata'].includes(match.phase);
 
 function cancelAllInput() {
+  screenTouch.cancelAll();
   controls.cancelAll();
   clearKeys();
   clearGamepads();
@@ -279,6 +281,7 @@ function holdHub() { cancelAllInput(); match.phase = 'paused'; mouse.release(); 
 function chooseMode(state, go) {
   if (state.mode === 'city') { enterHub('city', 'lobby'); return; }
   if (state.map) settings.versusMap = state.map;
+  if (state.mode === 'zombie' && state.zombieMap) settings.zombie.map = state.zombieMap;
   settings.hubMode = state.mode; saveSettings(settings);
   mode = { versus: 'versus', zombie: 'zombie', ranked: 'ranked', training: 'training' }[state.mode] ?? 'single';
   if (mode === 'single') {
@@ -306,6 +309,12 @@ function toggleDuels() {
   screens.announce(`AI 플레이어 대결 신청 ${settings.duels ? '켜짐' : '꺼짐'}`);
   return settings.duels;
 }
+/** 도시의 순간이동 창 */
+function openTravel() {
+  if (match?.hub?.kind !== 'city') return;
+  holdHub();
+  screens.hub.travel(match.players.find((p) => p.id === 'P1'));
+}
 /** 로비·도시에서 상호작용한 것에 맞는 창을 연다 */
 function useSpot(spot, who = 'P1') {
   if (spot.kind === 'door') { if (spot.to === 'city') enterHub('city', 'lobby'); else enterHub('lobby'); return; }
@@ -313,7 +322,7 @@ function useSpot(spot, who = 'P1') {
   if (spot.kind === 'workshop') { leaveHub(); screens.openWorkshop(); return; }
   if (spot.kind === 'poster') { chooseMode({ mode: spot.mode }, false); return; }
   holdHub();
-  if (spot.kind === 'statue') screens.hub.statue({ mode: settings.hubMode ?? 'free', map: settings.versusMap, endlessMap: single.endlessMap });
+  if (spot.kind === 'statue') screens.hub.statue({ mode: settings.hubMode ?? 'free', map: settings.versusMap, endlessMap: single.endlessMap, zombieMap: settings.zombie.map });
   if (spot.kind === 'armory') {
     screens.hub.armory(spot.armory, loadout, stores, (key, value) => {
       loadout.P1 = { ...loadout.P1, [key]: value };
@@ -509,6 +518,8 @@ const screens = createScreens({
     guide: () => guide,
     onGuide(id) { guide = id; if (match?.hub) match.hub.guide = id; },
     onTravel(to) { if (to === 'home') enterHub('city', 'home'); else enterHub('lobby'); },
+    onTravelList: () => openTravel(),
+    onTeleport(dest) { teleport(match, dest); resume(); screens.announce(`${dest.name}에 도착했습니다.`); },
     onWorkshop() { leaveHub(); screens.openWorkshop(); },
     onFullMenu: openMenu,
     onMute: () => toggle('muted'),
@@ -556,13 +567,36 @@ const togglePause = () => {
   return match?.phase === 'paused' ? resume() : pause();
 };
 // 로비·도시: Y 대결 수락, U 거절, T 대결 신청 켜기/끄기
-const duelCard = createDuelCard({ onAnswer: answer, onToggle: toggleDuels });
+const duelCard = createDuelCard({ onAnswer: answer, onToggle: toggleDuels, onTravel: openTravel });
 window.addEventListener('keydown', (e) => {
   if (!match?.hub || match.phase !== 'playing' || e.repeat) return;
   if (e.code === 'KeyY') answer(true);
   else if (e.code === 'KeyU') answer(false);
   else if (e.code === 'KeyT') toggleDuels();
+  else if (e.code === 'KeyP') openTravel();
 });
+// 조작키 숨기기(H): 게임 화면만 보이게. 고른 대로 기억한다
+const gameEl = document.querySelector('#game'), bareBtn = document.querySelector('#bare-btn'), barePause = document.querySelector('#bare-pause');
+const screenTouch = attachScreenTouch(document.querySelector('#arena-wrap'),
+  () => (settings.bare && active() && !match.gunkata ? humans.slice(0, 2).map((p) => inputs[p.id]) : null),
+  (frame) => { if (match.hub) frame.item = true; });
+function showBare() {
+  gameEl.classList.toggle('bare', !!settings.bare);
+  bareBtn.textContent = settings.bare ? '🎮 조작키' : '조작키 숨기기 (H)';
+  bareBtn.setAttribute('aria-label', settings.bare ? '조작키 보이기' : '조작키 숨기기');
+  bareBtn.setAttribute('aria-pressed', String(!!settings.bare));
+  barePause.hidden = !settings.bare;
+}
+function toggleBare() {
+  if (match) cancelAllInput(); // 누르고 있던 스틱이 숨은 채 눌린 것으로 남지 않게
+  settings.bare = !settings.bare; saveSettings(settings);
+  showBare();
+  screens.announce(settings.bare ? '조작키를 숨겼습니다. 화면 왼쪽을 밀면 이동, 오른쪽을 밀면 시선과 발사입니다.' : '조작키가 보입니다.');
+}
+bareBtn.addEventListener('click', () => { toggleBare(); bareBtn.blur(); }); // 초점이 남으면 스페이스(점프)로 다시 눌린다
+barePause.addEventListener('click', () => { barePause.blur(); pause(); });
+window.addEventListener('keydown', (e) => { if (e.code === 'KeyH' && !e.repeat && active()) toggleBare(); });
+showBare();
 /** 컨트롤러 Back(View) 단추: 온 대결 신청을 창으로 연다 */
 const openAsk = () => { if (match?.hub?.ask && match.phase === 'playing') { const q = match.hub.ask; holdHub(); screens.hub.ask(q); } };
 attachKeyboard(() => (active() ? humanInputs() : null), togglePause);

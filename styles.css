@@ -626,4 +626,21 @@ button.small { min-height: 34px; padding: 2px 12px; font-size: 13px; }
 .duel-row { display: flex; justify-content: center; gap: 10px; }
 .duel-card i { position: absolute; left: 0; bottom: 0; height: 5px; background: #d9443a; }
 .duel-toggle { position: fixed; top: 12px; left: 12px; z-index: 3; min-height: 38px; padding: 4px 14px; border-radius: 19px; font-size: 14px; opacity: 0.92; }
+.travel-btn { position: fixed; top: 58px; left: 12px; z-index: 3; min-height: 44px; padding: 4px 16px; border-radius: 22px; border-color: #1b6fd0; background: #247bdb; color: #fff; font-size: 16px; font-weight: 700; }
+.travel-btn[hidden] { display: none; }
+/* 조작키 숨기기: 게임 화면만 남긴다(건 카타의 1·2·3·4 버튼은 눌러야 하므로 그대로 보인다) */
+.view-bar { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); z-index: 3; display: flex; gap: 8px; }
+.view-bar button { min-height: 44px; padding: 4px 14px; border-radius: 22px; font-size: 14px; opacity: 0.92; }
+.view-bar button[hidden] { display: none; }
+#game.bare { background: #0B0D14; }
+#game.bare .view-bar button { opacity: 0.6; }
+/* 가로 화면에서는 체력 칸과 약도를 가리지 않게 오른쪽 가장자리 가운데로 내린다 */
+@media (orientation: landscape) {
+  #game.bare .view-bar { top: 36%; right: max(6px, env(safe-area-inset-right)); flex-direction: column; align-items: flex-end; }
+  #game.bare .view-bar button { padding: 4px 10px; font-size: 13px; }
+}
+#game.bare #controls:not(.kata) { display: none; }
+.choices.travel-list { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); margin-bottom: 10px; }
+.travel-spot { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 78px; font-size: 15px; word-break: keep-all; }
+.travel-spot b { font-size: 24px; line-height: 1.2; }
 #zombie-slots { align-items: start; }
